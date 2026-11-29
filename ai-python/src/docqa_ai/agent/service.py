@@ -715,7 +715,12 @@ class AgentAskService:
                 )
 
                 def sink(text: str) -> None:
-                    queue.put_nowait(("delta", text))
+                    # DQ-01：delta 出口即脱敏——最终 done 帧的 mask_text 无法撤回已发送的 delta。
+                    masked = mask_text(text)
+                    if masked.count:
+                        queue.put_nowait(("delta", masked.masked))
+                    else:
+                        queue.put_nowait(("delta", text))
 
                 graph = self._build_graph(request, deadline, prepared, answer_sink=sink)
 

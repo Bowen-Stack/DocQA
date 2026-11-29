@@ -414,6 +414,26 @@ public class AskService {
                 conversationRepository.touch(prepared.tenantId(), prepared.conversationId(), userMessageAt);
             });
         } catch (DuplicateKeyException ex) {
+            // DQ-07：Redis 幂等记录丢失（IN_PROGRESS 过期 + completeIdempotency 失败），
+            // 但 DB 已有 user message + assistant message。从 DB 兜底重建 Redis 缓存，
+            // 返回 empty 让调用方走 replayOrConflict 正确重放。
+            java.util.Optional<StoredMessage> assistant = messageRepository.findAssistantByClientRequestId(
+                    prepared.tenantId(), prepared.conversationId(), prepared.key());
+            if (assistant.isPresent()) {
+                StoredMessage msg = assistant.get();
+                AskData replay = new AskData(
+                        prepared.conversationId(), msg.id(), msg.content(),
+                        List.of(), 0.0, "OK", 0, 0, 0, false, true, msg.createdAt(), null);
+                try {
+                    idempotencyStore.complete(
+                            prepared.userId(), prepared.conversationId(), prepared.key(),
+                            prepared.fingerprint(), replay, clock.instant());
+                    LOGGER.info("DQ-07: recovered idempotency from DB for key={}", prepared.key());
+                } catch (RuntimeException redisEx) {
+                    LOGGER.warn("DQ-07: DB recovery succeeded but Redis write failed");
+                }
+                return Optional.empty();
+            }
             markIdempotencyFailed(prepared, ErrorCode.AGT_CONFLICT_001);
             throw new BusinessException(
                     ErrorCode.AGT_CONFLICT_001, "This request has already been processed");

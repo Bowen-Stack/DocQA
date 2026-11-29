@@ -45,6 +45,17 @@ export const useAuthStore = defineStore('auth', {
     async signUp(username: string, password: string): Promise<void> {
       this.acceptSession(await register(username, password));
       await this.loadCurrentUser();
+      // DQ-04：注册重放时服务端可能不重新发送 refresh cookie（安全设计）。
+      // 立即验证 refresh cookie 是否存在；不存在则提示用户需要重新登录。
+      const refreshed = await this.refreshAccessToken();
+      if (refreshed === null) {
+        this.clear();
+        throw new ApiError(
+          0, 'INCOMPLETE_SESSION',
+          '注册成功，但会话不完整（可能是重试导致）。请重新登录。',
+          null
+        );
+      }
     },
 
     /** 访问令牌只放在内存里；刷新令牌由浏览器持有，页面脚本读不到也写不了。 */

@@ -535,9 +535,20 @@ export const useConversationsStore = defineStore('conversations', {
         throw error;
       } finally {
         if (!finished) {
-          this.messages = this.messages.filter(
-            (row) => row.key !== userRowKey && row.key !== assistantRowKey,
-         );
+          // DQ-05：区分主动断开与异常 EOF——只有用户主动 abort 才静默清理；
+          // 网络截断/代理断连导致未完成时，必须保留用户行并给出错误提示。
+          if (controller.signal.aborted) {
+            this.messages = this.messages.filter(
+              (row) => row.key !== userRowKey && row.key !== assistantRowKey,
+           );
+          } else if (assistantRowKey) {
+            // 非主动断开且已有助手行：标记为失败状态而非静默删除
+            this.messages = this.messages.map((row) =>
+              row.key === assistantRowKey
+                ? { ...row, content: row.content + '\n\n[连接中断，请重试]', failed: true }
+                : row,
+           );
+          }
         }
         this.streaming = false;
         this.streamKey = null;

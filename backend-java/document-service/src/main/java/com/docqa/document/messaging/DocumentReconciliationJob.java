@@ -14,6 +14,7 @@ import java.util.List;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
@@ -28,18 +29,21 @@ public class DocumentReconciliationJob {
     private final DocumentProperties properties;
     private final Clock clock;
     private final VectorCleanupTaskRepository cleanupTasks;
+    private final StringRedisTemplate redis;
 
     public DocumentReconciliationJob(
             DocumentRepository documentRepository,
             DocumentEventPublisher documentEventPublisher,
             DocumentProperties properties,
             Clock clock,
-            VectorCleanupTaskRepository cleanupTasks) {
+            VectorCleanupTaskRepository cleanupTasks,
+            StringRedisTemplate redis) {
         this.documentRepository = documentRepository;
         this.documentEventPublisher = documentEventPublisher;
         this.properties = properties;
         this.clock = clock;
         this.cleanupTasks = cleanupTasks;
+        this.redis = redis;
     }
 
     @Scheduled(
@@ -83,6 +87,14 @@ public class DocumentReconciliationJob {
             // 只回滚 MySQL 会把这批向量永久留在数据面；回滚成功时补发一次带租户信封的版本删除。
             if (updated > 0 && document.pendingIndexVersion() != null
                     && !document.pendingIndexVersion().isBlank()) {
+                // DQ-02：在 Redis 中标记该版本已删除，Python parse-worker 写入前会检查此标记。
+                // TTL 设为 1 小时——足够覆盖 parse-worker 的最大处理时长 + 重试窗口。
+                String deletedKey = "doc:" + document.id() + ":deleted_version:" + document.pendingIndexVersion();
+                try {
+                    redis.opsForValue().set(deletedKey, "1", Duration.ofHours(1));
+                } catch (Exception e) {
+                    LOGGER.warn("Failed to set deleted version marker in Redis: {}", e.getMessage());
+                }
                 // 先落 outbox 再发消息；发布失败时任务仍在表里，下轮重投。
                 cleanupTasks.enqueue(
                         entry.tenantId(),
