@@ -139,11 +139,12 @@ jobs:
       - name: Ruff format check
         run: ruff format --check .
       - name: Pytest with branch coverage and baseline threshold
+        id: pytest
         env:
           DOCQA_TEST_PG_DSN: postgresql://docqa:docqa_test_pw@localhost:5432/docqa_test
         run: pytest -p no:warnings -q
       - name: Upload Python coverage reports
-        if: always()
+        if: ${{ always() && steps.pytest.outcome == 'success' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: python-coverage

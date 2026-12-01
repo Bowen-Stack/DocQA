@@ -22,9 +22,7 @@ def context(tools: tuple[str, ...] = ("calculator",)) -> PlanContext:
     return PlanContext(
         question="17 + 25 等于多少？",
         history=(),
-        context_blocks=(
-            ContextBlock(index=0, document_id=uuid.uuid4(), chunk_index=0, content="块", score=1.0),
-        ),
+        context_blocks=(ContextBlock(index=0, document_id=uuid.uuid4(), chunk_index=0, content="块", score=1.0),),
         observations=(),
         allowed_tools=tools,
         round_number=1,
@@ -38,9 +36,7 @@ def context(tools: tuple[str, ...] = ("calculator",)) -> PlanContext:
     )
 
 
-def planner_with(
-    handler, protocol: str = "native", max_citations: int = 3
-) -> tuple[OpenAIPlanner, list[dict]]:
+def planner_with(handler, protocol: str = "native", max_citations: int = 3) -> tuple[OpenAIPlanner, list[dict]]:
     seen: list[dict] = []
 
     def transport(request: httpx.Request) -> httpx.Response:
@@ -191,9 +187,7 @@ def five_block_context() -> PlanContext:
 @pytest.mark.asyncio
 async def test_plan_honours_a_configured_citation_limit_above_three() -> None:
     content = json.dumps({"action": "final", "answer": "42", "citations": [0, 1, 2, 3, 4]})
-    planner, seen = planner_with(
-        lambda req: message_response({"content": content}), protocol="json", max_citations=5
-    )
+    planner, seen = planner_with(lambda req: message_response({"content": content}), protocol="json", max_citations=5)
 
     output = await planner.plan(five_block_context(), timeout_s=5)
 
