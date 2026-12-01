@@ -8,6 +8,7 @@ import { server } from '../../tests/server';
 
 describe('auth store', () => {
   beforeEach(() => {
+    document.cookie = 'docqa_logout_blocked=; Path=/; Max-Age=0';
     setActivePinia(createPinia());
     bindSessionToAuthStore();
   });
@@ -39,6 +40,8 @@ describe('auth store', () => {
   });
 
   it('opens a session right after registration', async () => {
+    // 注册成功还会立即探测刷新 Cookie；默认桩刻意返回 401，因此这里显式提供有效 Cookie 的等价响应。
+    server.use(refreshHandler());
     const auth = useAuthStore();
     await auth.signUp('zhang.wei', 'correct-horse-9');
 
@@ -156,16 +159,96 @@ describe('auth store', () => {
     expect(auth.userId).toBeNull();
   });
 
-  it('clears local state even when logout cannot reach the server', async () => {
-    server.use(mswHttp.post('/api/v1/auth/logout', () => HttpResponse.error()));
+  it('keeps the session and blocks silent refresh when logout is not acknowledged', async () => {
+    let refreshCalls = 0;
+    server.use(
+      mswHttp.post('/api/v1/auth/logout', () => HttpResponse.error()),
+      mswHttp.post('/api/v1/auth/refresh', () => {
+        refreshCalls += 1;
+        return HttpResponse.json(envelope({ accessToken: DEMO_TOKEN, tokenType: 'Bearer', expiresIn: 900 }));
+      }),
+    );
     const auth = useAuthStore();
-    auth.$patch({ token: DEMO_TOKEN, userId: DEMO_USER.userId, username: 'demo' });
+    auth.$patch({
+      token: DEMO_TOKEN,
+      userId: DEMO_USER.userId,
+      username: 'demo',
+      roles: ['USER'],
+      resolved: true,
+    });
+
+    await expect(auth.signOut()).rejects.toMatchObject({ status: 0 });
+
+    expect(auth.token).toBe(DEMO_TOKEN);
+    expect(auth.userId).toBe(DEMO_USER.userId);
+    expect(auth.username).toBe('demo');
+    expect(auth.isAuthenticated).toBe(true);
+    expect(auth.logoutError).toContain('退出未完成');
+    await auth.hydrate();
+    await expect(auth.refreshAccessToken()).resolves.toBeNull();
+    expect(refreshCalls).toBe(0);
+
+    // A full page reload creates a fresh Pinia store. The persisted tombstone must
+    // still prevent the surviving HttpOnly cookie from silently restoring a session.
+    setActivePinia(createPinia());
+    const reloaded = useAuthStore();
+    await reloaded.hydrate();
+    await expect(reloaded.refreshAccessToken()).resolves.toBeNull();
+    expect(reloaded.token).toBeNull();
+    expect(reloaded.logoutError).toContain('退出未完成');
+    expect(refreshCalls).toBe(0);
+  });
+
+  it('keeps the logout tombstone across a reload while revocation is in flight', async () => {
+    let releaseLogout!: () => void;
+    const logoutGate = new Promise<void>((resolve) => { releaseLogout = resolve; });
+    let refreshCalls = 0;
+    server.use(
+      mswHttp.post('/api/v1/auth/logout', async () => {
+        await logoutGate;
+        return new HttpResponse(null, { status: 204 });
+      }),
+      mswHttp.post('/api/v1/auth/refresh', () => {
+        refreshCalls += 1;
+        return HttpResponse.json(envelope({ accessToken: DEMO_TOKEN, tokenType: 'Bearer', expiresIn: 900 }));
+      }),
+    );
+    const auth = useAuthStore();
+    auth.$patch({ token: DEMO_TOKEN, userId: DEMO_USER.userId, resolved: true });
+    const pendingLogout = auth.signOut();
+
+    setActivePinia(createPinia());
+    const reloaded = useAuthStore();
+    await reloaded.hydrate();
+    await expect(reloaded.refreshAccessToken()).resolves.toBeNull();
+    expect(reloaded.logoutError).toContain('退出未完成');
+    expect(refreshCalls).toBe(0);
+
+    releaseLogout();
+    await pendingLogout;
+    expect(document.cookie).not.toContain('docqa_logout_blocked=1');
+  });
+
+  it('clears the session and warning after a retried logout succeeds', async () => {
+    let logoutCalls = 0;
+    server.use(
+      mswHttp.post('/api/v1/auth/logout', () => {
+        logoutCalls += 1;
+        return logoutCalls === 1
+          ? HttpResponse.error()
+          : new HttpResponse(null, { status: 204 });
+      }),
+    );
+    const auth = useAuthStore();
+    auth.$patch({ token: DEMO_TOKEN, userId: DEMO_USER.userId, resolved: true });
+    await expect(auth.signOut()).rejects.toMatchObject({ status: 0 });
 
     await auth.signOut();
 
+    expect(logoutCalls).toBe(2);
     expect(auth.token).toBeNull();
     expect(auth.userId).toBeNull();
-    expect(auth.username).toBeNull();
+    expect(auth.logoutError).toBeNull();
     expect(auth.isAuthenticated).toBe(false);
   });
 });

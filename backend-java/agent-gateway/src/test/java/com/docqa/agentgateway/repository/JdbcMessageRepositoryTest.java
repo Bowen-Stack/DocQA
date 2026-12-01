@@ -5,10 +5,14 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
+import com.docqa.agentgateway.dto.StoredMessage;
 import com.docqa.common.tenant.TenantContext;
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -76,5 +80,32 @@ class JdbcMessageRepositoryTest {
         repository.findPage(TENANT_ID, CONVERSATION_ID, CREATED_AT, null, 21);
 
         verify(jdbcTemplate).query(any(String.class), any(RowMapper.class), eq(TENANT_ID.toString()), eq(CONVERSATION_ID.toString()), eq(21));
+    }
+
+    @Test
+    void assistantLookupReturnsEmptyWhenNoFollowUpMessageExists() {
+        when(jdbcTemplate.query(
+                any(String.class), any(RowMapper.class), eq("request-1"), eq(TENANT_ID.toString()),
+                eq(CONVERSATION_ID.toString())))
+                .thenReturn(List.of());
+
+        Optional<StoredMessage> result =
+                repository.findAssistantByClientRequestId(TENANT_ID, CONVERSATION_ID, "request-1");
+
+        assertThat(result).isEmpty();
+    }
+
+    @Test
+    void assistantLookupReturnsTheSingleFollowUpMessage() {
+        StoredMessage message = new StoredMessage(CURSOR_ID, "ASSISTANT", "answer", CREATED_AT);
+        when(jdbcTemplate.query(
+                any(String.class), any(RowMapper.class), eq("request-1"), eq(TENANT_ID.toString()),
+                eq(CONVERSATION_ID.toString())))
+                .thenReturn(List.of(message));
+
+        Optional<StoredMessage> result =
+                repository.findAssistantByClientRequestId(TENANT_ID, CONVERSATION_ID, "request-1");
+
+        assertThat(result).containsSame(message);
     }
 }

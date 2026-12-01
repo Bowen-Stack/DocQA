@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import uuid
+from dataclasses import replace
 
 import httpx
 import pytest
@@ -21,7 +23,7 @@ def context(tools: tuple[str, ...] = ("calculator",)) -> PlanContext:
         question="17 + 25 等于多少？",
         history=(),
         context_blocks=(
-            ContextBlock(index=0, document_id=__import__("uuid").uuid4(), chunk_index=0, content="块", score=1.0),
+            ContextBlock(index=0, document_id=uuid.uuid4(), chunk_index=0, content="块", score=1.0),
         ),
         observations=(),
         allowed_tools=tools,
@@ -36,7 +38,9 @@ def context(tools: tuple[str, ...] = ("calculator",)) -> PlanContext:
     )
 
 
-def planner_with(handler, protocol: str = "native") -> tuple[OpenAIPlanner, list[dict]]:
+def planner_with(
+    handler, protocol: str = "native", max_citations: int = 3
+) -> tuple[OpenAIPlanner, list[dict]]:
     seen: list[dict] = []
 
     def transport(request: httpx.Request) -> httpx.Response:
@@ -44,7 +48,14 @@ def planner_with(handler, protocol: str = "native") -> tuple[OpenAIPlanner, list
         return handler(request)
 
     client = httpx.AsyncClient(transport=httpx.MockTransport(transport))
-    return OpenAIPlanner("http://127.0.0.1:1/v1", "", "test-model", client=client, tool_protocol=protocol), seen
+    return OpenAIPlanner(
+        "http://127.0.0.1:1/v1",
+        "",
+        "test-model",
+        client=client,
+        tool_protocol=protocol,
+        max_citations=max_citations,
+    ), seen
 
 
 def message_response(message: dict) -> httpx.Response:
@@ -165,3 +176,40 @@ async def test_native_stream_final_content_still_emits_deltas() -> None:
     assert "".join(deltas) == "42"
     assert events[-1].kind == "final"
     assert events[-1].output.citation_indexes == (0,)
+
+
+def five_block_context() -> PlanContext:
+    return replace(
+        context(),
+        context_blocks=tuple(
+            ContextBlock(index=index, document_id=uuid.uuid4(), chunk_index=index, content=f"块{index}", score=1.0)
+            for index in range(5)
+        ),
+    )
+
+
+@pytest.mark.asyncio
+async def test_plan_honours_a_configured_citation_limit_above_three() -> None:
+    content = json.dumps({"action": "final", "answer": "42", "citations": [0, 1, 2, 3, 4]})
+    planner, seen = planner_with(
+        lambda req: message_response({"content": content}), protocol="json", max_citations=5
+    )
+
+    output = await planner.plan(five_block_context(), timeout_s=5)
+
+    assert output.citation_indexes == (0, 1, 2, 3, 4)
+    assert "最多 5 个" in seen[0]["messages"][0]["content"]
+
+
+@pytest.mark.asyncio
+async def test_stream_honours_a_configured_citation_limit_above_three() -> None:
+    content = json.dumps({"action": "final", "answer": "42", "citations": [0, 1, 2, 3, 4]})
+    planner, _ = planner_with(
+        lambda req: sse([{"choices": [{"delta": {"content": content}}]}]),
+        protocol="json",
+        max_citations=5,
+    )
+
+    events = [event async for event in planner.astream(five_block_context(), timeout_s=5)]
+
+    assert events[-1].output.citation_indexes == (0, 1, 2, 3, 4)

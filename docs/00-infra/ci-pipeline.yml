@@ -15,25 +15,25 @@ gates:
       - "编译 + 单元测试 + Checkstyle + ArchUnit（checkstyle 绑定 verify，ArchUnit 在 test 阶段）"
     required_status_check: "Java 17 / mvn verify"
 
-  - job: "Python 3.12 / pytest + ruff"
+  - job: "Python / pytest + ruff"
     workflow: ".github/workflows/ci.yml"
     working_directory: "ai-python"
     commands:
       - "ruff check ."
       - "ruff format --check ."
-      - "pytest -p no:warnings -q"
-    required_status_check: "Python 3.12 / pytest + ruff"
+      - "pytest -p no:warnings -q  # branch coverage + 50% baseline"
+    required_status_check: "Python / pytest + ruff"
 
-  - job: "Node 22 / typecheck + lint + test + build"
+  - job: "Node / typecheck + lint + test + build"
     workflow: ".github/workflows/ci.yml"
     working_directory: "frontend-vue"
     commands:
       - "npm ci"
       - "npm run typecheck"
       - "npm run lint"
-      - "npm run test"
+      - "npm run test:coverage  # V8 baseline thresholds"
       - "npm run build"
-    required_status_check: "Node 22 / typecheck + lint + test + build"
+    required_status_check: "Node / typecheck + lint + test + build"
 
 # 只跑 ArchUnit 的本地命令（CI 不需要，verify 已经覆盖）。
 # mq-support 没有 *ArchitectureTest，Surefire 默认 failIfNoSpecifiedTests=true，

@@ -61,6 +61,8 @@ export interface MessageRow {
   traceId: string | null;
   createdAt: string | null;
   governance: AskData | null;
+  /** 仅用于中途断流后保留的本地片段；历史及服务端完成行均为 false。 */
+  failed: boolean;
 }
 
 interface FailureFields extends BaseFailureFields {
@@ -114,6 +116,7 @@ function toRow(item: MessageHistoryItemData): MessageRow {
     traceId: item.traceId,
     createdAt: item.createdAt,
     governance: null,
+    failed: false,
   };
 }
 
@@ -689,6 +692,7 @@ function toLocalRows(question: string, key: string, result: Traced<AskData>): Me
       traceId: result.traceId,
       createdAt: null,
       governance: null,
+      failed: false,
     },
     {
       key: result.data.messageId,
@@ -698,6 +702,7 @@ function toLocalRows(question: string, key: string, result: Traced<AskData>): Me
       traceId: result.traceId,
       createdAt: result.data.createdAt,
       governance: result.data,
+      failed: false,
     },
   ];
 }
@@ -716,6 +721,7 @@ function toStreamRows(question: string, userRowKey: string, meta: AskStreamMetaP
       traceId: meta.traceId,
       createdAt: null,
       governance: null,
+      failed: false,
     },
     {
       key: meta.messageId,
@@ -725,6 +731,7 @@ function toStreamRows(question: string, userRowKey: string, meta: AskStreamMetaP
       traceId: meta.traceId,
       createdAt: null,
       governance: null,
+      failed: false,
     },
   ];
 }
@@ -742,5 +749,6 @@ function toDoneRow(payload: AskStreamDonePayload): MessageRow {
     traceId: payload.traceId,
     createdAt: payload.createdAt,
     governance: payload,
+    failed: false,
   };
 }

@@ -7,6 +7,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.docqa.agentgateway.config.AdminProperties;
 import com.docqa.agentgateway.service.AuthenticatedUser;
 import com.docqa.agentgateway.service.JwtAuthenticator;
 import com.docqa.common.error.BusinessException;
@@ -41,10 +42,13 @@ class JwtAuthenticationFilterTest {
     private JwtAuthenticator jwtAuthenticator;
 
     private JwtAuthenticationFilter filter;
+    private AdminProperties adminProperties;
 
     @BeforeEach
     void setUp() {
-        filter = new JwtAuthenticationFilter(jwtAuthenticator, new ObjectMapper().findAndRegisterModules());
+        adminProperties = new AdminProperties();
+        filter = new JwtAuthenticationFilter(
+                jwtAuthenticator, new ObjectMapper().findAndRegisterModules(), adminProperties);
     }
 
     @Test
@@ -100,16 +104,46 @@ class JwtAuthenticationFilterTest {
     }
 
     @Test
-    void allowsAdminEndpointForAdministrator() throws Exception {
+    void rejectsGlobalControlsForTenantAdministrator() throws Exception {
         when(jwtAuthenticator.authenticateIdentity("Bearer token")).thenReturn(identity("ADMIN"));
-        MockHttpServletRequest request =
-                new MockHttpServletRequest("PUT", "/api/v1/admin/ai/controls");
+        for (String method : new String[] {"GET", "PUT"}) {
+            MockHttpServletRequest request = new MockHttpServletRequest(method, "/api/v1/admin/ai/controls");
+            request.addHeader(HttpHeaders.AUTHORIZATION, "Bearer token");
+            MockHttpServletResponse response = new MockHttpServletResponse();
+            MockFilterChain chain = new MockFilterChain();
+
+            filter.doFilter(request, response, chain);
+
+            assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
+            assertThat(response.getContentAsString()).contains("USR-FORBIDDEN-001");
+            assertThat(chain.getRequest()).isNull();
+        }
+    }
+
+    @Test
+    void allowsGlobalControlsForExplicitlyConfiguredPlatformOperator() throws Exception {
+        adminProperties.setPlatformOperatorIds(Set.of(USER_ID));
+        when(jwtAuthenticator.authenticateIdentity("Bearer token")).thenReturn(identity("USER"));
+        MockHttpServletRequest request = new MockHttpServletRequest("PUT", "/api/v1/admin/ai/controls");
         request.addHeader(HttpHeaders.AUTHORIZATION, "Bearer token");
         MockFilterChain chain = new MockFilterChain();
 
         filter.doFilter(request, new MockHttpServletResponse(), chain);
 
+        assertThat(chain.getRequest()).isNotNull();
         assertThat(request.getAttribute(JwtAuthenticationFilter.USER_ID_ATTRIBUTE)).isEqualTo(USER_ID);
+    }
+
+    @Test
+    void keepsTenantControlsAvailableToTenantAdministrator() throws Exception {
+        when(jwtAuthenticator.authenticateIdentity("Bearer token")).thenReturn(identity("ADMIN"));
+        MockHttpServletRequest request =
+                new MockHttpServletRequest("PUT", "/api/v1/admin/ai/controls/tenant");
+        request.addHeader(HttpHeaders.AUTHORIZATION, "Bearer token");
+        MockFilterChain chain = new MockFilterChain();
+
+        filter.doFilter(request, new MockHttpServletResponse(), chain);
+
         assertThat(chain.getRequest()).isNotNull();
     }
 

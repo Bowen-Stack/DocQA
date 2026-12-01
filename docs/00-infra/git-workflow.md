@@ -7,8 +7,9 @@
 | 分支 | 命名 | 用途 | 生命周期 |
 |---|---|---|---|
 | 主干 | `main` | 唯一集成分支，受保护 | 永久 |
-| 功能 | `feature/{issue-id}-{描述}` | 单个需求或技术任务的开发 | 建议不超过 3 天 |
-| 修复 | `hotfix/{issue-id}-{描述}` | 线上紧急缺陷，仍须走 MR | 上线后立即删除 |
+| 功能 | `feature/{issue-id}-{描述}` 或 `feat/{issue-id}-{描述}` | 单个需求或技术任务的开发 | 建议不超过 3 天 |
+| 修复 | `fix/{issue-id}-{描述}`；线上紧急修复用 `hotfix/{issue-id}-{描述}` | 普通或紧急缺陷，均须走 MR | 合并后立即删除 |
+| 批量 | `batch/{yyyy-mm-dd}-{描述}` | 同一审计/评估批次的机械性变更；独立缺陷仍须拆分 | 合并后立即删除 |
 | 发布 | `release/{major.minor.patch}` | 仅用于需要冻结的发布准备 | 发布后合并并删除 |
 
 功能分支命名示例：
@@ -21,7 +22,7 @@ feature/112-rrule-reminder
 
 规则：
 
-- `{issue-id}` 使用 GitHub issue / PR 编号，不允许无编号的 `feature/test`、`feature/dev`。
+- `{issue-id}` 使用 GitHub issue / PR 编号；有对应 issue 时必须填写。纯文档、构建维护、紧急审计修复或没有 issue 的批量任务可使用 `fix/{描述}`、`feat/{描述}`、`batch/{yyyy-mm-dd}-{描述}`，但必须在 PR 描述记录原因和范围，不得用编号例外捆绑无关修改。
 - `{描述}` 使用小写英文与连字符，长度尽量不超过 30 个字符。
 - 从最新 `main` 创建；每日至少 rebase 一次，避免最后一天集中解冲突。
 - 一个分支只服务一个 issue，禁止"顺手重构整个项目"；跨需求的改动拆分支。
@@ -91,7 +92,7 @@ Refs: #103
 
 - [ ] 标题符合 Conventional Commits；描述包含背景、改动范围、验证方式与风险。
 - [ ] 目标分支为 `main`，分支已 rebase 到最新 `main`。
-- [ ] GitHub Actions 三项检查全部通过：`Java 17 / mvn verify`、`Python 3.12 / pytest + ruff`、`Node 22 / typecheck + lint + test + build`（定义见 `.github/workflows/ci.yml`，门禁清单见 [ci-pipeline.yml](ci-pipeline.yml)）。
+- [ ] GitHub Actions 三项检查全部通过：`Java 17 / mvn verify`、`Python / pytest + ruff`、`Node / typecheck + lint + test + build`（定义见 `.github/workflows/ci.yml`，门禁清单见 [ci-pipeline.yml](ci-pipeline.yml)）。
 - [ ] 至少 1 名模块 Owner 审批；涉及数据库、鉴权、跨语言契约、审计表结构时需 2 名审批。
 - [ ] 单元测试覆盖新增业务分支；集成测试覆盖跨进程/跨中间件行为。
 - [ ] 涉及数据库结构时，Flyway 迁移脚本与代码在同一分支、同一 MR 中提交。
@@ -113,7 +114,7 @@ Refs: #103
 > 本节四条由平台强制，不再依赖人工纪律。实际配置：
 >
 > - required status checks（`strict: true`）：`Java 17 / mvn verify`、
->   `Node 22 / typecheck + lint + test + build`、`Python 3.12 / pytest + ruff`
+>   `Node / typecheck + lint + test + build`、`Python / pytest + ruff`
 >   —— 与 `.github/workflows/ci.yml` 三个 job 的 `name` 逐字一致，改名须同步本节与保护规则；
 > - `enforce_admins: true`（管理员同样受约束）、`allow_force_pushes: false`、
 >   `allow_deletions: false`、`required_linear_history: true`、
