@@ -5,6 +5,24 @@
 
 ## [Unreleased]
 
+## [2.2.1] - 2026-12-01
+
+### Security
+
+- 模型端点预检 IP 与实际 TCP 连接绑定，同时保留原始 HTTP Host、TLS SNI 和证书校验，关闭 DNS 重绑定窗口。
+- 全局 AI 控制仅允许平台操作员；登出失败或请求在途时，页面重载不再触发静默刷新恢复会话。
+
+### Fixed
+
+- 修复目标用户幂等键、可配置引用、Release 提交来源、启动与 Provider 配置以及架构检查。
+- 补齐 Java 反应堆测试编译、文档对账构造器与跨语言回归测试；前端真实计时器测试经失败日志核查后重新验证通过。
+- 更新 SHA 固定 Actions、Python Docker 基础镜像 digest 及 npm/pip minor/patch 依赖，保留锁文件与哈希门禁。
+
+### Quality and delivery
+
+- Java、Python、前端增加覆盖率和静态质量门禁；Release 严格校验 tag、main 祖先关系、CHANGELOG 和目标提交的必需检查。
+- PR #61 的全部检查及合并后的 main 工作流成功；最终发布仍以 tag 工作流的实际结果为准，不预先声明 GHCR 或生产部署完成。
+
 ## [2.2.0] - 2026-11-24
 
 ### 新增：人在回路审批（LangGraph interrupt）
