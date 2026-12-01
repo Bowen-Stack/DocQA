@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import BaseButton from './components/ui/BaseButton.vue';
+import AppAlert from './components/ui/AppAlert.vue';
 import { useAuthStore } from './stores/auth';
 import { isThemePreference, readThemePreference, saveThemePreference, type ThemePreference } from './theme';
 
@@ -82,8 +83,12 @@ function onThemeChange(event: Event) {
  * 用 `replace` 而非 `push`，是为了让浏览器的后退键不把一个已被清空的会话页翻回来。
  */
 async function onSignOut(): Promise<void> {
-  await auth.signOut();
-  await router.replace({ name: 'login' });
+  try {
+    await auth.signOut();
+    await router.replace({ name: 'login' });
+  } catch {
+    // auth.logoutError 在标题下持续显示；不跳转，避免把未完成的退出呈现为成功。
+  }
 }
 </script>
 
@@ -129,6 +134,7 @@ async function onSignOut(): Promise<void> {
           v-if="isAuthenticated"
           variant="link"
           data-testid="sign-out"
+          :disabled="auth.logoutPending"
           @click="onSignOut"
         >
           退出登录
@@ -139,6 +145,11 @@ async function onSignOut(): Promise<void> {
         >登录</RouterLink>
       </nav>
     </header>
+
+    <AppAlert
+      :detail="auth.logoutError"
+      data-testid="logout-error"
+    />
 
     <div
       class="ink-ticker"

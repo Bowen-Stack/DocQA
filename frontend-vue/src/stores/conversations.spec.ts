@@ -542,8 +542,10 @@ describe('conversations store', () => {
 
     await conversations.submitQuestion();
 
-    // 失败就没有「已经说出口的一半答案」可留：本地两行整体丢弃，等重试或历史回填。
-    expect(conversations.messages).toHaveLength(2);
+    // 中途失败保留用户问题和已生成片段，并将助手行标为失败，便于用户核对后按原键重试。
+    expect(conversations.messages).toHaveLength(4);
+    expect(conversations.messages.at(-1)?.failed).toBe(true);
+    expect(conversations.messages.at(-1)?.content).toContain('[连接中断，请重试]');
     expect(conversations.code).toBe('AGT-UPSTREAM-001');
     expect(conversations.traceId).toBe(DEMO_TRACE_ID);
     expect(conversations.question).toBe('请解释梯度下降。');

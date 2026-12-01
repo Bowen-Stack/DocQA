@@ -124,6 +124,9 @@ docqa:
       probe-timeout: 5s
       probe-max-bytes: 262144
   admin:
+    # 全局 kill switch 只接受这些已验签 JWT subject。空集合 = 无人可操作（安全默认）；
+    # 租户 ADMIN 不在此列，也不能通过用户管理接口把自己加入该运维名单。
+    platform-operator-ids: ${DOCQA_PLATFORM_OPERATOR_IDS:}
     # 管理动作只写这两个键的元数据 / 只读账本；主键 agent:kill-switch 仍由 KillSwitch 统一读写
     kill-switch-meta-key: agent:kill-switch:meta
     experiment-budget-key: agent:budget:session-tokens

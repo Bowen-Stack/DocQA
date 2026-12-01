@@ -136,4 +136,27 @@ describe('sign out from the header', () => {
     expect(auth.token).toBeNull();
     expect(wrapper.find('[data-testid="sign-out"]').exists()).toBe(false);
   });
+
+  it('shows a retryable warning and does not navigate when logout fails', async () => {
+    server.use(mswHttp.post('/api/v1/auth/logout', () => HttpResponse.error()));
+
+    setActivePinia(createPinia());
+    const instance = createRouter({ history: createMemoryHistory(), routes });
+    await instance.push('/login');
+    await instance.isReady();
+    const wrapper = mount(App, { global: { plugins: [instance] } });
+    const auth = useAuthStore();
+    auth.token = 'demo-token';
+    auth.roles = ['USER'];
+    auth.resolved = true;
+    await wrapper.vm.$nextTick();
+    const replaceSpy = vi.spyOn(instance, 'replace');
+
+    await wrapper.get('[data-testid="sign-out"]').trigger('click');
+
+    await vi.waitFor(() => expect(wrapper.get('[data-testid="logout-error"]').text()).toContain('退出未完成'));
+    expect(replaceSpy).not.toHaveBeenCalled();
+    expect(auth.token).toBe('demo-token');
+    expect(wrapper.find('[data-testid="sign-out"]').exists()).toBe(true);
+  });
 });

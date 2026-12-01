@@ -64,17 +64,24 @@ class Result:
     started: float = field(default_factory=time.time)
 
     def add(self, stage: str, ok: bool, detail: str) -> None:
-        self.checks.append({"stage": stage, "ok": ok, "detail": detail})
+        self.checks.append({"stage": stage, "status": "PASS" if ok else "FAIL", "ok": ok, "detail": detail})
         print(f"  [{'PASS' if ok else 'FAIL'}] {stage}: {detail}")
 
+    def not_run(self, stage: str, detail: str) -> None:
+        self.checks.append({"stage": stage, "status": "NOT_RUN", "ok": None, "detail": detail})
+        print(f"  [NOT_RUN] {stage}: {detail}")
+
     def dump(self, path: str | None) -> dict:
-        passed = sum(1 for c in self.checks if c["ok"])
+        passed = sum(1 for c in self.checks if c["status"] == "PASS")
+        not_run = sum(1 for c in self.checks if c["status"] == "NOT_RUN")
         report = {
             "kind": "drill-crossprocess-e2e",
             "executed": self.execute,
             "note": "骨架自检；本机未接真实服务，未产生真实 e2e 记录" if not self.execute
                     else "真实执行；端点/凭据由调用方提供",
             "passed": passed,
+            "failed": sum(1 for c in self.checks if c["status"] == "FAIL"),
+            "not_run": not_run,
             "total": len(self.checks),
             "checks": self.checks,
             "elapsed_s": round(time.time() - self.started, 3),
@@ -112,9 +119,9 @@ def run(args: argparse.Namespace) -> int:
 
     if not args.execute:
         for s in STAGES:
-            r.add(s, True, "dry-run：阶段已登记，未执行")
+            r.not_run(s, "dry-run：阶段已登记，未执行")
         rep = r.dump(args.report)
-        print(f"\n骨架自检完成：{rep['passed']}/{rep['total']}（均为 dry-run 登记，非真实 e2e 结果）")
+        print(f"\nDry-run 计划：{rep['not_run']}/{rep['total']} NOT_RUN，0 PASS；这不是 e2e 验证结果。")
         return 0
 
     # ---- 真实执行骨架（需调用方提供端点与令牌）----

@@ -86,6 +86,7 @@ class ParseWorker:
         writer: VectorWriter,
         publisher: ParseEventPublisher,
         idempotency: IdempotencyStore,
+        redis: Redis | None = None,
         parser: DocumentParser | None = None,
         tracer: Tracer | None = None,
         clock: Callable[[], datetime] | None = None,
@@ -96,6 +97,7 @@ class ParseWorker:
         self._writer = writer
         self._publisher = publisher
         self._idempotency = idempotency
+        self._redis = redis
         self._parser = parser or DocumentParser(max_chars=settings.parse_max_extracted_chars)
         self._tracer = tracer or trace.get_tracer("docqa_ai")
         self._clock = clock or (lambda: datetime.now(UTC))
@@ -278,6 +280,27 @@ class ParseWorker:
                     token_count=chunk.token_count,
                 )
             )
+        # DQ-02：写入前检查该版本是否已被 Java 控制面标记为删除（超时回滚）。
+        # 如果 Redis 中有删除标记，说明该版本已被 abort，不应再写入。
+        if self._redis is not None:
+            deleted_key = f"doc:{event.document_id}:deleted_version:{event.index_version}"
+            try:
+                if await self._redis.exists(deleted_key):
+                    LOGGER.warning(
+                        "DQ-02: skipping write for deleted version: doc=%s version=%s",
+                        event.document_id,
+                        event.index_version,
+                    )
+                    raise ParseJobError(
+                        INVALID_DOCUMENT,
+                        "该索引版本已被回滚，无需写入。",
+                        retryable=False,
+                    )
+            except ParseJobError:
+                raise
+            except Exception as exc:
+                # Redis 不可用时 fail-open：继续写入，由后续的 DELETE_VERSION 消息清理
+                LOGGER.warning("DQ-02: Redis check failed, proceeding with write: %s", exc)
         try:
             rows_written = await self._writer.replace(
                 event.document_id,
@@ -439,6 +462,7 @@ def main() -> int:
             processing_ttl_s=settings.parse_processing_ttl_seconds,
             done_ttl_s=settings.mq_idempotency_ttl_seconds,
         ),
+        redis=redis_client,
         tracer=tracer,
     )
 

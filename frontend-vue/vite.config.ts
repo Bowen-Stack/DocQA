@@ -91,6 +91,12 @@ export default defineConfig(({ mode }) => {
       pool: 'forks',
       minWorkers: 1,
       maxWorkers: 4,
+      coverage: {
+        provider: 'v8',
+        include: ['src/**/*.{ts,vue}'],
+        reporter: ['text', 'json-summary', 'json', 'html'],
+        thresholds: { lines: 60, statements: 60, functions: 45, branches: 60 },
+      },
     },
   };
 });

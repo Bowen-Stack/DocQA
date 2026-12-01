@@ -37,12 +37,10 @@ dependencies = [
     "pypdf>=5.0",
     "python-docx>=1.1",
     "minio>=7.2",
-    # 正文提取与 arXiv Atom 解析复用 venv 内既有 lxml（python-docx 的传递依赖），
-    # 显式声明以避免依赖解析变化时静默消失；本轮未新增任何安装。
+    # 显式声明正文解析依赖，避免依赖解析变化时静默消失；安装集合变化时同步更新锁文件。
     "lxml>=5.0",
-    # 模型连接凭据的 AES-256-GCM 解封（与网关 Java 侧逐字节兼容）。同  口径：
-    # cryptography 早已是传递依赖并锁在 requirements.lock.txt（50.0.2），这里显式声明
-    # 以免依赖解析变化时静默消失；本轮未新增任何安装，锁文件无需重生成。
+    # 模型连接凭据的 AES-256-GCM 解封（与网关 Java 侧逐字节兼容）。
+    # cryptography 同时是传递依赖；显式声明并在安装集合变化时重新生成 requirements.lock.txt。
     "cryptography>=43.0",
     # 协议底座来自官方 SDK；治理层（白名单、掩码、预算、审计）仍在自有代码。
     "mcp==2.3.0",
@@ -53,6 +51,7 @@ mq = ["rocketmq-client-python==2.0.0"]
 dev = [
     "pytest>=8.0",
     "pytest-asyncio>=0.24",
+    "pytest-cov>=7",
     "fakeredis>=2.24",
     "respx>=0.21",
     "ruff>=0.7",
@@ -72,7 +71,17 @@ asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 testpaths = ["tests"]
 pythonpath = ["src"]
-addopts = "-q"
+addopts = "-q --cov=docqa_ai --cov-branch --cov-report=term-missing --cov-report=xml --cov-report=html --cov-fail-under=50"
+
+[tool.coverage.run]
+source = ["docqa_ai"]
+relative_files = true
+
+[tool.coverage.xml]
+output = "coverage.xml"
+
+[tool.coverage.html]
+directory = "htmlcov"
 
 [tool.ruff]
 line-length = 120

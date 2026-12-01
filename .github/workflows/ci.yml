@@ -57,8 +57,16 @@ jobs:
             echo 'DOCQA_DB_IT=on：MigrationOnRealMysqlTest 不允许整类 skip；'
             echo 'junit 门禁断言该类 tests>0、skipped=0、failures+errors=0。'
           } >> "$GITHUB_STEP_SUMMARY"
-      - name: Verify (tests + Checkstyle + ArchUnit)
+      - name: Verify (tests + JaCoCo thresholds + Checkstyle + ArchUnit)
         run: bash ../mvnw -B -ntp verify
+      - name: Upload Java coverage reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: java-coverage
+          path: backend-java/**/target/site/jacoco/
+          if-no-files-found: error
+          retention-days: 14
       - name: Real-MySQL migration gate (must run, not skip)
         run: |
           python3 - <<'PY'
@@ -130,15 +138,26 @@ jobs:
         run: ruff check .
       - name: Ruff format check
         run: ruff format --check .
-      - name: Pytest
+      - name: Pytest with branch coverage and baseline threshold
+        id: pytest
         env:
           DOCQA_TEST_PG_DSN: postgresql://docqa:docqa_test_pw@localhost:5432/docqa_test
         run: pytest -p no:warnings -q
+      - name: Upload Python coverage reports
+        if: ${{ always() && steps.pytest.outcome == 'success' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: python-coverage
+          path: |
+            ai-python/coverage.xml
+            ai-python/htmlcov/
+          if-no-files-found: error
+          retention-days: 14
       - name: PG contract gate (3 cases must PASS, not SKIP)
         env:
           DOCQA_TEST_PG_DSN: postgresql://docqa:docqa_test_pw@localhost:5432/docqa_test
         run: |
-          pytest -p no:warnings -q tests/test_pg_contract.py --junitxml=pg-contract-junit.xml
+          pytest -p no:warnings -q tests/test_pg_contract.py --no-cov --junitxml=pg-contract-junit.xml
           python - <<'PY'
           import sys
           import xml.etree.ElementTree as ET
@@ -184,8 +203,16 @@ jobs:
         run: npm run typecheck
       - name: Lint
         run: npm run lint
-      - name: Unit tests (jsdom + contract drift + redlines)
-        run: npm run test
+      - name: Unit tests with V8 coverage and baseline thresholds
+        run: npm run test:coverage
+      - name: Upload frontend coverage reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: frontend-coverage
+          path: frontend-vue/coverage/
+          if-no-files-found: error
+          retention-days: 14
       - name: Build
         run: npm run build
 
@@ -247,7 +274,7 @@ jobs:
           pip install --require-hashes -r ai-python/requirements.lock.txt
           pip install --no-deps -e ./ai-python
           cd ai-python
-          pytest -p no:warnings -q tests/test_pg_contract.py --junitxml=pg-contract-junit.xml
+          pytest -p no:warnings -q tests/test_pg_contract.py --no-cov --junitxml=pg-contract-junit.xml
           python - <<'PY'
           import sys
           import xml.etree.ElementTree as ET

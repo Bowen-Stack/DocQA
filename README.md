@@ -30,6 +30,8 @@ Agent 侧以 LangGraph 决策循环驱动检索与工具，支持 Postgres check
 
 复现：`python -m docqa_ai.eval --suite all`（真实 provider 环境变量见下）；
 2026-11-25 本地真实复现与 nightly 同口径一致。
+Nightly 的 R@1 下限已按这次小样本结果评审为 **0.92**（MRR 仍为 0.95）：它用于防止低于当前公开基线，
+并不表示 0.929 已达到泛化质量目标；扩充黄金集后必须重新评审阈值。未据此声称远端 nightly 已通过。
 **数据集仍是内置标注集、样本量不足以证明泛化能力**；评测已覆盖跨文档召回（候选池混入
 干扰文档）与「文档无答案」负例（3 条，观察误召回率与 top_score 分布）。真实 PDF 课件
 黄金集（30~50 条）扩充中，offline/real 对照表见
@@ -78,6 +80,7 @@ flowchart LR
 ## 快速开始
 
 前置：Docker Desktop（`docker info` 可用）；开发模式另需 JDK 17、Node 22、Python 3.12。
+当前 Python/Worker 镜像仅支持 **linux/amd64**（离线 librocketmq 包限制），非 amd64 目标会在构建时明确失败；ARM64 需先提供对应原生依赖，不能使用 amd64 包冒充多架构支持。
 
 ```powershell
 # 仅首次：生成项目内配置（gitignored）

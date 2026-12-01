@@ -116,4 +116,25 @@ public class JdbcMessageRepository implements MessageRepository {
                 rs.getString("content"),
                 createdAt);
     }
+
+    @Override
+    public java.util.Optional<StoredMessage> findAssistantByClientRequestId(
+            UUID tenantId, UUID conversationId, String clientRequestId) {
+        // DQ-07：先找 user message 的 created_at，再找其后的最新 ASSISTANT message。
+        // assistant message 的 client_request_id 为 null，不能直接按键查。
+        List<StoredMessage> messages = jdbcTemplate.query("""
+                        SELECT a.id, a.role, a.content, a.created_at
+                        FROM message a
+                        INNER JOIN message u ON u.conversation_id = a.conversation_id
+                            AND u.client_request_id = ?
+                            AND u.role = 'USER'
+                        WHERE a.tenant_id = ? AND a.conversation_id = ?
+                            AND a.role = 'ASSISTANT' AND a.created_at > u.created_at
+                        ORDER BY a.created_at ASC
+                        LIMIT 1
+                        """,
+                ROW_MAPPER,
+                clientRequestId, tenantId.toString(), conversationId.toString());
+        return messages.isEmpty() ? java.util.Optional.empty() : java.util.Optional.of(messages.get(0));
+    }
 }

@@ -3,6 +3,25 @@ import { fetchCurrentUser, login, logout, refreshSession, register } from '../ap
 import { ApiError } from '../api/errors';
 import type { CurrentUserData, LoginData, UserRole, UserStatus } from '../types/api';
 
+const LOGOUT_BLOCKED_COOKIE = 'docqa_logout_blocked';
+const LOGOUT_BLOCKED_MESSAGE = '退出未完成：服务器尚未吊销刷新会话。当前仍保持登录，请恢复连接后重试。';
+
+// This is a non-sensitive logout tombstone, not a credential or refresh token.
+// A SameSite session cookie survives page reload without violating the project's
+// browser-storage ownership rule; explicit login or acknowledged logout clears it.
+function readLogoutBlock(): string | null {
+  return document.cookie.split('; ').includes(`${LOGOUT_BLOCKED_COOKIE}=1`)
+    ? LOGOUT_BLOCKED_MESSAGE
+    : null;
+}
+
+function persistLogoutBlock(blocked: boolean): void {
+  const secure = location.protocol === 'https:' ? '; Secure' : '';
+  document.cookie = blocked
+    ? `${LOGOUT_BLOCKED_COOKIE}=1; Path=/; SameSite=Strict${secure}`
+    : `${LOGOUT_BLOCKED_COOKIE}=; Path=/; SameSite=Strict; Max-Age=0${secure}`;
+}
+
 interface AuthState {
   token: string | null;
   userId: string | null;
@@ -17,6 +36,9 @@ interface AuthState {
   resolved: boolean;
   /** 同一时刻只允许一次刷新在途，多个 401 共用同一个结果，避免轮换链被并发请求互相作废。 */
   refreshInFlight: Promise<string | null> | null;
+  /** 服务端未确认退出时保持原会话并显示可重试警告，绝不伪装成已退出。 */
+  logoutPending: boolean;
+  logoutError: string | null;
 }
 
 export const useAuthStore = defineStore('auth', {
@@ -29,6 +51,8 @@ export const useAuthStore = defineStore('auth', {
     accessTokenExpiresIn: null,
     resolved: false,
     refreshInFlight: null,
+    logoutPending: false,
+    logoutError: readLogoutBlock(),
   }),
 
   getters: {
@@ -45,11 +69,24 @@ export const useAuthStore = defineStore('auth', {
     async signUp(username: string, password: string): Promise<void> {
       this.acceptSession(await register(username, password));
       await this.loadCurrentUser();
+      // DQ-04：注册重放时服务端可能不重新发送 refresh cookie（安全设计）。
+      // 立即验证 refresh cookie 是否存在；不存在则提示用户需要重新登录。
+      const refreshed = await this.refreshAccessToken();
+      if (refreshed === null) {
+        this.clear();
+        throw new ApiError(
+          0, 'INCOMPLETE_SESSION',
+          '注册成功，但会话不完整（可能是重试导致）。请重新登录。',
+          null
+        );
+      }
     },
 
     /** 访问令牌只放在内存里；刷新令牌由浏览器持有，页面脚本读不到也写不了。 */
     acceptSession(data: LoginData): void {
       this.token = data.accessToken;
+      this.logoutError = null;
+      persistLogoutBlock(false);
     },
 
     async loadCurrentUser(): Promise<void> {
@@ -70,7 +107,7 @@ export const useAuthStore = defineStore('auth', {
      * 刷新失败等同于未登录；网络故障也不保留伪会话，用户重新登录即可。
      */
     async hydrate(): Promise<void> {
-      if (this.resolved) {
+      if (this.resolved || this.logoutPending || this.logoutError !== null) {
         return;
       }
       const token = await this.refreshAccessToken();
@@ -97,6 +134,9 @@ export const useAuthStore = defineStore('auth', {
     },
 
     refreshAccessToken(): Promise<string | null> {
+      if (this.logoutPending || this.logoutError !== null) {
+        return Promise.resolve(null);
+      }
       if (this.refreshInFlight !== null) {
         return this.refreshInFlight;
       }
@@ -114,16 +154,25 @@ export const useAuthStore = defineStore('auth', {
     },
 
     /**
-     * 本地状态先行清空，界面立即回到未登录；服务端吊销是尽力而为——
-     * 它决定刷新 Cookie 是否被清掉，失败不回滚本地退出。
+     * 只有服务端确认吊销并清除刷新 Cookie 后才清本地会话。
+     * 失败时保留当前身份和显式警告，禁止静默刷新；调用方不得导航到已退出页面。
      */
     async signOut(): Promise<void> {
       const token = this.token;
-      this.clear();
+      this.logoutPending = true;
+      this.logoutError = null;
+      // Persist the blocked state before the first await. A reload while revocation
+      // is in flight must not silently refresh the still-live HttpOnly session.
+      persistLogoutBlock(true);
       try {
         await logout(token ?? undefined);
-      } catch {
-        // 服务端不可达时 Cookie 仍可能存活，下一次静默续期会重新恢复会话，这是已知取舍。
+        this.clear();
+      } catch (error) {
+        this.logoutError = LOGOUT_BLOCKED_MESSAGE;
+        persistLogoutBlock(true);
+        throw error;
+      } finally {
+        this.logoutPending = false;
       }
     },
 
@@ -136,6 +185,9 @@ export const useAuthStore = defineStore('auth', {
       this.accessTokenExpiresIn = null;
       this.resolved = true;
       this.refreshInFlight = null;
+      this.logoutPending = false;
+      this.logoutError = null;
+      persistLogoutBlock(false);
     },
   },
 });

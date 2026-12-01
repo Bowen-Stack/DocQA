@@ -471,6 +471,7 @@ class OpenAIPlanner:
         tool_protocol: str = "json",
         *,
         max_citations: int = 3,
+        transport: httpx.AsyncBaseTransport | None = None,
     ) -> None:
         self.model = model
         self._tool_protocol = tool_protocol
@@ -481,7 +482,10 @@ class OpenAIPlanner:
         self._client = (
             client
             if client is not None
-            else httpx.AsyncClient(limits=httpx.Limits(max_connections=20, max_keepalive_connections=10))
+            else httpx.AsyncClient(
+                transport=transport,
+                limits=httpx.Limits(max_connections=20, max_keepalive_connections=10),
+            )
         )
         self._owns_client = client is None
 
@@ -665,7 +669,7 @@ class OpenAIPlanner:
         return PlannerOutput(
             kind="final",
             answer=answer,
-            citation_indexes=tuple(citations[:3]),
+            citation_indexes=tuple(citations[: self._max_citations]),
             token_in=token_in,
             token_out=token_out,
             warnings=tuple(dict.fromkeys(warnings)),

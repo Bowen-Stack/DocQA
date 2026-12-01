@@ -152,7 +152,7 @@ public class DocumentService {
             String idempotencyKey,
             CompleteUploadRequest request) {
         validateIdempotencyKey(idempotencyKey);
-        String fingerprint = completeFingerprint(request);
+        String fingerprint = completeFingerprint(uploadId, request);
         String idempotencyLock = "idem:lock:" + userId + ":UPLOAD_COMPLETE:" + idempotencyKey;
 
         return distributedLock.withLock(idempotencyLock, LOCK_WAIT, () -> {
@@ -181,7 +181,7 @@ public class DocumentService {
             DocumentRenameRequest request) {
         validateIdempotencyKey(idempotencyKey);
         String title = normalizeTitle(request.title());
-        String fingerprint = Fingerprints.sha256("title\n" + title);
+        String fingerprint = Fingerprints.sha256("title\n" + documentId + "\n" + title);
         return idempotent(userId, IdempotencyOperation.DOCUMENT_RENAME, idempotencyKey, fingerprint,
                 DocumentStatusData.class, () -> {
                     DocumentRow document = requireOwnedDocument(documentId, userId);
@@ -200,7 +200,7 @@ public class DocumentService {
             DocumentTagsUpdateRequest request) {
         validateIdempotencyKey(idempotencyKey);
         List<TagName> tags = normalizeTags(request);
-        String fingerprint = Fingerprints.sha256("tags\n" + tags.stream()
+        String fingerprint = Fingerprints.sha256("tags\n" + documentId + "\n" + tags.stream()
                 .map(TagName::normalized)
                 .sorted()
                 .collect(Collectors.joining("\n")));
@@ -932,8 +932,10 @@ public class DocumentService {
                         + request.md5());
     }
 
-    private String completeFingerprint(CompleteUploadRequest request) {
+    private String completeFingerprint(UUID uploadId, CompleteUploadRequest request) {
         StringBuilder value = new StringBuilder();
+        // DQ-03：uploadId 纳入指纹，防止同 key 跨上传重放错误结果
+        value.append(uploadId).append('|');
         if (request.parts() != null) {
             for (CompletedPart part : request.parts()) {
                 if (part != null) {

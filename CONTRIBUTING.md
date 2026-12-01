@@ -51,8 +51,10 @@ powershell -File scripts/verify-all.ps1 -Offline  # Windows PowerShell 5.1
 
 完整流程见 [docs/00-infra/git-workflow.md](docs/00-infra/git-workflow.md)。
 
-- 从最新 `main` 创建分支：`feature/{issue-id}-{描述}`、`hotfix/{issue-id}-{描述}`、`release/{major.minor.patch}`；编号用 GitHub issue / PR 号。
-- 评审机制：个人项目由备用账号 `Y-super000` 履行第二人 review 与批准（模拟双人流程）；分支保护另强制 required status checks、线性历史与禁 force push。
+- 从最新 `main` 创建分支：按 `docs/00-infra/git-workflow.md` 使用 `feature/`、`fix/`、`feat/`、`hotfix/`、`batch/` 或 `release/`；有对应 issue 时必须带编号。
+- 评审机制：备用账号 `Y-super000` 与维护者账号由同一操作者控制，可用于非作者账号批准的操作演练，但不构成独立第二人复核；分支保护另强制 required status checks、线性历史与禁 force push。
+- 一个提交只表达一个缺陷或独立模块意图；锁文件和生成契约随对应变更提交，不把认证、租户、治理等无关修复捆成大批量提交。历史大提交保持不可变，后续通过小 PR 改善评审与回滚粒度。
+- AI 协作提交 trailer 按事实保留并纳入评审；不得为隐藏工具使用痕迹而改写历史，trailer 也不作为具体代码作者归属的证据。
 - 分支名使用小写英文与连字符，长度尽量不超过 30 个字符。
 - 每日至少 rebase 一次 `origin/main`，合并前确保历史线性。
 - 提交信息遵循 [Conventional Commits](https://www.conventionalcommits.org/)：
@@ -180,7 +182,7 @@ JSON
 
 - 第 2 节的 `scripts/verify-all` 是**本地手动脚本**，不在 GitHub 侧强制；
   第 8 节「Pull Request 清单」是**人工自查**，在审批门槛补强前没有「第二人复核」的机器强制力。
-- **本仓库由单人维护，物理上不存在第二个账号来做独立复核。** `required_approving_review_count: 1`
+- **本仓库由单人维护，不存在独立的第二位维护者。** 备用账号 `Y-super000` 虽然存在并可执行非作者账号批准，但仍由同一操作者控制，不能算独立复核。`required_approving_review_count: 1`
   + `require_code_owner_reviews: true` 即便配好，对单人仓库也会变成「自己审自己」或无人可审卡死，
   不能假装做到了第二人复核。替代方案：自审 PR + 强制检查清单（验证方式 / 回滚方式 /
   `git diff --check` 输出）+ 延迟合并 + 依赖三端 CI 与 `security` 工作流全绿作为客观门禁。

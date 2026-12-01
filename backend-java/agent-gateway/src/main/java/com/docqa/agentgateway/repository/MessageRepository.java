@@ -24,4 +24,9 @@ public interface MessageRepository {
 
     List<MessageHistoryRow> findPage(UUID tenantId, UUID conversationId, Instant beforeCreatedAt, UUID beforeId,
             int limit);
+
+    /** DQ-07：按幂等键查询 assistant message——Redis 记录丢失时从 DB 兜底恢复。
+     *  实现逻辑：先按 client_request_id 找 user message，再找同 conversation 中其后的最新 ASSISTANT。 */
+    java.util.Optional<StoredMessage> findAssistantByClientRequestId(
+            UUID tenantId, UUID conversationId, String clientRequestId);
 }

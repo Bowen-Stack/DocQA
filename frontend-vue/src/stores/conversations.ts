@@ -61,6 +61,8 @@ export interface MessageRow {
   traceId: string | null;
   createdAt: string | null;
   governance: AskData | null;
+  /** 仅用于中途断流后保留的本地片段；历史及服务端完成行均为 false。 */
+  failed: boolean;
 }
 
 interface FailureFields extends BaseFailureFields {
@@ -114,6 +116,7 @@ function toRow(item: MessageHistoryItemData): MessageRow {
     traceId: item.traceId,
     createdAt: item.createdAt,
     governance: null,
+    failed: false,
   };
 }
 
@@ -535,9 +538,20 @@ export const useConversationsStore = defineStore('conversations', {
         throw error;
       } finally {
         if (!finished) {
-          this.messages = this.messages.filter(
-            (row) => row.key !== userRowKey && row.key !== assistantRowKey,
-         );
+          // DQ-05：区分主动断开与异常 EOF——只有用户主动 abort 才静默清理；
+          // 网络截断/代理断连导致未完成时，必须保留用户行并给出错误提示。
+          if (controller.signal.aborted) {
+            this.messages = this.messages.filter(
+              (row) => row.key !== userRowKey && row.key !== assistantRowKey,
+           );
+          } else if (assistantRowKey) {
+            // 非主动断开且已有助手行：标记为失败状态而非静默删除
+            this.messages = this.messages.map((row) =>
+              row.key === assistantRowKey
+                ? { ...row, content: row.content + '\n\n[连接中断，请重试]', failed: true }
+                : row,
+           );
+          }
         }
         this.streaming = false;
         this.streamKey = null;
@@ -678,6 +692,7 @@ function toLocalRows(question: string, key: string, result: Traced<AskData>): Me
       traceId: result.traceId,
       createdAt: null,
       governance: null,
+      failed: false,
     },
     {
       key: result.data.messageId,
@@ -687,6 +702,7 @@ function toLocalRows(question: string, key: string, result: Traced<AskData>): Me
       traceId: result.traceId,
       createdAt: result.data.createdAt,
       governance: result.data,
+      failed: false,
     },
   ];
 }
@@ -705,6 +721,7 @@ function toStreamRows(question: string, userRowKey: string, meta: AskStreamMetaP
       traceId: meta.traceId,
       createdAt: null,
       governance: null,
+      failed: false,
     },
     {
       key: meta.messageId,
@@ -714,6 +731,7 @@ function toStreamRows(question: string, userRowKey: string, meta: AskStreamMetaP
       traceId: meta.traceId,
       createdAt: null,
       governance: null,
+      failed: false,
     },
   ];
 }
@@ -731,5 +749,6 @@ function toDoneRow(payload: AskStreamDonePayload): MessageRow {
     traceId: payload.traceId,
     createdAt: payload.createdAt,
     governance: payload,
+    failed: false,
   };
 }

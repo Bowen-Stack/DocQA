@@ -9,8 +9,11 @@ from __future__ import annotations
 import base64
 import hashlib
 import json
+import threading
 import uuid
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+import httpcore
 import httpx
 import pytest
 import respx
@@ -28,6 +31,7 @@ from docqa_ai.governance.model_connection import (
     connection_aad,
     offline_fallback,
 )
+from docqa_ai.governance.pinned_http import PinnedAsyncHTTPTransport
 from docqa_ai.providers.planner import ContextBlock, OfflinePlanner, OpenAIPlanner, PlanContext, PlannerUnavailable
 from docqa_ai.tools.web.urls import UrlRejected, validate_url
 from tests.conftest import TENANT_ID, make_settings
@@ -434,3 +438,104 @@ def test_offline_fallback_reports_its_own_identity():
     assert isinstance(resolved, ResolvedPlanner)
     assert resolved.provider == "offline"
     assert resolved.planner.model == "offline-extractive"
+
+
+class _LoopbackOnlyForApprovedAddress(httpcore.AnyIOBackend):
+    """Test-only network map: the approved public literal reaches a local server."""
+
+    def __init__(self, approved: str) -> None:
+        super().__init__()
+        self.approved = approved
+        self.requested_addresses: list[str] = []
+
+    async def connect_tcp(self, host: str, port: int, **kwargs):
+        self.requested_addresses.append(host)
+        if host != self.approved:
+            raise httpcore.ConnectError("unapproved address attempted")
+        return await super().connect_tcp("127.0.0.1", port, **kwargs)
+
+
+@pytest.fixture
+def model_http_server():
+    seen_hosts: list[str] = []
+
+    class Handler(BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"
+
+        def do_POST(self):
+            length = int(self.headers.get("Content-Length", "0"))
+            payload = json.loads(self.rfile.read(length))
+            seen_hosts.append(self.headers["Host"])
+            if payload.get("stream"):
+                answer = json.dumps({"action": "final", "answer": "stream-ok", "citations": []})
+                frame = {"choices": [{"delta": {"content": answer}}]}
+                body = f"data: {json.dumps(frame)}\n\ndata: [DONE]\n\n".encode()
+                content_type = "text/event-stream"
+            else:
+                content = '{"action":"final","answer":"plan-ok","citations":[]}'
+                body = json.dumps({"choices": [{"message": {"content": content}}]}).encode()
+                content_type = "application/json"
+            self.send_response(200)
+            self.send_header("Content-Type", content_type)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *args):
+            return
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        yield server, seen_hosts
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=5)
+
+
+async def test_sync_and_stream_never_resolve_or_connect_to_a_rebound_private_address(model_http_server):
+    server, seen_hosts = model_http_server
+    approved = "93.184.216.34"
+    host = "models.example.test"
+    port = server.server_address[1]
+    resolutions = 0
+
+    async def rebinding_resolver(resolve_host: str, resolve_port: int):
+        nonlocal resolutions
+        resolutions += 1
+        assert (resolve_host, resolve_port) == (host, port)
+        # A second lookup would now be hostile. The pinned transport must never make it.
+        return (approved,) if resolutions == 1 else ("127.0.0.1",)
+
+    target = await validate_url(f"http://{host}:{port}/v1", resolver=rebinding_resolver)
+    backend = _LoopbackOnlyForApprovedAddress(approved)
+    planner = OpenAIPlanner(
+        target.url,
+        "",
+        "test-model",
+        transport=PinnedAsyncHTTPTransport(target, backend=backend),
+    )
+    try:
+        planned = await planner.plan(_plan_context("test-model"), timeout_s=2.0)
+        streamed = [event async for event in planner.astream(_plan_context("test-model"), timeout_s=2.0)]
+    finally:
+        await planner.aclose()
+
+    assert planned.answer == "plan-ok"
+    assert streamed[-1].output.answer == "stream-ok"
+    assert resolutions == 1
+    assert backend.requested_addresses
+    assert set(backend.requested_addresses) == {approved}
+    assert seen_hosts == [f"{host}:{port}", f"{host}:{port}"]
+
+
+async def test_pinned_transport_denies_a_different_origin_without_touching_the_network():
+    target = await validate_url(PUBLIC_BASE_URL)
+    backend = _LoopbackOnlyForApprovedAddress(target.addresses[0])
+    transport = PinnedAsyncHTTPTransport(target, backend=backend)
+    async with httpx.AsyncClient(transport=transport) as client:
+        with pytest.raises(httpx.ConnectError, match="origin"):
+            await client.post("http://other.example.test/chat/completions")
+    assert backend.requested_addresses == []

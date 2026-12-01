@@ -12,6 +12,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import hashlib
 import inspect
@@ -27,6 +28,7 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from redis.asyncio import Redis
 from redis.exceptions import RedisError
 
+from docqa_ai.governance.pinned_http import PinnedAsyncHTTPTransport
 from docqa_ai.logging_setup import log_event
 from docqa_ai.providers.planner import OfflinePlanner, OpenAIPlanner, Planner, PlannerUnavailable
 from docqa_ai.tools.web.urls import UrlRejected, validate_url
@@ -201,6 +203,8 @@ class PlannerResolver:
         self._cache: dict[tuple[str, int], ResolvedPlanner] = {}
         self._retired: list[tuple[Planner, float]] = []
         self._clock = time.monotonic
+        # DQ-06：per-key 锁防止并发首次构建时创建多个 Planner/httpx client
+        self._build_locks: dict[tuple[str, int], asyncio.Lock] = {}
 
     async def resolve(self, tenant_id: UUID) -> ResolvedPlanner:
         await self._sweep()
@@ -211,13 +215,21 @@ class PlannerResolver:
         cached = self._cache.get(key)
         if cached is not None:
             return cached
-        resolved = await self._build(connection, tenant_id)
-        for stale_key, stale in list(self._cache.items()):
-            if stale_key[0] == connection.id and stale_key != key:
-                del self._cache[stale_key]
-                self._retired.append((stale.planner, self._clock() + self._close_grace))
-        self._cache[key] = resolved
-        return resolved
+        # DQ-06：single-flight——同一 key 的并发 resolve 共享同一把锁，
+        # 防止并发首次构建时创建多套 Planner/httpx client（被覆盖的无法关闭）。
+        lock = self._build_locks.setdefault(key, asyncio.Lock())
+        async with lock:
+            # 锁内双检：可能在等待锁期间已被另一协程构建
+            cached = self._cache.get(key)
+            if cached is not None:
+                return cached
+            resolved = await self._build(connection, tenant_id)
+            for stale_key, stale in list(self._cache.items()):
+                if stale_key[0] == connection.id and stale_key != key:
+                    del self._cache[stale_key]
+                    self._retired.append((stale.planner, self._clock() + self._close_grace))
+            self._cache[key] = resolved
+            return resolved
 
     async def aclose(self) -> None:
         planners = [resolved.planner for resolved in self._cache.values()]
@@ -229,7 +241,7 @@ class PlannerResolver:
 
     async def _build(self, connection: ModelConnection, tenant_id: UUID) -> ResolvedPlanner:
         try:
-            await validate_url(
+            target_url = await validate_url(
                 connection.base_url,
                 allowed_hosts=self._allowed_hosts,
                 allow_private=self._allow_private,
@@ -245,11 +257,12 @@ class PlannerResolver:
             ).decode("utf-8")
         return ResolvedPlanner(
             planner=OpenAIPlanner(
-                connection.base_url,
+                target_url.url,
                 api_key,
                 connection.model,
                 tool_protocol=self._tool_protocol,
                 max_citations=self._max_citations,
+                transport=PinnedAsyncHTTPTransport(target_url),
             ),
             model=connection.model,
             provider="openai",
