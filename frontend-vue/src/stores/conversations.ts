@@ -61,6 +61,8 @@ export interface MessageRow {
   traceId: string | null;
   createdAt: string | null;
   governance: AskData | null;
+  /** 非主动断开的截断：失败态独立渲染，不冒充历史消息。 */
+  failed?: boolean;
 }
 
 interface FailureFields extends BaseFailureFields {
@@ -95,8 +97,8 @@ export interface ConversationsState extends FailureFields {
   streaming: boolean;
   /** 生成中的助手行键，视图据此只在最后一行挂光标；done 之后随分支结束一起清空。 */
   streamKey: string | null;
-  /** 人在回路挂起态：最近一次回答带 pendingApproval 时记录问题与文档集，供批准/拒绝续跑。 */
-  pendingApproval: { question: string; documentIds: string[]; approval: PendingApproval } | null;
+  /** 人在回路挂起态：绑定归属会话，切会话即清；续跑前校验归属，杜绝跨会话批准。 */
+  pendingApproval: { conversationId: string; question: string; documentIds: string[]; approval: PendingApproval } | null;
 
   selected: string[];
   pickerItems: DocumentListItemData[];
@@ -302,6 +304,8 @@ export const useConversationsStore = defineStore('conversations', {
         this.historyLoaded = false;
         // 幂等键的作用域是 conversationId + key，换了会话就不该再复用上一次尝试的键。
         this.pendingKey = null;
+        // 审批挂起同理归属旧会话：跟到新会话会让批准把旧问题送进新 checkpoint。
+        this.pendingApproval = null;
       }
       await this.fetchFirstHistoryPage();
     },
@@ -517,7 +521,7 @@ export const useConversationsStore = defineStore('conversations', {
           }
           const done = event.payload;
           this.pendingApproval = done.pendingApproval
-            ? { question, documentIds, approval: done.pendingApproval }
+            ? { conversationId, question, documentIds, approval: done.pendingApproval }
             : null;
           const replaced = toDoneRow(done);
           this.messages = this.messages.map((row) => (row.key === assistantRowKey ? replaced : row));
@@ -542,11 +546,9 @@ export const useConversationsStore = defineStore('conversations', {
               (row) => row.key !== userRowKey && row.key !== assistantRowKey,
            );
           } else if (assistantRowKey) {
-            // 非主动断开且已有助手行：标记为失败状态而非静默删除
+            // 非主动断开且已有助手行：标记为失败状态而非静默删除；标记不进正文，由视图 chip 承载。
             this.messages = this.messages.map((row) =>
-              row.key === assistantRowKey
-                ? { ...row, content: row.content + '\n\n[连接中断，请重试]', failed: true }
-                : row,
+              row.key === assistantRowKey ? { ...row, failed: true } : row,
            );
           }
         }
@@ -584,7 +586,7 @@ export const useConversationsStore = defineStore('conversations', {
         }
         this.messages = [...this.messages, ...toLocalRows(question, key, result)];
         this.pendingApproval = result.data.pendingApproval
-          ? { question, documentIds, approval: result.data.pendingApproval }
+          ? { conversationId, question, documentIds, approval: result.data.pendingApproval }
           : null;
         return true;
       } catch (error) {
@@ -608,6 +610,10 @@ export const useConversationsStore = defineStore('conversations', {
     async resumeApproval(approved: boolean): Promise<void> {
       const pending = this.pendingApproval;
       if (pending === null || this.currentId === null || this.submitting) {
+        return;
+      }
+      if (pending.conversationId !== this.currentId) {
+        this.pendingApproval = null;
         return;
       }
       this.submitting = true;

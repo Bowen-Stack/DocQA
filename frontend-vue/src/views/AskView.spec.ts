@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import { nextTick } from 'vue';
 import { mount, type VueWrapper } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
@@ -28,7 +28,16 @@ import { server } from '../../tests/server';
 const INDEXED_ID = documentListItem(1).documentId;
 
 async function mountView() {
-  const wrapper = mount(AskView);
+  const wrapper = mount(AskView, {
+    global: {
+      stubs: {
+        RouterLink: {
+          props: ['to'],
+          template: '<a :href="`/documents?documentId=${to.query.documentId}`"><slot /></a>',
+        },
+      },
+    },
+  });
   const store = useConversationsStore();
   await vi.waitFor(() => expect(store.listLoaded && store.pickerLoaded).toBe(true));
   return { wrapper, store };
@@ -77,12 +86,18 @@ function conflictThenSuccess() {
 }
 
 describe('AskView', () => {
+  let scrollIntoViewSpy: Mock;
+
   beforeEach(() => {
     setActivePinia(createPinia());
     bindSessionToAuthStore();
     useAuthStore().token = DEMO_TOKEN;
     // 问答页现在流式优先；默认伪造成「不是事件流」，让下面这些既有断言继续跑在同键回退的非流式通道上。
     stubFetch(() => notAStreamResponse());
+    // jsdom 不实现这两个 API：滚动可达与 reduced-motion 判定都依赖它们。
+    scrollIntoViewSpy = vi.fn();
+    Element.prototype.scrollIntoView = scrollIntoViewSpy;
+    vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: false })));
   });
 
   it('lists sessions on entry and opens the one that was clicked', async () => {
@@ -271,6 +286,8 @@ describe('AskView', () => {
     expect(store.detail).toBeNull();
     expect(wrapper.get('[data-testid="submit"]').text()).toBe('重试同一问题');
     expect(calls[0]?.signal?.aborted).toBe(true);
+    // 半行被清理，不构成「回答完成」：播报器保持为空。
+    expect(wrapper.get('[data-testid="ask-notice"]').text()).toBe('');
   });
 
   it('replaces the streamed text with the server answer once the stream is done', async () => {
@@ -316,5 +333,95 @@ describe('AskView', () => {
     // 离开页面即断开：连接继续挂着既占服务端资源，也没有下一个视图来消费这半行。
     wrapper.unmount();
     expect(calls[0]?.signal?.aborted).toBe(true);
+  });
+
+  it('announces the finished answer once and scrolls it into view', async () => {
+    const { wrapper } = await mountView();
+    await openSession(wrapper);
+    await wrapper.findAll('.ask__docs input[type="checkbox"]')[0]?.setValue(true);
+    await wrapper.get('[data-testid="question"]').setValue('请解释梯度下降。');
+
+    await wrapper.get('[data-testid="submit"]').trigger('click');
+    await vi.waitFor(() =>
+      expect(wrapper.get('[data-testid="ask-notice"]').text()).toBe('回答完成，共 1 条引用。'),
+    );
+    expect(scrollIntoViewSpy).toHaveBeenCalled();
+  });
+
+  it('stays silent during deltas and announces only after the done frame', async () => {
+    stubFetch(() => sseResponse(askStreamFrames(['拼接中的半成品。'])));
+    const { wrapper, store } = await mountView();
+    await openSession(wrapper);
+    await wrapper.findAll('.ask__docs input[type="checkbox"]')[0]?.setValue(true);
+    await wrapper.get('[data-testid="question"]').setValue('请解释梯度下降。');
+
+    await wrapper.get('[data-testid="submit"]').trigger('click');
+    await vi.waitFor(() => expect(store.messages.at(-1)?.governance).not.toBeNull());
+    await vi.waitFor(() =>
+      expect(wrapper.get('[data-testid="ask-notice"]').text()).toBe('回答完成，共 1 条引用。'),
+    );
+  });
+
+  it('gives the approval card an alert role and scrolls it into view', async () => {
+    askAnswers({ pendingApproval: { tool: 'shell.exec', input: '{"cmd":"cleanup --path /tmp/x"}' } });
+    const { wrapper, store } = await mountView();
+    await openSession(wrapper);
+    await wrapper.findAll('.ask__docs input[type="checkbox"]')[0]?.setValue(true);
+    await wrapper.get('[data-testid="question"]').setValue('请解释梯度下降。');
+
+    await wrapper.get('[data-testid="submit"]').trigger('click');
+    await vi.waitFor(() => expect(store.pendingApproval).not.toBeNull());
+    await nextTick();
+
+    const card = wrapper.get('[data-testid="approval-card"]');
+    expect(card.attributes('aria-live')).toBe('assertive');
+    expect(card.text()).toContain('shell.exec');
+    expect(scrollIntoViewSpy).toHaveBeenCalled();
+  });
+
+  it('scrolls without animation when the user prefers reduced motion', async () => {
+    vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: true })));
+    const { wrapper } = await mountView();
+
+    await openSession(wrapper);
+
+    expect(scrollIntoViewSpy).toHaveBeenCalledWith({ block: 'nearest', behavior: 'auto' });
+  });
+
+  it('renders a truncated stream as a failed row with inline retry, not a history badge', async () => {
+    stubFetch(() => sseResponse([sseFrame('meta', askStreamMeta()), sseFrame('delta', { text: '半行。' })]));
+    const { wrapper, store } = await mountView();
+    await openSession(wrapper);
+    await wrapper.findAll('.ask__docs input[type="checkbox"]')[0]?.setValue(true);
+    await wrapper.get('[data-testid="question"]').setValue('请解释梯度下降。');
+
+    await wrapper.get('[data-testid="submit"]').trigger('click');
+    await vi.waitFor(() => expect(store.messages.at(-1)?.failed).toBe(true));
+    await nextTick();
+
+    expect(wrapper.get('[data-testid="failed-row"]').text()).toContain('生成中断');
+    expect(wrapper.find('[data-testid="failed-retry"]').exists()).toBe(true);
+    expect(wrapper.text()).not.toContain('[连接中断，请重试]');
+    expect(wrapper.findAll('.governance')).toHaveLength(1);
+    await vi.waitFor(() =>
+      expect(wrapper.get('[data-testid="ask-notice"]').text()).toBe('生成中断，可重试。'),
+    );
+  });
+
+  it('clears a pending approval when the user switches conversation', async () => {
+    askAnswers({ pendingApproval: { tool: 'shell.exec', input: '{"cmd":"cleanup"}' } });
+    const { wrapper, store } = await mountView();
+    await openSession(wrapper);
+    await wrapper.findAll('.ask__docs input[type="checkbox"]')[0]?.setValue(true);
+    await wrapper.get('[data-testid="question"]').setValue('请解释梯度下降。');
+
+    await wrapper.get('[data-testid="submit"]').trigger('click');
+    await vi.waitFor(() => expect(store.pendingApproval).not.toBeNull());
+    expect(store.pendingApproval?.conversationId).toBe(store.currentId);
+
+    await openSession(wrapper, 1);
+
+    expect(store.pendingApproval).toBeNull();
+    expect(wrapper.find('[data-testid="approval-card"]').exists()).toBe(false);
   });
 });

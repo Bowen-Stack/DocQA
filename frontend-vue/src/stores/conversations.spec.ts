@@ -542,8 +542,11 @@ describe('conversations store', () => {
 
     await conversations.submitQuestion();
 
-    // 失败就没有「已经说出口的一半答案」可留：本地两行整体丢弃，等重试或历史回填。
-    expect(conversations.messages).toHaveLength(2);
+    // DQ-05：非主动断开保留用户行与已生成的半行，半行标 failed 独立渲染，不冒充历史消息。
+    expect(conversations.messages).toHaveLength(4);
+    const failedRow = conversations.messages.at(-1);
+    expect(failedRow?.failed).toBe(true);
+    expect(failedRow?.content).toBe('已经生成的部分。');
     expect(conversations.code).toBe('AGT-UPSTREAM-001');
     expect(conversations.traceId).toBe(DEMO_TRACE_ID);
     expect(conversations.question).toBe('请解释梯度下降。');

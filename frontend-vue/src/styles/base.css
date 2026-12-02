@@ -3,8 +3,8 @@
  * 页面级类一律在 components.css，工具类在 utilities.css，色值只能来自 tokens.css 的语义别名。
  *
  * 外框形态：顶部一条 56px 的命令条 + 左侧 84px 的工具轨（仅登录后出现），内容区右移。
- * 墨与纸书房：标题宋体、正文无衬线、标注等宽；层级由「纸色差 + 1px 发丝线」表达。
- * 朱砂只出现在当前导航、主按钮与引用标记，不参与大面积填充。
+ * 博物馆：grotesque 正文、等宽入藏号与保管数据；层级由「纸色差 + 1px 发丝线」表达，无投影。
+ * 章色（日氧血红 / 夜黄铜）只出现在当前导航、主按钮与入藏章，不参与大面积填充。
  */
 * {
   box-sizing: border-box;
@@ -14,9 +14,6 @@ body {
   margin: 0;
   min-height: 100vh;
   background-color: var(--color-bg);
-  /* 顶部一层极淡的纸色晕染：让内容区像摊开的书页，而不是贴在纯色板面上。 */
-  background-image: radial-gradient(1200px 420px at 50% -12%, var(--color-bg-grid), transparent 68%);
-  background-repeat: no-repeat;
   color: var(--color-text);
   font-family: var(--font-ui);
   font-size: var(--text-md);
@@ -31,11 +28,21 @@ body {
   scrollbar-color: var(--color-border-strong) transparent;
 }
 
+::selection {
+  background: var(--color-primary-soft);
+  color: var(--color-text);
+}
+
+input,
+textarea {
+  caret-color: var(--color-primary);
+}
+
 h1,
 h2,
 h3 {
   margin: 0 0 var(--space-5);
-  font-family: var(--font-serif);
+  font-family: var(--font-ui);
   font-weight: 700;
   line-height: var(--leading-tight);
   letter-spacing: 0.01em;
@@ -94,7 +101,7 @@ a:hover {
   display: inline-flex;
   align-items: baseline;
   gap: var(--space-4);
-  font-family: var(--font-serif);
+  font-family: var(--font-ui);
   font-size: var(--text-lg);
   font-weight: 700;
   letter-spacing: 0.02em;
@@ -110,7 +117,7 @@ a:hover {
   border-radius: 3px;
   background: var(--color-primary);
   color: var(--color-on-primary);
-  font-family: var(--font-serif);
+  font-family: var(--font-ui);
   font-size: 11px;
   font-weight: 700;
   line-height: 20px;
@@ -119,14 +126,14 @@ a:hover {
 }
 
 .app-header__mark::after {
-  content: '文';
+  content: '藏';
   position: absolute;
   inset: 0;
 }
 
 /* 英文副题用衬线斜体，作为品牌标记下方的题跋。 */
 .app-header__edition {
-  font-family: var(--font-en);
+  font-family: var(--font-mono);
   font-style: italic;
   font-size: 11px;
   font-weight: 400;
@@ -184,16 +191,7 @@ a:hover {
 .app-rail__item.router-link-active {
   background: var(--color-primary-soft);
   color: var(--color-primary);
-}
-
-.app-rail__item.router-link-active::before {
-  content: '';
-  position: absolute;
-  top: var(--space-2);
-  bottom: var(--space-2);
-  left: calc(var(--space-3) * -1);
-  width: var(--border-width-accent);
-  background: var(--color-primary);
+  box-shadow: inset 0 -2px 0 var(--color-primary);
 }
 
 .app-rail__icon {
@@ -328,15 +326,6 @@ button.danger:hover:not(:disabled) {
     flex-direction: row;
     gap: var(--space-3);
     padding: var(--space-2) var(--space-4);
-  }
-
-  .app-rail__item.router-link-active::before {
-    top: auto;
-    right: var(--space-3);
-    bottom: calc(var(--space-3) * -1);
-    left: var(--space-3);
-    width: auto;
-    height: var(--border-width-accent);
   }
 
   .app-rail__divider {

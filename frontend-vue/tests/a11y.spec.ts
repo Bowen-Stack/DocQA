@@ -18,6 +18,7 @@ const STATUS_OWNERS = [
   'src/components/NotificationPanel.vue',
   'src/components/ScheduleImportPanel.vue',
   'src/components/ui/SkeletonBlock.vue',
+  'src/views/AskView.vue',
   'src/views/LoginView.vue',
   'src/views/RemindersView.vue',
   'src/views/admin/AdminControlsView.vue',
@@ -207,6 +208,7 @@ describe('live region 范围', () => {
    );
     expect(openingTagOf(read('src/views/RemindersView.vue'), 'class="reminders__created"')).toContain('role="status"');
     expect(openingTagOf(read('src/views/LoginView.vue'), 'data-testid="login-notice"')).toContain('role="status"');
+    expect(openingTagOf(read('src/views/AskView.vue'), 'data-testid="ask-notice"')).toContain('role="status"');
     expect(openingTagOf(read('src/views/admin/AdminControlsView.vue'), 'class="admin-controls__result"')).toContain(
       'role="status"',
    );

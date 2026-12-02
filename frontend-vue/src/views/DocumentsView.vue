@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import AppAlert from '../components/ui/AppAlert.vue';
 import BaseButton from '../components/ui/BaseButton.vue';
 import BaseCard from '../components/ui/BaseCard.vue';
@@ -19,6 +19,7 @@ const uploads = useUploadsStore();
 const statusValue = ref('');
 const queryValue = ref('');
 const tagValue = ref('');
+const tbodyRef = ref<HTMLTableSectionElement | null>(null);
 
 /** 编辑草稿是视图本地状态：Store 只认服务端返回，不把「还没提交的想法」写进状态里。 */
 const editingId = ref<string | null>(null);
@@ -103,8 +104,37 @@ function isBusy(doc: DocumentListItemData): boolean {
   return documents.busyId === doc.documentId;
 }
 
-onMounted(() => {
-  void reload();
+/** 引用深链：/documents?documentId=… 展开对应行并滚动定位；不在当前页时最多翻 5 页寻找。 */
+async function locateFromQuery(): Promise<void> {
+  const target = new URLSearchParams(window.location.search).get('documentId');
+  if (target === null) {
+    return;
+  }
+  for (let page = 0; page < 5; page += 1) {
+    if (documents.items.some((doc) => doc.documentId === target)) {
+      break;
+    }
+    if (!documents.canLoadMore) {
+      return;
+    }
+    await documents.loadMore();
+  }
+  if (!documents.items.some((doc) => doc.documentId === target)) {
+    return;
+  }
+  if (documents.statusViewId !== target) {
+    documents.toggleStatusView(target);
+  }
+  await nextTick();
+  const row = [...(tbodyRef.value?.querySelectorAll<HTMLElement>('tr[data-document-id]') ?? [])].find(
+    (node) => node.dataset.documentId === target,
+  );
+  row?.scrollIntoView({ block: 'center' });
+}
+
+onMounted(async () => {
+  await reload();
+  await locateFromQuery();
 });
 
 // 离开页面后不允许再有定时器打状态接口，在途分片也一并取消。
@@ -123,10 +153,9 @@ watch(() => uploads.indexedCount, (n, o) => {
 
 <template>
   <div class="ink-documents">
-  <header class="ink-section-head ink-reveal">
-    <span class="ink-section-head__no">叁</span>
+  <header class="ink-section-head">
     <h2>文档架</h2>
-    <p class="ink-section-head__aside">每一份资料都有状态、索引版本与出处；书脊可悬停翻检。</p>
+    <p class="ink-section-head__aside">每一份资料都有状态、索引版本与出处；登记册可逐条核对。</p>
   </header>
 
   <BaseCard
@@ -234,12 +263,12 @@ watch(() => uploads.indexedCount, (n, o) => {
             </th>
           </tr>
         </thead>
-        <tbody>
+        <tbody ref="tbodyRef">
           <template
             v-for="doc in documents.items"
             :key="doc.documentId"
           >
-            <tr>
+            <tr :data-document-id="doc.documentId">
               <!-- 标题与文件名都是用户可控文本，只做文本插值。 -->
               <td>
                 {{ doc.title ?? doc.fileName }}
