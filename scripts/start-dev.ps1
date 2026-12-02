@@ -503,6 +503,7 @@ if ($Containers) {
     # compose 侧该开关默认 false，而非容器分支在 [7/8] 会显式设为 true。
     # 不在容器分支对齐的话，管理页的模型连接能力会被静默关掉，问答只会走离线抽取式 planner。
     $env:DOCQA_AI_MODEL_CONNECTIONS_ENABLED = 'true'
+    if ($llmOfflineFallback) { $env:DOCQA_AI_LLM_PROVIDER = 'offline' }
     docker compose -f (Join-Path $root 'ops/docker-compose.infra.yml') `
                    -f (Join-Path $root 'ops/docker-compose.app.yml') up -d
     if ($LASTEXITCODE -ne 0) { throw 'compose 应用层启动失败；查看上面的输出。' }

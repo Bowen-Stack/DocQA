@@ -68,7 +68,7 @@ COPY --from=java-build --chown=10001:10001 ${JAR_PATH} /app/app.jar
 ENTRYPOINT ["java", "-jar", "/app/app.jar"]
 
 # ---------- 4. Python 数据面（锁文件 + --require-hashes） ----------
-FROM python:3.12-slim@sha256:5e2bdb1b0d542d5039cffb8181c65930093949194a65c365dfb1b0fe13a4fa5b AS python-base
+FROM python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016 AS python-base
 USER root
 RUN apt-get update \
  && apt-get install -y --no-install-recommends curl \
@@ -87,10 +87,15 @@ RUN pip install --no-cache-dir --require-hashes -r requirements.lock.txt \
 # pip 包也用本地 sdist 离线装（--no-index），不依赖任何外网源（版本与 librocketmq 2.2.0 匹配）。
 COPY ops/infra/librocketmq-2.2.0.amd64.deb /tmp/librocketmq.deb
 COPY ops/infra/rocketmq-client-python-2.0.0.tar.gz /tmp/rocketmq-client.tar.gz
+ARG TARGETARCH
 # sdist 的 PEP 517 构建隔离会尝试联网下载 setuptools，在 --no-index 下必失败。
 # 该包仅依赖标准库（ctypes/enum）+ librocketmq.so，故直接解压把 rocketmq/ 放进
 # site-packages，完全绕过构建后端；运行时非 root 只读亦可 import。
-RUN dpkg -i /tmp/librocketmq.deb \
+RUN if [ "${TARGETARCH:-}" != "amd64" ]; then \
+      echo "librocketmq-2.2.0 is available only for linux/amd64; got TARGETARCH=${TARGETARCH:-unset}" >&2; \
+      exit 1; \
+    fi \
+ && dpkg -i /tmp/librocketmq.deb \
  && ldconfig \
  && mkdir -p /tmp/rmqpkg \
  && tar -xzf /tmp/rocketmq-client.tar.gz -C /tmp/rmqpkg \

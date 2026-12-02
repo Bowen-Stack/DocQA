@@ -15,6 +15,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
+import com.docqa.agentgateway.config.AdminProperties;
 import com.docqa.agentgateway.dto.AdminAiControls;
 import com.docqa.agentgateway.dto.ExperimentBudgetState;
 import com.docqa.agentgateway.dto.KillSwitchState;
@@ -53,6 +54,7 @@ class AdminAiControlsControllerTest {
     private AdminAiControlsService controlsService;
 
     private MockMvc mockMvc;
+    private AdminProperties adminProperties;
 
     @BeforeEach
     void setUp() {
@@ -64,8 +66,10 @@ class AdminAiControlsControllerTest {
                 new MappingJackson2HttpMessageConverter(objectMapper);
         converter.setSupportedMediaTypes(
                 List.of(MediaType.APPLICATION_JSON, MediaType.APPLICATION_PROBLEM_JSON));
+        adminProperties = new AdminProperties();
+        adminProperties.setPlatformOperatorIds(java.util.Set.of(ADMIN_ID));
         mockMvc = MockMvcBuilders
-                .standaloneSetup(new AdminAiControlsController(controlsService))
+                .standaloneSetup(new AdminAiControlsController(controlsService, adminProperties))
                 .setControllerAdvice(new AgentExceptionHandler(), new GlobalExceptionHandler())
                 .addFilters(new TraceIdFilter())
                 .setMessageConverters(converter)
@@ -168,6 +172,21 @@ class AdminAiControlsControllerTest {
                 .andExpect(jsonPath("$.data.active").value(true));
 
         verify(controlsService).updateTenantKillSwitch(TENANT_ID, ADMIN_ID, true);
+        verify(controlsService, never()).updateKillSwitch(any(), any(), anyBoolean());
+    }
+
+    @Test
+    void rejectsGlobalControlsWhenCallerIsNotPlatformOperator() throws Exception {
+        adminProperties.setPlatformOperatorIds(java.util.Set.of());
+
+        mockMvc.perform(put(PATH)
+                        .requestAttr(TenantContext.REQUEST_ATTRIBUTE, TENANT_ID)
+                        .requestAttr(JwtAuthenticationFilter.USER_ID_ATTRIBUTE, ADMIN_ID)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"killSwitchActive\":true}"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("USR-FORBIDDEN-001"));
+
         verify(controlsService, never()).updateKillSwitch(any(), any(), anyBoolean());
     }
 

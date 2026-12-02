@@ -288,7 +288,8 @@ class ParseWorker:
                 if await self._redis.exists(deleted_key):
                     LOGGER.warning(
                         "DQ-02: skipping write for deleted version: doc=%s version=%s",
-                        event.document_id, event.index_version,
+                        event.document_id,
+                        event.index_version,
                     )
                     raise ParseJobError(
                         INVALID_DOCUMENT,

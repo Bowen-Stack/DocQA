@@ -101,7 +101,7 @@ public class AdminUserService {
                         tenantId + ":" + callerId,
                         IdempotencyOperation.USER_ROLE_UPDATE,
                         key,
-                        rolesFingerprint(tenantId, roles),
+                        rolesFingerprint(tenantId, targetId, roles),
                         UserSummaryData.class,
                         () -> {
                             rejectSelfLockout(callerId, targetId, roles);
@@ -122,6 +122,7 @@ public class AdminUserService {
         String fingerprint = Fingerprints.sha256(
                 IdempotencyOperation.USER_STATUS_UPDATE.name()
                         + '\u0000' + tenantId
+                        + '\u0000' + targetId
                         + '\u0000' + status);
         return idempotencyGuard.run(
                         tenantId + ":" + callerId,
@@ -191,13 +192,14 @@ public class AdminUserService {
                         List.of(FieldViolation.of("cursor", "cursor is malformed or belongs to another endpoint"))));
     }
 
-    private String rolesFingerprint(UUID tenantId, Set<UserRole> roles) {
+    private String rolesFingerprint(UUID tenantId, UUID targetId, Set<UserRole> roles) {
         String normalized = roles == null
                 ? ""
                 : roles.stream().map(UserRole::name).sorted().collect(Collectors.joining(","));
         return Fingerprints.sha256(
                 IdempotencyOperation.USER_ROLE_UPDATE.name()
                         + '\u0000' + tenantId
+                        + '\u0000' + targetId
                         + '\u0000' + normalized);
     }
 

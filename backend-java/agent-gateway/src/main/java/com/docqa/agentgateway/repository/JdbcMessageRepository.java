@@ -122,7 +122,7 @@ public class JdbcMessageRepository implements MessageRepository {
             UUID tenantId, UUID conversationId, String clientRequestId) {
         // DQ-07：先找 user message 的 created_at，再找其后的最新 ASSISTANT message。
         // assistant message 的 client_request_id 为 null，不能直接按键查。
-        return jdbcTemplate.queryForObject("""
+        List<StoredMessage> messages = jdbcTemplate.query("""
                         SELECT a.id, a.role, a.content, a.created_at
                         FROM message a
                         INNER JOIN message u ON u.conversation_id = a.conversation_id
@@ -134,7 +134,7 @@ public class JdbcMessageRepository implements MessageRepository {
                         LIMIT 1
                         """,
                 ROW_MAPPER,
-                clientRequestId, tenantId.toString(), conversationId.toString())
-                .stream().findFirst();
+                clientRequestId, tenantId.toString(), conversationId.toString());
+        return messages.isEmpty() ? java.util.Optional.empty() : java.util.Optional.of(messages.get(0));
     }
 }

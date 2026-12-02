@@ -27,6 +27,7 @@ class TargetUrl:
     scheme: str
     host: str
     port: int
+    addresses: tuple[str, ...]
 
     @property
     def origin(self) -> str:
@@ -107,21 +108,23 @@ async def validate_url(
     if not _host_allowed(host, allowed_hosts):
         raise UrlRejected("URL host is outside the configured allowlist")
 
-    if not allow_private:
-        addresses: Sequence[str]
+    addresses: Sequence[str]
+    try:
+        literal = ipaddress.ip_address(host)
+    except ValueError:
         try:
-            literal = ipaddress.ip_address(host)
-        except ValueError:
-            try:
-                addresses = await resolve(host, port)
-            except (OSError, socket.gaierror) as exc:
-                raise UrlRejected("URL host does not resolve") from exc
-            if not addresses:
-                raise UrlRejected("URL host does not resolve") from None
-        else:
-            addresses = (str(literal),)
-        if any(is_forbidden_address(address) for address in addresses):
-            raise UrlRejected("URL resolves to a private or reserved address")
+            addresses = await resolve(host, port)
+        except (OSError, socket.gaierror) as exc:
+            raise UrlRejected("URL host does not resolve") from exc
+        if not addresses:
+            raise UrlRejected("URL host does not resolve") from None
+    else:
+        addresses = (str(literal),)
+    addresses = tuple(dict.fromkeys(str(address) for address in addresses))
+    if not addresses:
+        raise UrlRejected("URL host does not resolve") from None
+    if not allow_private and any(is_forbidden_address(address) for address in addresses):
+        raise UrlRejected("URL resolves to a private or reserved address")
 
     netloc_host = f"[{host}]" if ":" in host else host
     netloc = netloc_host if parts.port is None else f"{netloc_host}:{port}"
@@ -130,6 +133,7 @@ async def validate_url(
         scheme=scheme,
         host=host,
         port=port,
+        addresses=tuple(addresses),
     )
 
 

@@ -26,9 +26,11 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Answers;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.redis.core.StringRedisTemplate;
 
 @ExtendWith(MockitoExtension.class)
 class DocumentReconciliationJobTest {
@@ -45,6 +47,8 @@ class DocumentReconciliationJobTest {
     private DocumentEventPublisher documentEventPublisher;
     @Mock
     private VectorCleanupTaskRepository cleanupTasks;
+    @Mock(answer = Answers.RETURNS_DEEP_STUBS)
+    private StringRedisTemplate redis;
 
     private DocumentProperties properties;
     private DocumentReconciliationJob job;
@@ -57,7 +61,8 @@ class DocumentReconciliationJobTest {
                 documentEventPublisher,
                 properties,
                 Clock.fixed(NOW, ZoneOffset.UTC),
-                cleanupTasks);
+                cleanupTasks,
+                redis);
     }
 
     @Test
@@ -154,6 +159,8 @@ class DocumentReconciliationJobTest {
         assertThat(event.getValue().operation()).isEqualTo("DELETE_VERSION");
         assertThat(event.getValue().indexVersion()).isEqualTo("v2");
         assertThat(event.getValue().tenantId()).isEqualTo(TENANT_ID);
+        verify(redis.opsForValue()).set(
+                "doc:" + DOCUMENT_ID + ":deleted_version:v2", "1", Duration.ofHours(1));
     }
 
     @Test

@@ -12,6 +12,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import asyncio
 import hashlib
@@ -28,6 +29,7 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from redis.asyncio import Redis
 from redis.exceptions import RedisError
 
+from docqa_ai.governance.pinned_http import PinnedAsyncHTTPTransport
 from docqa_ai.logging_setup import log_event
 from docqa_ai.providers.planner import OfflinePlanner, OpenAIPlanner, Planner, PlannerUnavailable
 from docqa_ai.tools.web.urls import UrlRejected, validate_url
@@ -240,7 +242,7 @@ class PlannerResolver:
 
     async def _build(self, connection: ModelConnection, tenant_id: UUID) -> ResolvedPlanner:
         try:
-            await validate_url(
+            target_url = await validate_url(
                 connection.base_url,
                 allowed_hosts=self._allowed_hosts,
                 allow_private=self._allow_private,
@@ -256,11 +258,12 @@ class PlannerResolver:
             ).decode("utf-8")
         return ResolvedPlanner(
             planner=OpenAIPlanner(
-                connection.base_url,
+                target_url.url,
                 api_key,
                 connection.model,
                 tool_protocol=self._tool_protocol,
                 max_citations=self._max_citations,
+                transport=PinnedAsyncHTTPTransport(target_url),
             ),
             model=connection.model,
             provider="openai",

@@ -69,6 +69,7 @@ x-java-secrets: &java-secrets
   DOCQA_LLM_ALLOW_PRIVATE: ${DOCQA_LLM_ALLOW_PRIVATE:-false}
   DOCQA_LANGFUSE_BASE_URL: ${DOCQA_LANGFUSE_BASE_URL:-}
   DOCQA_AI_INTERNAL_TOKEN: ${DOCQA_AI_INTERNAL_TOKEN:-}
+  DOCQA_PLATFORM_OPERATOR_IDS: ${DOCQA_PLATFORM_OPERATOR_IDS:-}
 
 x-python-secrets: &python-secrets
   # 与 Java 侧同理：所有 bool/int/枚举变量补源码默认值，避免空串覆盖 Pydantic 默认值。
@@ -103,6 +104,8 @@ x-python-secrets: &python-secrets
   DOCQA_AI_LANGFUSE_SECRET_KEY: ${DOCQA_AI_LANGFUSE_SECRET_KEY:-}
   DOCQA_LLM_ALLOWED_HOSTS: ${DOCQA_LLM_ALLOWED_HOSTS:-}
   DOCQA_LLM_ALLOW_PRIVATE: ${DOCQA_LLM_ALLOW_PRIVATE:-false}
+  DOCQA_AI_TOOL_APPROVAL_ENABLED: ${DOCQA_AI_TOOL_APPROVAL_ENABLED:-false}
+  DOCQA_AI_CHECKPOINT_ENABLED: ${DOCQA_AI_CHECKPOINT_ENABLED:-false}
 
 services:
   mq-init:
@@ -166,7 +169,7 @@ services:
         mysql -h mysql -uroot --default-character-set=utf8mb4 docqa < /tmp/grants.sql
 
   user-service:
-    image: ghcr.io/ybw0405-study/docqa-user-service:${DOCQA_IMAGE_TAG:-2.2.0}
+    image: ghcr.io/ybw0405-study/docqa-user-service:${DOCQA_IMAGE_TAG:-2.2.2}
     build:
       context: ..
       dockerfile: Dockerfile
@@ -192,7 +195,7 @@ services:
         condition: service_completed_successfully
 
   document-service:
-    image: ghcr.io/ybw0405-study/docqa-document-service:${DOCQA_IMAGE_TAG:-2.2.0}
+    image: ghcr.io/ybw0405-study/docqa-document-service:${DOCQA_IMAGE_TAG:-2.2.2}
     build:
       context: ..
       dockerfile: Dockerfile
@@ -220,7 +223,7 @@ services:
         condition: service_completed_successfully
 
   reminder-service:
-    image: ghcr.io/ybw0405-study/docqa-reminder-service:${DOCQA_IMAGE_TAG:-2.2.0}
+    image: ghcr.io/ybw0405-study/docqa-reminder-service:${DOCQA_IMAGE_TAG:-2.2.2}
     build:
       context: ..
       dockerfile: Dockerfile
@@ -246,7 +249,7 @@ services:
         condition: service_completed_successfully
 
   audit-service:
-    image: ghcr.io/ybw0405-study/docqa-audit-service:${DOCQA_IMAGE_TAG:-2.2.0}
+    image: ghcr.io/ybw0405-study/docqa-audit-service:${DOCQA_IMAGE_TAG:-2.2.2}
     build:
       context: ..
       dockerfile: Dockerfile
@@ -272,7 +275,7 @@ services:
         condition: service_completed_successfully
 
   ai-python:
-    image: ghcr.io/ybw0405-study/docqa-ai-python:${DOCQA_IMAGE_TAG:-2.2.0}
+    image: ghcr.io/ybw0405-study/docqa-ai-python:${DOCQA_IMAGE_TAG:-2.2.2}
     build:
       context: ..
       dockerfile: Dockerfile
@@ -289,7 +292,7 @@ services:
         condition: service_completed_successfully
 
   parse-worker:
-    image: ghcr.io/ybw0405-study/docqa-ai-python:${DOCQA_IMAGE_TAG:-2.2.0}
+    image: ghcr.io/ybw0405-study/docqa-ai-python:${DOCQA_IMAGE_TAG:-2.2.2}
     build:
       context: ..
       dockerfile: Dockerfile
@@ -315,7 +318,7 @@ services:
         condition: service_completed_successfully
 
   vector-worker:
-    image: ghcr.io/ybw0405-study/docqa-ai-python:${DOCQA_IMAGE_TAG:-2.2.0}
+    image: ghcr.io/ybw0405-study/docqa-ai-python:${DOCQA_IMAGE_TAG:-2.2.2}
     build:
       context: ..
       dockerfile: Dockerfile
@@ -338,7 +341,7 @@ services:
         condition: service_completed_successfully
 
   agent-gateway:
-    image: ghcr.io/ybw0405-study/docqa-agent-gateway:${DOCQA_IMAGE_TAG:-2.2.0}
+    image: ghcr.io/ybw0405-study/docqa-agent-gateway:${DOCQA_IMAGE_TAG:-2.2.2}
     build:
       context: ..
       dockerfile: Dockerfile
@@ -363,7 +366,7 @@ services:
         condition: service_healthy
 
   frontend:
-    image: ghcr.io/ybw0405-study/docqa-frontend:${DOCQA_IMAGE_TAG:-2.2.0}
+    image: ghcr.io/ybw0405-study/docqa-frontend:${DOCQA_IMAGE_TAG:-2.2.2}
     build:
       context: ..
       dockerfile: Dockerfile

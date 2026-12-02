@@ -40,6 +40,7 @@ jobs:
     outputs:
       tag: ${{ steps.notes.outputs.tag }}
       version: ${{ steps.notes.outputs.version }}
+      commit: ${{ steps.notes.outputs.commit }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -102,6 +103,7 @@ jobs:
           fi
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "commit=$TAG_COMMIT" >> "$GITHUB_OUTPUT"
           {
             echo '### Release notes preview'
             echo '```'
@@ -142,6 +144,21 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          ref: ${{ needs.publish.outputs.tag }}
+
+      - name: Bind checkout to the validated tag commit
+        env:
+          EXPECTED_COMMIT: ${{ needs.publish.outputs.commit }}
+          RELEASE_TAG: ${{ needs.publish.outputs.tag }}
+        run: |
+          set -euo pipefail
+          TAG_COMMIT="$(git rev-parse --verify "refs/tags/${RELEASE_TAG}^{commit}")"
+          HEAD_COMMIT="$(git rev-parse --verify HEAD)"
+          if [ "$TAG_COMMIT" != "$EXPECTED_COMMIT" ] || [ "$HEAD_COMMIT" != "$EXPECTED_COMMIT" ]; then
+            echo "::error::Release source mismatch: tag=$TAG_COMMIT head=$HEAD_COMMIT expected=$EXPECTED_COMMIT"
+            exit 1
+          fi
+          echo "Building $RELEASE_TAG at verified commit $HEAD_COMMIT"
 
       - name: 确认 Buildx 可用
         run: docker buildx version

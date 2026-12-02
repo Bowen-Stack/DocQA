@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -232,6 +233,25 @@ class AdminUserServiceTest {
     }
 
     @Test
+    void replaceRolesRejectsTheSameKeyForADifferentTarget() {
+        when(userRepository.findById(TENANT_ID, TARGET)).thenReturn(Optional.of(row(TARGET, NOW)));
+        when(roleRepository.findRoles(TENANT_ID, TARGET)).thenReturn(Set.of(UserRole.USER));
+
+        UserSummaryData first =
+                service.replaceRoles(TENANT_ID, CALLER, TARGET, IDEMPOTENCY_KEY, Set.of(UserRole.USER));
+
+        assertThatThrownBy(() -> service.replaceRoles(
+                TENANT_ID, CALLER, OTHER, IDEMPOTENCY_KEY, Set.of(UserRole.USER)))
+                .isInstanceOfSatisfying(BusinessException.class, exception -> {
+                    assertThat(exception.getErrorCode()).isEqualTo(ErrorCode.USR_IDEMPOTENCY_001);
+                });
+        assertThat(first.userId()).isEqualTo(TARGET);
+        verify(roleRepository).replaceRoles(TENANT_ID, TARGET, Set.of(UserRole.USER), NOW);
+        verify(roleRepository, never()).replaceRoles(any(), eq(OTHER), any(), any());
+        verify(userRepository, never()).findById(TENANT_ID, OTHER);
+    }
+
+    @Test
     void replaceRolesRejectsAShortIdempotencyKey() {
         assertThatThrownBy(() -> service.replaceRoles(TENANT_ID, CALLER, TARGET, "short", Set.of(UserRole.USER)))
                 .isInstanceOfSatisfying(BusinessException.class, exception -> {
@@ -284,6 +304,25 @@ class AdminUserServiceTest {
         assertThatThrownBy(() -> service.updateStatus(TENANT_ID, CALLER, TARGET, IDEMPOTENCY_KEY, UserStatus.DISABLED))
                 .isInstanceOfSatisfying(BusinessException.class,
                         exception -> assertThat(exception.getErrorCode()).isEqualTo(ErrorCode.USR_NOT_FOUND_001));
+    }
+
+    @Test
+    void updateStatusRejectsTheSameKeyForADifferentTarget() {
+        when(userRepository.findById(TENANT_ID, TARGET))
+                .thenReturn(Optional.of(new AppUserRow(TARGET, "target", UserStatus.DISABLED, null, NOW)));
+
+        UserSummaryData first =
+                service.updateStatus(TENANT_ID, CALLER, TARGET, IDEMPOTENCY_KEY, UserStatus.DISABLED);
+
+        assertThatThrownBy(() -> service.updateStatus(
+                TENANT_ID, CALLER, OTHER, IDEMPOTENCY_KEY, UserStatus.DISABLED))
+                .isInstanceOfSatisfying(BusinessException.class, exception ->
+                        assertThat(exception.getErrorCode()).isEqualTo(ErrorCode.USR_IDEMPOTENCY_001));
+        assertThat(first.userId()).isEqualTo(TARGET);
+        verify(userRepository).updateStatus(TENANT_ID, TARGET, UserStatus.DISABLED, NOW);
+        verify(userRepository, never()).updateStatus(any(), eq(OTHER), any(), any());
+        verify(refreshTokenService, never()).revokeAllForUser(TENANT_ID, OTHER);
+        verify(accessTokenAuthenticator, never()).revokeAllIssuedBefore(eq(OTHER), any());
     }
 
     @Test

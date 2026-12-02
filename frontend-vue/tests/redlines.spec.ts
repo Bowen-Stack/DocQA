@@ -202,12 +202,14 @@ describe('红线扫描', () => {
   it('keeps index.html free of inline scripts and pins the theme bootstrap first', () => {
     // CSP 是 script-src 'self'：首帧主题只能靠独立模块，不能靠内联脚本。
     const html = readFileSync(join(ROOT, 'index.html'), 'utf8');
-    const inline = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/g)]
-      .map((match) => (match[1] ?? '').trim())
-      .filter((body) => body !== '');
+    const parsed = new DOMParser().parseFromString(html, 'text/html');
+    const scripts = [...parsed.querySelectorAll('script')];
+    const inline = scripts.map((script) => (script.textContent ?? '').trim()).filter((body) => body !== '');
     expect(inline).toEqual([]);
 
-    const tags = [...html.matchAll(/<script\b([^>]*)>/g)].map((match) => match[1] ?? '');
+    const tags = scripts.map((script) =>
+      [...script.attributes].map((attr) => `${attr.name}="${attr.value}"`).join(' ')
+    );
     // CT-7：config.js 是唯一允许的非 module 脚本（运行时配置必须在应用代码之前注入），
     // 且用相对地址引用，才能随相对 base 挂在任意子路径。它不执行任何内联代码，
     // 只设置 window.__APP_CONFIG__，因此不违反「禁止内联脚本 / script-src 'self'」这两条红线。

@@ -7,7 +7,7 @@ import LoginView from './LoginView.vue';
 import { changePassword } from '../api/auth';
 import { bindSessionToAuthStore } from '../stores/sessionBridge';
 import { useAuthStore } from '../stores/auth';
-import { DEMO_TOKEN, envelope, problem } from '../../tests/fixtures';
+import { DEMO_TOKEN, envelope, problem, refreshHandler } from '../../tests/fixtures';
 import { server } from '../../tests/server';
 import { PASSWORD_CHANGED_NOTICE } from '../utils/display';
 
@@ -97,6 +97,7 @@ describe('LoginView', () => {
   });
 
   it('registers, stores the session and continues to the requested in-site route', async () => {
+    server.use(refreshHandler());
     const { wrapper, replace } = await mountLogin('/documents');
     await switchToRegister(wrapper);
     await submit(wrapper, 'goodpass123', 'newuser');
