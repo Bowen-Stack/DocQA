@@ -542,10 +542,11 @@ describe('conversations store', () => {
 
     await conversations.submitQuestion();
 
-    // 中途失败保留用户问题和已生成片段，并将助手行标为失败，便于用户核对后按原键重试。
+    // DQ-05：非主动断开保留用户行与已生成的半行，半行标 failed 独立渲染，不冒充历史消息。
     expect(conversations.messages).toHaveLength(4);
-    expect(conversations.messages.at(-1)?.failed).toBe(true);
-    expect(conversations.messages.at(-1)?.content).toContain('[连接中断，请重试]');
+    const failedRow = conversations.messages.at(-1);
+    expect(failedRow?.failed).toBe(true);
+    expect(failedRow?.content).toBe('已经生成的部分。');
     expect(conversations.code).toBe('AGT-UPSTREAM-001');
     expect(conversations.traceId).toBe(DEMO_TRACE_ID);
     expect(conversations.question).toBe('请解释梯度下降。');

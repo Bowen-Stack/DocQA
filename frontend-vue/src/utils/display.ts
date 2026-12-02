@@ -57,6 +57,11 @@ export const CITATION_LEXICAL_ONLY_LABEL = '词法召回（向量未命中）';
 /** 百分比只在引用块头部标注一次口径，逐条重复会把五条引用变成五段说明书。 */
 export const CITATION_SCORE_NOTE = '相关度百分比是本次检索的相对得分，不是答案置信度。';
 
+/** 回答落地的读屏播报：流式半行不逐字朗读，done 后一次性报结论与引用数。 */
+export function askDoneNotice(citationCount: number): string {
+  return citationCount > 0 ? `回答完成，共 ${citationCount} 条引用。` : '回答完成，本次没有可用引用。';
+}
+
 export const ROLE_LABELS: Readonly<Record<MessageRole, string>> = {
   user: '我问',
   assistant: '助手',

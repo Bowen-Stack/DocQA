@@ -7,7 +7,17 @@ const KNOWN_ID = '00000000-0000-0000-0000-0000000000a1';
 const UNKNOWN_ID = '00000000-0000-0000-0000-0000000000ff';
 
 function mountList(citations: Citation[], knownFileNames: Record<string, string | undefined> = {}) {
-  return mount(CitationList, { props: { citations, knownFileNames } });
+  return mount(CitationList, {
+    props: { citations, knownFileNames },
+    global: {
+      stubs: {
+        RouterLink: {
+          props: ['to'],
+          template: '<a :href="`/documents?documentId=${to.query.documentId}`"><slot /></a>',
+        },
+      },
+    },
+  });
 }
 
 describe('CitationList', () => {
@@ -87,5 +97,18 @@ describe('CitationList', () => {
     const wrapper = mountList([{ documentId: KNOWN_ID, chunkIndex: 0, score: 0, snippet: '片段' }]);
 
     expect(wrapper.findAll('.citations > p')).toHaveLength(0);
+  });
+
+  it('links every frame to its source document for traceability', () => {
+    const wrapper = mountList([
+      { documentId: KNOWN_ID, chunkIndex: 3, score: 0.87, snippet: '片段' },
+      { documentId: UNKNOWN_ID, chunkIndex: 0, score: 0, snippet: '片段' },
+    ]);
+
+    const frames = wrapper.findAll('.citations__frame');
+    expect(frames).toHaveLength(2);
+    expect(frames[0]?.attributes('href')).toBe(`/documents?documentId=${KNOWN_ID}`);
+    expect(frames[1]?.attributes('href')).toBe(`/documents?documentId=${UNKNOWN_ID}`);
+    expect(frames[0]?.text()).toContain('FRAME 01');
   });
 });

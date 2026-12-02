@@ -65,6 +65,18 @@ describe('DocumentsView', () => {
     await vi.waitFor(() => expect(useDocumentsStore().loading).toBe(false));
     mounted?.unmount();
     mounted = null;
+    window.history.replaceState(null, '', '/');
+  });
+
+  it('expands and scrolls to the document named by a citation deep link', async () => {
+    Element.prototype.scrollIntoView = vi.fn();
+    window.history.replaceState(null, '', `/documents?documentId=${FIRST_ID}`);
+
+    const view = await mountView();
+
+    await vi.waitFor(() => expect(useDocumentsStore().statusViewId).toBe(FIRST_ID));
+    expect(view.find(`tr[data-document-id="${FIRST_ID}"]`).exists()).toBe(true);
+    await vi.waitFor(() => expect(Element.prototype.scrollIntoView).toHaveBeenCalled());
   });
 
   it('loads the first page on entry and renders it with display labels', async () => {

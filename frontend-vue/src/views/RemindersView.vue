@@ -133,8 +133,7 @@ onMounted(() => {
 
 <template>
   <div class="ink-reminders">
-  <header class="ink-section-head ink-reveal">
-    <span class="ink-section-head__no">叁</span>
+  <header class="ink-section-head">
     <h2>提醒簿</h2>
     <p class="ink-section-head__aside">左页看规则，右页写规则；到点自会响。</p>
   </header>

@@ -31,6 +31,7 @@ const CONTRAST_PAIRS: readonly { fg: string; bg: string; why: string }[] = [
   { fg: '--color-text', bg: '--color-surface', why: '正文落在卡片' },
   { fg: '--color-text-muted', bg: '--color-bg', why: '次要文字落在页面底' },
   { fg: '--color-text-muted', bg: '--color-surface', why: '次要文字落在卡片' },
+  { fg: '--color-text-faint', bg: '--color-surface', why: '角色名与治理注脚落在卡片' },
   { fg: '--color-primary', bg: '--color-bg', why: '主色文字落在页面底' },
   { fg: '--color-primary', bg: '--color-surface', why: '主色文字落在卡片' },
   { fg: '--color-danger', bg: '--color-bg', why: '错误文字落在页面底' },

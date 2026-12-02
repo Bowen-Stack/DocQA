@@ -10,42 +10,49 @@
  * 其取值已按墨纸主题重新映射（teal 槽位 = 朱砂，gray 槽位 = 宣纸/墨）。
  */
 :root {
-  /* 宣纸与墨：从最亮的卡片纸到最深的夜读底 */
-  --gray-0: #FCF9F3;
-  --gray-25: #F2ECDF;
-  --gray-50: #F7F3EA;
-  --gray-100: #EFE9DC;
-  --gray-200: #DDD5C5;
-  --gray-300: #C9BFA9;
-  --gray-400: #8C8577;
-  --gray-500: #6F685B;
-  --gray-600: #514B40;
-  --gray-750: #3B362C;
-  --gray-800: #29251E;
-  --gray-900: #1C1A15;
-  --gray-925: #16140F;
-  --gray-975: #100E0A;
+  /* 博物馆：日间展墙 greige 与夜间展厅炭色；light text 与 dark surface 分槽 */
+  --gray-0: #FBFBF9;
+  --gray-25: #F4F4F0;
+  --gray-50: #EDEDE8;
+  --gray-100: #E4E4DE;
+  --gray-200: #C9C9C2;
+  --gray-300: #A9A9A2;
+  --gray-400: #8F959C;
+  --gray-500: #6E7276;
+  --gray-600: #5A5E63;
+  --gray-700: #4E545B;
+  --gray-750: #3A3F45;
+  --gray-800: #262A30;
+  --gray-850: #1D2025;
+  --gray-900: #1A1C1E;
+  --gray-925: #171A1F;
+  --gray-975: #14161A;
 
-  /* 朱砂：浅色主题用深印泥 #C8401F 保证 AA，暗色主题用亮印泥 #E87354 */
-  --teal-100: #F2E0D8;
-  --teal-300: #E87354;
-  --teal-500: #E87354;
-  --teal-700: #C8401F;
-  --teal-800: #8E3A22;
-  --teal-950: #2A140E;
+  /* 入藏章氧血红（日）/ 黄铜签轨（夜）：teal 槽位按博物馆 remap */
+  --teal-100: #F3E3DF;
+  --teal-300: #C9A05C;
+  --teal-700: #8A2B2B;
+  --teal-950: #2E2415;
 
-  /* 危险：比朱砂更沉的赭红，只用于失败与删除 */
-  --red-100: #F3DED7;
-  --red-400: #D65A3A;
-  --red-700: #9A2F1B;
+  /* 保管报告红：只用于失败与删除，与入藏章靠明度与语境区分 */
+  --red-100: #F6E2E0;
+  --red-400: #F2726B;
+  --red-700: #B3372A;
   --red-900: #2E100B;
 
-  /* 警告：旧纸封蜡的琥珀，只用于「需要注意但没坏」 */
+  /* 封蜡琥珀：只用于「需要注意但没坏」 */
   --amber-100: #F5EAD2;
-  --amber-300: #D6A848;
+  --amber-300: #D9A441;
   --amber-700: #7A5409;
   --amber-800: #503703;
   --amber-950: #1F1506;
+
+  /* 馆藏状态绿：ok 专用，与品牌章色分离 */
+  --green-100: #E2EFE7;
+  --green-300: #7FBF9E;
+  --green-700: #2F6B4F;
+  --green-800: #24523C;
+  --green-950: #12271E;
 
   /* ---- 语义颜色：浅色为缺省值，暗色在下方两处覆盖 ---- */
   --color-bg: var(--gray-50);
@@ -63,9 +70,9 @@
   --color-danger: var(--red-700);
   --color-danger-soft: var(--red-100);
   --color-on-danger: var(--gray-0);
-  --color-ok-text: var(--teal-800);
-  --color-ok-border: var(--teal-300);
-  --color-ok-bg: var(--teal-100);
+  --color-ok-text: var(--green-700);
+  --color-ok-border: var(--green-300);
+  --color-ok-bg: var(--green-100);
   --color-warn-text: var(--amber-700);
   --color-warn-border: var(--amber-300);
   --color-warn-bg: var(--amber-100);
@@ -73,8 +80,6 @@
   /* ---- 排版 ---- */
   /* 不引网络字体：首屏多一次阻塞请求，且 CSP 的 font-src 只允许同源。 */
   --font-ui: 'Inter', system-ui, -apple-system, 'Segoe UI', 'Microsoft YaHei', sans-serif;
-  --font-serif: 'Noto Serif SC', 'Songti SC', 'SimSun', Georgia, serif;
-  --font-en: 'Fraunces', Georgia, serif;
   --font-mono: ui-monospace, SFMono-Regular, 'Cascadia Mono', Menlo, Consolas, monospace;
   --text-micro: 10px;
   --text-xs: 11px;
@@ -105,15 +110,8 @@
   /* ---- 结构 ---- */
   --border-width: 1px;
   --border-width-accent: 2px;
-  /* 墨纸卡片的圆角：卡片 4px、印章 3px，不堆叠大圆角 */
+  /* 博物馆展签圆角：4px，不堆叠大圆角；层级靠纸色差与发丝线，不用投影 */
   --radius: 4px;
-  /* 硬投影：像一叠纸放在书桌上，只给正文卡片，不给控件 */
-  --shadow-hard: 6px 6px 0 var(--color-border);
-  /* 纸叠的抬升投影：只给 3D 纸页，避免普通控件也浮起来 */
-  --shadow-paper: 0 18px 44px var(--color-border-strong);
-  /* 纸叠倾斜角的静态缺省值；指针移动时由脚本写同名属性，CSS 只负责消费 */
-  --ink-tilt-x: 0deg;
-  --ink-tilt-y: 0deg;
   /* 触控目标下限：小尺寸控件（图标按钮、复选框行）不得低于它 */
   --tap-target: 32px;
   --focus-ring-width: 2px;
@@ -142,22 +140,23 @@
 html[data-theme='dark'] {
   --color-bg: var(--gray-975);
   --color-bg-grid: var(--gray-925);
-  --color-surface: var(--gray-925);
-  --color-surface-raised: var(--gray-900);
-  --color-text: var(--gray-100);
-  --color-text-muted: var(--gray-400);
-  --color-text-faint: var(--gray-500);
-  --color-border: var(--gray-800);
-  --color-border-strong: var(--gray-750);
-  --color-primary: var(--teal-500);
+  --color-surface: var(--gray-850);
+  --color-surface-raised: var(--gray-800);
+  --color-text: var(--gray-25);
+  --color-text-muted: var(--gray-300);
+  --color-text-faint: var(--gray-400);
+  --color-border: var(--gray-750);
+  --color-border-strong: var(--gray-700);
+  /* 夜间展厅强调换黄铜签轨，与日间氧血红章互为双主题构图 */
+  --color-primary: var(--teal-300);
   --color-primary-soft: var(--teal-950);
   --color-on-primary: var(--gray-975);
   --color-danger: var(--red-400);
   --color-danger-soft: var(--red-900);
   --color-on-danger: var(--gray-975);
-  --color-ok-text: var(--teal-300);
-  --color-ok-border: var(--teal-800);
-  --color-ok-bg: var(--teal-950);
+  --color-ok-text: var(--green-300);
+  --color-ok-border: var(--green-800);
+  --color-ok-bg: var(--green-950);
   --color-warn-text: var(--amber-300);
   --color-warn-border: var(--amber-800);
   --color-warn-bg: var(--amber-950);
@@ -167,22 +166,22 @@ html[data-theme='dark'] {
   html:not([data-theme]) {
     --color-bg: var(--gray-975);
     --color-bg-grid: var(--gray-925);
-    --color-surface: var(--gray-925);
-    --color-surface-raised: var(--gray-900);
-    --color-text: var(--gray-100);
-    --color-text-muted: var(--gray-400);
-    --color-text-faint: var(--gray-500);
-    --color-border: var(--gray-800);
-    --color-border-strong: var(--gray-750);
-    --color-primary: var(--teal-500);
+    --color-surface: var(--gray-850);
+    --color-surface-raised: var(--gray-800);
+    --color-text: var(--gray-25);
+    --color-text-muted: var(--gray-300);
+    --color-text-faint: var(--gray-400);
+    --color-border: var(--gray-750);
+    --color-border-strong: var(--gray-700);
+    --color-primary: var(--teal-300);
     --color-primary-soft: var(--teal-950);
     --color-on-primary: var(--gray-975);
     --color-danger: var(--red-400);
     --color-danger-soft: var(--red-900);
     --color-on-danger: var(--gray-975);
-    --color-ok-text: var(--teal-300);
-    --color-ok-border: var(--teal-800);
-    --color-ok-bg: var(--teal-950);
+    --color-ok-text: var(--green-300);
+    --color-ok-border: var(--green-800);
+    --color-ok-bg: var(--green-950);
     --color-warn-text: var(--amber-300);
     --color-warn-border: var(--amber-800);
     --color-warn-bg: var(--amber-950);
