@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "docqa-ai"
-version = "2.2.1"
+version = "2.2.2"
 description = "AI data plane for DocQA: /agent/ask governance and document parsing worker"
 readme = "README.md"
 requires-python = ">=3.11"

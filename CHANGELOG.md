@@ -5,6 +5,18 @@
 
 ## [Unreleased]
 
+## [2.2.2] - 2026-12-02
+
+### Security
+
+- 升级 minimatch 到 11.0.10，关闭 high 级开发依赖告警，`@vue/test-utils` 保持 2.6.0。
+- 修复 `untrusted.py` 控制字符过滤，改用 `str.translate` 精确删除 C0/C1 控制字符，消除 CodeQL 对有意正则范围的误报；前端 HTML 检查改用 DOMParser 解析 script 标签。
+
+### Quality and delivery
+
+- 699 项前端测试、typecheck、build 与完整 Python 套件通过；CodeQL 开放告警清零。
+- 最终发布以 tag 工作流的实际结果为准，不预先声明 GHCR 或生产部署完成。
+
 ## [2.2.1] - 2026-12-01
 
 ### Security
