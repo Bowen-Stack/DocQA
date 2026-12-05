@@ -6,8 +6,8 @@ body:
   - type: markdown
     attributes:
       value: |
-        提问前请先看 [docs/00-infra/getting-started.md](https://github.com/ybw0405-study/DocQA/blob/main/docs/00-infra/getting-started.md)
-        与 [SUPPORT.md](https://github.com/ybw0405-study/DocQA/blob/main/SUPPORT.md)。
+        提问前请先看 [docs/00-infra/getting-started.md](https://github.com/Bowen-Stack/DocQA/blob/main/docs/00-infra/getting-started.md)
+        与 [SUPPORT.md](https://github.com/Bowen-Stack/DocQA/blob/main/SUPPORT.md)。
 
   - type: textarea
     id: question

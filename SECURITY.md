@@ -14,7 +14,7 @@
 
 推荐使用 GitHub 的私密漏洞报告功能：
 
-1. 打开 <https://github.com/ybw0405-study/DocQA/security/advisories/new>
+1. 打开 <https://github.com/Bowen-Stack/DocQA/security/advisories/new>
 2. 填写受影响版本、复现步骤、影响范围与可能的修复建议
 3. 如需加密沟通，可在报告中说明，维护者会提供进一步联系方式
 

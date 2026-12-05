@@ -282,8 +282,8 @@
 - 数据库最小权限：`audit_event` 对运行时账号只允许 `SELECT` / `INSERT`
 - 审计只追加守卫支持 `off` / `warn` / `enforce` 三种模式
 
-[Unreleased]: https://github.com/ybw0405-study/DocQA/compare/v2.1.0...HEAD
-[2.1.0]: https://github.com/ybw0405-study/DocQA/compare/v2.0.0...v2.1.0
-[2.0.0]: https://github.com/ybw0405-study/DocQA/compare/v1.0.1...v2.0.0
-[1.0.1]: https://github.com/ybw0405-study/DocQA/releases/tag/v1.0.1
-[1.0.0]: https://github.com/ybw0405-study/DocQA/releases/tag/v1.0.0
+[Unreleased]: https://github.com/Bowen-Stack/DocQA/compare/v2.1.0...HEAD
+[2.1.0]: https://github.com/Bowen-Stack/DocQA/compare/v2.0.0...v2.1.0
+[2.0.0]: https://github.com/Bowen-Stack/DocQA/compare/v1.0.1...v2.0.0
+[1.0.1]: https://github.com/Bowen-Stack/DocQA/releases/tag/v1.0.1
+[1.0.0]: https://github.com/Bowen-Stack/DocQA/releases/tag/v1.0.0

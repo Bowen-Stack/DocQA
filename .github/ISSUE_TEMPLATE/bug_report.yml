@@ -7,7 +7,7 @@ body:
     attributes:
       value: |
         感谢反馈。提交前请先搜索现有 Issue，并确认问题可以稳定复现。
-        安全漏洞请不要走这里，见 [SECURITY.md](https://github.com/ybw0405-study/DocQA/blob/main/SECURITY.md)。
+        安全漏洞请不要走这里，见 [SECURITY.md](https://github.com/Bowen-Stack/DocQA/blob/main/SECURITY.md)。
 
   - type: textarea
     id: summary

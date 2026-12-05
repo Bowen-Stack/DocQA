@@ -6,9 +6,9 @@
 
 同时支持课表导入、作业截止提醒与自定义提醒，面向大学生的本地智能学习工作台。
 
-[![CI](https://github.com/ybw0405-study/DocQA/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/ybw0405-study/DocQA/actions/workflows/ci.yml)
+[![CI](https://github.com/Bowen-Stack/DocQA/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Bowen-Stack/DocQA/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue?style=flat-square)](LICENSE)
-[![Release](https://img.shields.io/badge/release-v2.2.2-blue?style=flat-square)](https://github.com/ybw0405-study/DocQA/releases)
+[![Release](https://img.shields.io/badge/release-v2.2.2-blue?style=flat-square)](https://github.com/Bowen-Stack/DocQA/releases)
 [![Java](https://img.shields.io/badge/Java-17-orange?style=flat-square)](https://openjdk.org/projects/jdk/17/)
 [![Python](https://img.shields.io/badge/Python-3.12-3776AB?style=flat-square&logo=python&logoColor=white)](https://www.python.org/)
 [![Node](https://img.shields.io/badge/Node-22.22%2B-339933?style=flat-square&logo=node.js&logoColor=white)](https://nodejs.org/)
@@ -177,7 +177,7 @@ DocQA/
 | 虚拟化 | WSL2（解析 worker 的 RocketMQ 客户端仅提供 Linux 绑定） |
 
 ```bash
-git clone https://github.com/ybw0405-study/DocQA.git
+git clone https://github.com/Bowen-Stack/DocQA.git
 cd DocQA
 ```
 
@@ -266,4 +266,4 @@ Copy-Item ops/env/local.env.example ops/env/local.env   # 按需填写口令
 
 ## 许可证
 
-[Apache License 2.0](../LICENSE) © 2026 ybw0405-study
+[Apache License 2.0](../LICENSE) © 2026 Bowen-Stack

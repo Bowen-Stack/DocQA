@@ -36,7 +36,7 @@
 
 ```bash
 export PREV_TAG=v2.1.0
-export OWNER=ybw0405-study
+export OWNER=Bowen-Stack
 export REPO=DocQA
 
 mkdir -p rollback
@@ -45,7 +45,7 @@ gh release download "$PREV_TAG" --repo "$OWNER/$REPO" \
 cat ./rollback/digests.txt
 ```
 
-每行形如 `ghcr.io/ybw0405-study/docqa-document-service:2.1.0@sha256:0123...`。
+每行形如 `ghcr.io/Bowen-Stack/docqa-document-service:2.1.0@sha256:0123...`。
 也可从 Actions 的 `image-digests-<tag>` artifact 下载同一文件。
 
 ### 1.1.2 按 digest 拉取并逐个核对

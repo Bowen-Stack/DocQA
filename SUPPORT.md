@@ -10,9 +10,9 @@
 
 | 类型 | 渠道 |
 |---|---|
-| 使用问题、环境配置 | [GitHub Issues](https://github.com/ybw0405-study/DocQA/issues)（选择「问题咨询」模板） |
-| 缺陷报告 | [Bug 报告模板](https://github.com/ybw0405-study/DocQA/issues/new?template=bug_report.yml) |
-| 功能建议 | [功能建议模板](https://github.com/ybw0405-study/DocQA/issues/new?template=feature_request.yml) |
+| 使用问题、环境配置 | [GitHub Issues](https://github.com/Bowen-Stack/DocQA/issues)（选择「问题咨询」模板） |
+| 缺陷报告 | [Bug 报告模板](https://github.com/Bowen-Stack/DocQA/issues/new?template=bug_report.yml) |
+| 功能建议 | [功能建议模板](https://github.com/Bowen-Stack/DocQA/issues/new?template=feature_request.yml) |
 | 安全漏洞 | 见 [SECURITY.md](SECURITY.md)，**不要公开提交** |
 
 ## 提问前请准备
