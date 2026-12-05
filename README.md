@@ -4,8 +4,8 @@
 
 **上传课件与文档，异步解析并建立向量索引，用带引用溯源的 RAG Agent 回答基于文档内容的问题。**
 
-[![CI](https://github.com/ybw0405-study/DocQA/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/ybw0405-study/DocQA/actions/workflows/ci.yml)
-[![eval-nightly](https://github.com/ybw0405-study/DocQA/actions/workflows/eval-nightly.yml/badge.svg)](https://github.com/ybw0405-study/DocQA/actions/workflows/eval-nightly.yml)
+[![CI](https://github.com/Bowen-Stack/DocQA/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Bowen-Stack/DocQA/actions/workflows/ci.yml)
+[![eval-nightly](https://github.com/Bowen-Stack/DocQA/actions/workflows/eval-nightly.yml/badge.svg)](https://github.com/Bowen-Stack/DocQA/actions/workflows/eval-nightly.yml)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue?style=flat-square)](LICENSE)
 [![Java](https://img.shields.io/badge/Java-17-orange?style=flat-square)](https://openjdk.org/projects/jdk/17/)
 [![Python](https://img.shields.io/badge/Python-3.12%2B-3776AB?style=flat-square&logo=python&logoColor=white)](https://www.python.org/)

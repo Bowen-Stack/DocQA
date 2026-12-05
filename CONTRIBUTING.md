@@ -18,7 +18,7 @@
 
 ## 1. 开始之前
 
-- 提交前先搜索现有 [Issue](https://github.com/ybw0405-study/DocQA/issues) 与 Pull Request，避免重复工作。
+- 提交前先搜索现有 [Issue](https://github.com/Bowen-Stack/DocQA/issues) 与 Pull Request，避免重复工作。
 - 缺陷修复、文档修订、小型重构可以直接提 PR；**新增功能、接口变更、数据库变更**请先开 Issue 对齐范围。
 - 一个 PR 只做一件事。格式化、重命名与业务改动分开提交。
 
@@ -152,7 +152,7 @@ Java 分层与依赖边界见 [docs/00-infra/maven-modules.md](docs/00-infra/mav
 - 补强审批门槛（需仓库管理员在远端执行，且需第二个账号）：
 
 ```bash
-gh api -X PATCH repos/ybw0405-study/DocQA/branches/main/protection/required_pull_request_reviews \
+gh api -X PATCH repos/Bowen-Stack/DocQA/branches/main/protection/required_pull_request_reviews \
   -H "Accept: application/vnd.github+json" --input - <<'JSON'
 {
   "dismiss_stale_reviews": true,
@@ -162,7 +162,7 @@ gh api -X PATCH repos/ybw0405-study/DocQA/branches/main/protection/required_pull
 JSON
 ```
 
-> 若该子资源返回 404，改用 `gh api -X PUT repos/ybw0405-study/DocQA/branches/main/protection`
+> 若该子资源返回 404，改用 `gh api -X PUT repos/Bowen-Stack/DocQA/branches/main/protection`
 > 提交完整 body（含现有 `required_status_checks` 等，勿丢）。`require_code_owner_reviews: true`
 > 依赖 `.github/CODEOWNERS`（已存在，路径经 `git ls-files` 核实）。
 
@@ -170,7 +170,7 @@ JSON
 
 - 仓库级安全开关**已启用 3 项**：`dependabot_security_updates`（原本已开）/ `secret_scanning` /
   `secret_scanning_push_protection`（2026-11-21 由 `gh api -X PATCH` 启用，
-  可用 `gh api repos/ybw0405-study/DocQA --jq .security_and_analysis` 反查）。
+  可用 `gh api repos/Bowen-Stack/DocQA --jq .security_and_analysis` 反查）。
 - `secret_scanning_non_provider_patterns` 与 `secret_scanning_validity_checks` 经 API 提交后
   仍回 `disabled`，需到 Settings → Code security and analysis 网页确认是否受账户计划限制。
 - 本轮新增 `.github/workflows/security.yml`（CodeQL `java-kotlin` / `javascript-typescript` /

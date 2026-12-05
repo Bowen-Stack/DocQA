@@ -41,7 +41,7 @@
 - Git 不存储工作区的绝对路径：`.git/config` 只有 `remote.origin.url`、分支与用户信息，
   目录改名后无需任何 Git 操作。
 - 远程地址由 **GitHub 仓库名**决定，与本地目录名无关：
-  `https://github.com/ybw0405-study/DocQA.git`。
+  `https://github.com/Bowen-Stack/DocQA.git`。
 - CI 使用 `working-directory: backend-java` 这类相对路径，同样不受影响。
 - 唯一需要留意的是 IDE：`.idea/modules.xml` 里的 `.iml` 文件名若沿用旧名，
   改目录后建议一并改为 `DocQA.iml`（该文件已被 `.gitignore` 忽略，不进仓库）。

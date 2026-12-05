@@ -10,14 +10,14 @@
 #
 # 评审边界：单人维护仓库，第二个账号仅用于满足分支保护的「非作者批准」要求，
 # 不构成独立复核；真正的把关来自 required_status_checks 与发布 runbook。
-# PR 作者不能批准自己的 PR，因此 ybw0405-study 开的 PR 由 Y-super000 批准。
+# PR 作者不能批准自己的 PR，因此 Bowen-Stack 开的 PR 由 Y-super000 批准。
 
-* @ybw0405-study @Y-super000
+* @Bowen-Stack @Y-super000
 
-/backend-java/ @ybw0405-study @Y-super000
-/ai-python/ @ybw0405-study @Y-super000
-/frontend-vue/ @ybw0405-study @Y-super000
-/docs/ @ybw0405-study @Y-super000
-/ops/ @ybw0405-study @Y-super000
-/scripts/ @ybw0405-study @Y-super000
-/.github/ @ybw0405-study @Y-super000
+/backend-java/ @Bowen-Stack @Y-super000
+/ai-python/ @Bowen-Stack @Y-super000
+/frontend-vue/ @Bowen-Stack @Y-super000
+/docs/ @Bowen-Stack @Y-super000
+/ops/ @Bowen-Stack @Y-super000
+/scripts/ @Bowen-Stack @Y-super000
+/.github/ @Bowen-Stack @Y-super000

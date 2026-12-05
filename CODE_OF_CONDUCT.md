@@ -39,7 +39,7 @@
 如遇辱骂、骚扰或其他不可接受的行为，可通过以下方式向负责执行的维护者报告：
 
 - 邮箱：1448943162@qq.com
-- 或通过 GitHub 私下联系 [@ybw0405-study](https://github.com/ybw0405-study)
+- 或通过 GitHub 私下联系 [@Bowen-Stack](https://github.com/Bowen-Stack)
 
 所有投诉都会被及时、公正地审查与调查。维护者有义务尊重事件报告者的隐私与安全。
 
