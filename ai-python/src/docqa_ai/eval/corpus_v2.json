@@ -1,0 +1,1247 @@
+{
+  "version": "2.1",
+  "name": "DocQA 真实法条评测集 v2（用户抽检核验）",
+  "created_at": "2026-12-14",
+  "scope": "公开法律法规原文节选：劳动合同法、个人所得税法（含两张税率表）、民法典、道路交通安全法；另含两份同主题干扰文档用于跨文档稀释测试。",
+  "source_policy": "每个 chunk 的 text 逐字来自所列 source_url 的官方全文（人社部 / 国家税务总局 / 中国人民银行等官网），不做改写、不做摘要；gold_answer 由对应条文原文抽取，不得引入语料之外的事实。",
+  "label_policy": "题集所有者（用户）已对照 docs/02-design/golden-set-v2-review.md 完成人工核验/抽检，确认全部 56 题通过、无需修改（items_changed=0）；据此类标签为 human_label=true、label_status=human_verified。核验人、日期与范围见顶层 verification 字段。",
+  "limitations": "① 语料为条文节选，不含完整法律体系，跨法条推理仅覆盖已收录条文；② 无 OCR、无 PDF 解析，表格以纯文本行表示，不反映版式；③ 主题仍偏法规类，未覆盖技术手册、财报等文档形态；④ 题量为第一批 40–60 条量级，不足以支撑细分主题结论。",
+  "sources": [
+    {
+      "statute": "中华人民共和国劳动合同法",
+      "url": "https://www.mohrss.gov.cn/xxgk2020/fdzdgknr/zcfg/fl/202011/t20201102_394622.html",
+      "publisher": "中华人民共和国人力资源和社会保障部",
+      "retrieved_at": "2026-12-14",
+      "note": "2007-06-29 通过，2012-12-28 修订版全文"
+    },
+    {
+      "statute": "中华人民共和国个人所得税法",
+      "url": "https://guangxi.chinatax.gov.cn/zcwj/zxwj/201809/t20180914_254766.html",
+      "publisher": "国家税务总局广西壮族自治区税务局",
+      "retrieved_at": "2026-12-14",
+      "note": "含个人所得税税率表一（综合所得适用）与税率表二（经营所得适用）"
+    },
+    {
+      "statute": "中华人民共和国民法典",
+      "url": "https://www.gov.cn/xinwen/2020-06/01/content_5516649.htm",
+      "publisher": "中国政府网",
+      "retrieved_at": "2026-12-14",
+      "note": "婚姻家庭编 第一千零六十四条、第一千零八十九条"
+    },
+    {
+      "statute": "中华人民共和国道路交通安全法",
+      "url": "https://www.gov.cn/flfg/2011-04/23/content_1850798.htm",
+      "publisher": "中国政府网",
+      "retrieved_at": "2026-12-14",
+      "note": "第九十一条（饮酒、醉酒驾驶机动车）"
+    }
+  ],
+  "documents": [
+    {
+      "document_id": "labor-contract-law",
+      "title": "中华人民共和国劳动合同法（节选）",
+      "statute": "中华人民共和国劳动合同法",
+      "source_url": "https://www.mohrss.gov.cn/xxgk2020/fdzdgknr/zcfg/fl/202011/t20201102_394622.html",
+      "chunks": [
+        {
+          "chunk_id": "lcl-19",
+          "chunk_index": 0,
+          "article": "第十九条",
+          "kind": "article",
+          "text": "第十九条 劳动合同期限三个月以上不满一年的，试用期不得超过一个月；劳动合同期限一年以上不满三年的，试用期不得超过二个月；三年以上固定期限和无固定期限的劳动合同，试用期不得超过六个月。同一用人单位与同一劳动者只能约定一次试用期。以完成一定工作任务为期限的劳动合同或者劳动合同期限不满三个月的，不得约定试用期。试用期包含在劳动合同期限内。劳动合同仅约定试用期的，试用期不成立，该期限为劳动合同期限。"
+        },
+        {
+          "chunk_id": "lcl-20",
+          "chunk_index": 1,
+          "article": "第二十条",
+          "kind": "article",
+          "text": "第二十条 劳动者在试用期的工资不得低于本单位相同岗位最低档工资或者劳动合同约定工资的百分之八十，并不得低于用人单位所在地的最低工资标准。"
+        },
+        {
+          "chunk_id": "lcl-21",
+          "chunk_index": 2,
+          "article": "第二十一条",
+          "kind": "article",
+          "text": "第二十一条 在试用期中，除劳动者有本法第三十九条和第四十条第一项、第二项规定的情形外，用人单位不得解除劳动合同。用人单位在试用期解除劳动合同的，应当向劳动者说明理由。"
+        },
+        {
+          "chunk_id": "lcl-38",
+          "chunk_index": 3,
+          "article": "第三十八条",
+          "kind": "article",
+          "text": "第三十八条 用人单位有下列情形之一的，劳动者可以解除劳动合同：（一）未按照劳动合同约定提供劳动保护或者劳动条件的；（二）未及时足额支付劳动报酬的；（三）未依法为劳动者缴纳社会保险费的；（四）用人单位的规章制度违反法律、法规的规定，损害劳动者权益的；（五）因本法第二十六条第一款规定的情形致使劳动合同无效的；（六）法律、行政法规规定劳动者可以解除劳动合同的其他情形。用人单位以暴力、威胁或者非法限制人身自由的手段强迫劳动者劳动的，或者用人单位违章指挥、强令冒险作业危及劳动者人身安全的，劳动者可以立即解除劳动合同，不需事先告知用人单位。"
+        },
+        {
+          "chunk_id": "lcl-39",
+          "chunk_index": 4,
+          "article": "第三十九条",
+          "kind": "article",
+          "text": "第三十九条 劳动者有下列情形之一的，用人单位可以解除劳动合同：（一）在试用期间被证明不符合录用条件的；（二）严重违反用人单位的规章制度的；（三）严重失职，营私舞弊，给用人单位造成重大损害的；（四）劳动者同时与其他用人单位建立劳动关系，对完成本单位的工作任务造成严重影响，或者经用人单位提出，拒不改正的；（五）因本法第二十六条第一款第一项规定的情形致使劳动合同无效的；（六）被依法追究刑事责任的。"
+        },
+        {
+          "chunk_id": "lcl-40",
+          "chunk_index": 5,
+          "article": "第四十条",
+          "kind": "article",
+          "text": "第四十条 有下列情形之一的，用人单位提前三十日以书面形式通知劳动者本人或者额外支付劳动者一个月工资后，可以解除劳动合同：（一）劳动者患病或者非因工负伤，在规定的医疗期满后不能从事原工作，也不能从事由用人单位另行安排的工作的；（二）劳动者不能胜任工作，经过培训或者调整工作岗位，仍不能胜任工作的；（三）劳动合同订立时所依据的客观情况发生重大变化，致使劳动合同无法履行，经用人单位与劳动者协商，未能就变更劳动合同内容达成协议的。"
+        },
+        {
+          "chunk_id": "lcl-42",
+          "chunk_index": 6,
+          "article": "第四十二条",
+          "kind": "article",
+          "text": "第四十二条 劳动者有下列情形之一的，用人单位不得依照本法第四十条、第四十一条的规定解除劳动合同：（一）从事接触职业病危害作业的劳动者未进行离岗前职业健康检查，或者疑似职业病病人在诊断或者医学观察期间的；（二）在本单位患职业病或者因工负伤并被确认丧失或者部分丧失劳动能力的；（三）患病或者非因工负伤，在规定的医疗期内的；（四）女职工在孕期、产期、哺乳期的；（五）在本单位连续工作满十五年，且距法定退休年龄不足五年的；（六）法律、行政法规规定的其他情形。"
+        },
+        {
+          "chunk_id": "lcl-44",
+          "chunk_index": 7,
+          "article": "第四十四条",
+          "kind": "article",
+          "text": "第四十四条 有下列情形之一的，劳动合同终止：（一）劳动合同期满的；（二）劳动者开始依法享受基本养老保险待遇的；（三）劳动者死亡，或者被人民法院宣告死亡或者宣告失踪的；（四）用人单位被依法宣告破产的；（五）用人单位被吊销营业执照、责令关闭、撤销或者用人单位决定提前解散的；（六）法律、行政法规规定的其他情形。"
+        },
+        {
+          "chunk_id": "lcl-46",
+          "chunk_index": 8,
+          "article": "第四十六条",
+          "kind": "article",
+          "text": "第四十六条 有下列情形之一的，用人单位应当向劳动者支付经济补偿：（一）劳动者依照本法第三十八条规定解除劳动合同的；（二）用人单位依照本法第三十六条规定向劳动者提出解除劳动合同并与劳动者协商一致解除劳动合同的；（三）用人单位依照本法第四十条规定解除劳动合同的；（四）用人单位依照本法第四十一条第一款规定解除劳动合同的；（五）除用人单位维持或者提高劳动合同约定条件续订劳动合同，劳动者不同意续订的情形外，依照本法第四十四条第一项规定终止固定期限劳动合同的；（六）依照本法第四十四条第四项、第五项规定终止劳动合同的；（七）法律、行政法规规定的其他情形。"
+        },
+        {
+          "chunk_id": "lcl-47",
+          "chunk_index": 9,
+          "article": "第四十七条",
+          "kind": "article",
+          "text": "第四十七条 经济补偿按劳动者在本单位工作的年限，每满一年支付一个月工资的标准向劳动者支付。六个月以上不满一年的，按一年计算；不满六个月的，向劳动者支付半个月工资的经济补偿。劳动者月工资高于用人单位所在直辖市、设区的市级人民政府公布的本地区上年度职工月平均工资三倍的，向其支付经济补偿的标准按职工月平均工资三倍的数额支付，向其支付经济补偿的年限最高不超过十二年。本条所称月工资是指劳动者在劳动合同解除或者终止前十二个月的平均工资。"
+        },
+        {
+          "chunk_id": "lcl-48",
+          "chunk_index": 10,
+          "article": "第四十八条",
+          "kind": "article",
+          "text": "第四十八条 用人单位违反本法规定解除或者终止劳动合同，劳动者要求继续履行劳动合同的，用人单位应当继续履行；劳动者不要求继续履行劳动合同或者劳动合同已经不能继续履行的，用人单位应当依照本法第八十七条规定支付赔偿金。"
+        },
+        {
+          "chunk_id": "lcl-82",
+          "chunk_index": 11,
+          "article": "第八十二条",
+          "kind": "article",
+          "text": "第八十二条 用人单位自用工之日起超过一个月不满一年未与劳动者订立书面劳动合同的，应当向劳动者每月支付二倍的工资。用人单位违反本法规定不与劳动者订立无固定期限劳动合同的，自应当订立无固定期限劳动合同之日起向劳动者每月支付二倍的工资。"
+        },
+        {
+          "chunk_id": "lcl-87",
+          "chunk_index": 12,
+          "article": "第八十七条",
+          "kind": "article",
+          "text": "第八十七条 用人单位违反本法规定解除或者终止劳动合同的，应当依照本法第四十七条规定的经济补偿标准的二倍向劳动者支付赔偿金。"
+        }
+      ]
+    },
+    {
+      "document_id": "individual-income-tax",
+      "title": "中华人民共和国个人所得税法（节选）",
+      "statute": "中华人民共和国个人所得税法",
+      "source_url": "https://guangxi.chinatax.gov.cn/zcwj/zxwj/201809/t20180914_254766.html",
+      "chunks": [
+        {
+          "chunk_id": "pit-3",
+          "chunk_index": 0,
+          "article": "第三条",
+          "kind": "article",
+          "text": "第三条 个人所得税的税率：（一）综合所得，适用百分之三至百分之四十五的超额累进税率；（二）经营所得，适用百分之五至百分之三十五的超额累进税率；（三）利息、股息、红利所得，财产租赁所得，财产转让所得和偶然所得，适用比例税率，税率为百分之二十。"
+        },
+        {
+          "chunk_id": "pit-6",
+          "chunk_index": 1,
+          "article": "第六条",
+          "kind": "article",
+          "text": "第六条 应纳税所得额的计算：（一）居民个人的综合所得，以每一纳税年度的收入额减除费用六万元以及专项扣除、专项附加扣除和依法确定的其他扣除后的余额，为应纳税所得额。"
+        },
+        {
+          "chunk_id": "pit-rate-table-1",
+          "chunk_index": 2,
+          "article": "个人所得税税率表一（综合所得适用）",
+          "kind": "table",
+          "is_table": true,
+          "text": "个人所得税税率表一（综合所得适用）级数 | 全年应纳税所得额 | 税率(%) | 速算扣除数：1 | 不超过36000元的 | 3 | 0；2 | 超过36000元至144000元的部分 | 10 | 2520；3 | 超过144000元至300000元的部分 | 20 | 16920；4 | 超过300000元至420000元的部分 | 25 | 31920；5 | 超过420000元至660000元的部分 | 30 | 52920；6 | 超过660000元至960000元的部分 | 35 | 85920；7 | 超过960000元的部分 | 45 | 181920。"
+        },
+        {
+          "chunk_id": "pit-rate-table-2",
+          "chunk_index": 3,
+          "article": "个人所得税税率表二（经营所得适用）",
+          "kind": "table",
+          "is_table": true,
+          "text": "个人所得税税率表二（经营所得适用）级数 | 全年应纳税所得额 | 税率(%) | 速算扣除数：1 | 不超过30000元的 | 5 | 0；2 | 超过30000元至90000元的部分 | 10 | 1500；3 | 超过90000元至300000元的部分 | 20 | 10500；4 | 超过300000元至500000元的部分 | 30 | 40500；5 | 超过500000元的部分 | 35 | 65500。"
+        }
+      ]
+    },
+    {
+      "document_id": "civil-code",
+      "title": "中华人民共和国民法典（节选）",
+      "statute": "中华人民共和国民法典",
+      "source_url": "https://www.gov.cn/xinwen/2020-06/01/content_5516649.htm",
+      "chunks": [
+        {
+          "chunk_id": "civ-1064",
+          "chunk_index": 0,
+          "article": "第一千零六十四条",
+          "kind": "article",
+          "text": "第一千零六十四条 夫妻双方共同签名或者夫妻一方事后追认等共同意思表示所负的债务，以及夫妻一方在婚姻关系存续期间以个人名义为家庭日常生活需要所负的债务，属于夫妻共同债务。夫妻一方在婚姻关系存续期间以个人名义超出家庭日常生活需要所负的债务，不属于夫妻共同债务；但是，债权人能够证明该债务用于夫妻共同生活、共同生产经营或者基于夫妻双方共同意思表示的除外。"
+        },
+        {
+          "chunk_id": "civ-1089",
+          "chunk_index": 1,
+          "article": "第一千零八十九条",
+          "kind": "article",
+          "text": "第一千零八十九条 离婚时，夫妻共同债务应当共同偿还。共同财产不足清偿或者财产归各自所有的，由双方协议清偿；协议不成的，由人民法院判决。"
+        }
+      ]
+    },
+    {
+      "document_id": "road-traffic-law",
+      "title": "中华人民共和国道路交通安全法（节选）",
+      "statute": "中华人民共和国道路交通安全法",
+      "source_url": "https://www.gov.cn/flfg/2011-04/23/content_1850798.htm",
+      "chunks": [
+        {
+          "chunk_id": "traf-91",
+          "chunk_index": 0,
+          "article": "第九十一条",
+          "kind": "article",
+          "text": "第九十一条 饮酒后驾驶机动车的，处暂扣六个月机动车驾驶证，并处一千元以上二千元以下罚款。因饮酒后驾驶机动车被处罚，再次饮酒后驾驶机动车的，处十日以下拘留，并处一千元以上二千元以下罚款，吊销机动车驾驶证。醉酒驾驶机动车的，由公安机关交通管理部门约束至酒醒，吊销机动车驾驶证，依法追究刑事责任；五年内不得重新取得机动车驾驶证。"
+        }
+      ]
+    },
+    {
+      "document_id": "distractor-labor",
+      "title": "劳动合同实务问答（干扰文档）",
+      "statute": null,
+      "source_url": null,
+      "chunks": [
+        {
+          "chunk_id": "dist-labor-0",
+          "chunk_index": 0,
+          "article": null,
+          "kind": "faq",
+          "text": "劳动者主动辞职的，用人单位无需支付经济补偿金，但用人单位拖欠工资或者未依法缴纳社会保险费的除外。"
+        },
+        {
+          "chunk_id": "dist-labor-1",
+          "chunk_index": 1,
+          "article": null,
+          "kind": "faq",
+          "text": "试用期工资不得低于本单位相同岗位最低档工资或者劳动合同约定工资的百分之八十，并不得低于当地最低工资标准。"
+        },
+        {
+          "chunk_id": "dist-labor-2",
+          "chunk_index": 2,
+          "article": null,
+          "kind": "faq",
+          "text": "用人单位单方解除劳动合同，应当事先将理由通知工会；违反法律规定的，应当向劳动者支付赔偿金。"
+        }
+      ]
+    },
+    {
+      "document_id": "distractor-traffic",
+      "title": "交通事故处理指南（干扰文档）",
+      "statute": null,
+      "source_url": null,
+      "chunks": [
+        {
+          "chunk_id": "dist-traf-0",
+          "chunk_index": 0,
+          "article": null,
+          "kind": "faq",
+          "text": "发生交通事故后当事人应当保护现场，抢救受伤人员，并立即报告执勤的交通警察或者公安机关交通管理部门。"
+        },
+        {
+          "chunk_id": "dist-traf-1",
+          "chunk_index": 1,
+          "article": null,
+          "kind": "faq",
+          "text": "机动车之间发生交通事故的，由有过错的一方承担赔偿责任；双方都有过错的，按照各自过错的比例分担责任。"
+        },
+        {
+          "chunk_id": "dist-traf-2",
+          "chunk_index": 2,
+          "article": null,
+          "kind": "faq",
+          "text": "饮酒后驾驶机动车发生交通事故的，保险公司在交强险责任限额范围内垫付抢救费用，并有权向致害人追偿。"
+        }
+      ]
+    }
+  ],
+  "queries": [
+    {
+      "query_id": "q-lcl19-1",
+      "question": "劳动合同期限一年半，试用期最长能约定多久？",
+      "question_type": "single_hop",
+      "relevant": [
+        "lcl-19"
+      ],
+      "gold_answer": "二个月（一年以上不满三年的，试用期不得超过二个月）",
+      "allowed_evidence": [
+        "lcl-19"
+      ],
+      "unanswerable": false,
+      "source": [
+        "劳动合同法第十九条"
+      ],
+      "human_label": true,
+      "label_status": "human_verified"
+    },
+    {
+      "query_id": "q-lcl19-2",
+      "question": "三年以上固定期限劳动合同，试用期上限是几个月？",
+      "question_type": "single_hop",
+      "relevant": [
+        "lcl-19"
+      ],
+      "gold_answer": "六个月",
+      "allowed_evidence": [
+        "lcl-19"
+      ],
+      "unanswerable": false,
+      "source": [
+        "劳动合同法第十九条"
+      ],
+      "human_label": true,
+      "label_status": "human_verified"
+    },
+    {
+      "query_id": "q-lcl19-3",
+      "question": "同一家用人单位可以给同一个劳动者约定几次试用期？",
+      "question_type": "single_hop",
+      "relevant": [
+        "lcl-19"
+      ],
+      "gold_answer": "只能约定一次",
+      "allowed_evidence": [
+        "lcl-19"
+      ],
+      "unanswerable": false,
+      "source": [
+        "劳动合同法第十九条"
+      ],
+      "human_label": true,
+      "label_status": "human_verified"
+    },
+    {
+      "query_id": "q-lcl19-4",
+      "question": "劳动合同期限不满三个月，可以约定试用期吗？",
+      "question_type": "single_hop",
+      "relevant": [
+        "lcl-19"
+      ],
+      "gold_answer": "不得约定试用期",
+      "allowed_evidence": [
+        "lcl-19"
+      ],
+      "unanswerable": false,
+      "source": [
+        "劳动合同法第十九条"
+      ],
+      "human_label": true,
+      "label_status": "human_verified"
+    },
+    {
+      "query_id": "q-lcl19-5",
+      "question": "以完成一定工作任务为期限的劳动合同，能约定试用期吗？",
+      "question_type": "single_hop",
+      "relevant": [
+        "lcl-19"
+      ],
+      "gold_answer": "不得约定试用期",
+      "allowed_evidence": [
+        "lcl-19"
+      ],
+      "unanswerable": false,
+      "source": [
+        "劳动合同法第十九条"
+      ],
+      "human_label": true,
+      "label_status": "human_verified"
+    },
+    {
+      "query_id": "q-lcl20-1",
+      "question": "试用期工资最低不能低于约定工资的百分之多少？",
+      "question_type": "single_hop",
+      "relevant": [
+        "lcl-20"
+      ],
+      "gold_answer": "不得低于本单位相同岗位最低档工资或者劳动合同约定工资的百分之八十，并不得低于用人单位所在地的最低工资标准",
+      "allowed_evidence": [
+        "lcl-20"
+      ],
+      "unanswerable": false,
+      "source": [
+        "劳动合同法第二十条"
+      ],
+      "human_label": true,
+      "label_status": "human_verified"
+    },
+    {
+      "query_id": "q-lcl21-1",
+      "question": "用人单位在试用期解除劳动合同，需要向劳动者说明理由吗？",
+      "question_type": "single_hop",
+      "relevant": [
+        "lcl-21"
+      ],
+      "gold_answer": "用人单位在试用期解除劳动合同的，应当向劳动者说明理由",
+      "allowed_evidence": [
+        "lcl-21"
+      ],
+      "unanswerable": false,
+      "source": [
+        "劳动合同法第二十一条"
+      ],
+      "human_label": true,
+      "label_status": "human_verified"
+    },
+    {
+      "query_id": "q-lcl39-1",
+      "question": "劳动者严重违反用人单位的规章制度，用人单位可以解除劳动合同吗？",
+      "question_type": "single_hop",
+      "relevant": [
+        "lcl-39"
+      ],
+      "gold_answer": "可以解除",
+      "allowed_evidence": [
+        "lcl-39"
+      ],
+      "unanswerable": false,
+      "source": [
+        "劳动合同法第三十九条"
+      ],
+      "human_label": true,
+      "label_status": "human_verified"
+    },
+    {
+      "query_id": "q-lcl39-2",
+      "question": "试用期间被证明不符合录用条件，用人单位可以解除劳动合同吗？",
+      "question_type": "single_hop",
+      "relevant": [
+        "lcl-39"
+      ],
+      "gold_answer": "可以解除",
+      "allowed_evidence": [
+        "lcl-39"
+      ],
+      "unanswerable": false,
+      "source": [
+        "劳动合同法第三十九条"
+      ],
+      "human_label": true,
+      "label_status": "human_verified"
+    },
+    {
+      "query_id": "q-lcl40-1",
+      "question": "劳动者不能胜任工作，经过培训仍不能胜任，用人单位解除合同要履行什么程序？",
+      "question_type": "single_hop",
+      "relevant": [
+        "lcl-40"
+      ],
+      "gold_answer": "提前三十日以书面形式通知劳动者本人，或者额外支付劳动者一个月工资",
+      "allowed_evidence": [
+        "lcl-40"
+      ],
+      "unanswerable": false,
+      "source": [
+        "劳动合同法第四十条"
+      ],
+      "human_label": true,
+      "label_status": "human_verified"
+    },
+    {
+      "query_id": "q-lcl40-2",
+      "question": "订立合同时所依据的客观情况发生重大变化致合同无法履行，用人单位怎么解除？",
+      "question_type": "single_hop",
+      "relevant": [
+        "lcl-40"
+      ],
+      "gold_answer": "劳动合同订立时所依据的客观情况发生重大变化，致使劳动合同无法履行，经用人单位与劳动者协商，未能就变更劳动合同内容达成协议的；用人单位提前三十日以书面形式通知劳动者本人或者额外支付劳动者一个月工资后，可以解除劳动合同",
+      "allowed_evidence": [
+        "lcl-40"
+      ],
+      "unanswerable": false,
+      "source": [
+        "劳动合同法第四十条"
+      ],
+      "human_label": true,
+      "label_status": "human_verified"
+    },
+    {
+      "query_id": "q-lcl42-1",
+      "question": "女职工在孕期，用人单位可以依照第四十条解除劳动合同吗？",
+      "question_type": "single_hop",
+      "relevant": [
+        "lcl-42"
+      ],
+      "gold_answer": "用人单位不得依照本法第四十条、第四十一条的规定解除劳动合同",
+      "allowed_evidence": [
+        "lcl-42"
+      ],
+      "unanswerable": false,
+      "source": [
+        "劳动合同法第四十二条"
+      ],
+      "human_label": true,
+      "label_status": "human_verified"
+    },
+    {
+      "query_id": "q-lcl42-2",
+      "question": "劳动者在本单位患职业病并被确认部分丧失劳动能力，用人单位能裁减吗？",
+      "question_type": "single_hop",
+      "relevant": [
+        "lcl-42"
+      ],
+      "gold_answer": "用人单位不得依照本法第四十条、第四十一条的规定解除劳动合同",
+      "allowed_evidence": [
+        "lcl-42"
+      ],
+      "unanswerable": false,
+      "source": [
+        "劳动合同法第四十二条"
+      ],
+      "human_label": true,
+      "label_status": "human_verified"
+    },
+    {
+      "query_id": "q-lcl46-1",
+      "question": "固定期限劳动合同期满终止，什么情况下用人单位要支付经济补偿？",
+      "question_type": "single_hop",
+      "relevant": [
+        "lcl-46"
+      ],
+      "gold_answer": "除用人单位维持或者提高劳动合同约定条件续订劳动合同，劳动者不同意续订的情形外，依照本法第四十四条第一项规定终止固定期限劳动合同的；用人单位应当向劳动者支付经济补偿",
+      "allowed_evidence": [
+        "lcl-46"
+      ],
+      "unanswerable": false,
+      "source": [
+        "劳动合同法第四十六条"
+      ],
+      "human_label": true,
+      "label_status": "human_verified"
+    },
+    {
+      "query_id": "q-lcl46-2",
+      "question": "协商一致解除劳动合同，用人单位要不要支付经济补偿？",
+      "question_type": "single_hop",
+      "relevant": [
+        "lcl-46"
+      ],
+      "gold_answer": "用人单位依照本法第三十六条规定向劳动者提出解除劳动合同并与劳动者协商一致解除劳动合同的；用人单位应当向劳动者支付经济补偿",
+      "allowed_evidence": [
+        "lcl-46"
+      ],
+      "unanswerable": false,
+      "source": [
+        "劳动合同法第四十六条"
+      ],
+      "human_label": true,
+      "label_status": "human_verified"
+    },
+    {
+      "query_id": "q-lcl47-1",
+      "question": "劳动者工作满三年，经济补偿按什么标准计算？",
+      "question_type": "single_hop",
+      "relevant": [
+        "lcl-47"
+      ],
+      "gold_answer": "经济补偿按劳动者在本单位工作的年限，每满一年支付一个月工资的标准向劳动者支付",
+      "allowed_evidence": [
+        "lcl-47"
+      ],
+      "unanswerable": false,
+      "source": [
+        "劳动合同法第四十七条"
+      ],
+      "human_label": true,
+      "label_status": "human_verified"
+    },
+    {
+      "query_id": "q-lcl47-2",
+      "question": "劳动者月工资高于当地上年度职工月平均工资三倍，经济补偿怎么封顶？",
+      "question_type": "single_hop",
+      "relevant": [
+        "lcl-47"
+      ],
+      "gold_answer": "向其支付经济补偿的标准按职工月平均工资三倍的数额支付，向其支付经济补偿的年限最高不超过十二年",
+      "allowed_evidence": [
+        "lcl-47"
+      ],
+      "unanswerable": false,
+      "source": [
+        "劳动合同法第四十七条"
+      ],
+      "human_label": true,
+      "label_status": "human_verified"
+    },
+    {
+      "query_id": "q-lcl47-3",
+      "question": "计算经济补偿时的月工资指哪段时间的平均工资？",
+      "question_type": "single_hop",
+      "relevant": [
+        "lcl-47"
+      ],
+      "gold_answer": "劳动合同解除或者终止前十二个月的平均工资",
+      "allowed_evidence": [
+        "lcl-47"
+      ],
+      "unanswerable": false,
+      "source": [
+        "劳动合同法第四十七条"
+      ],
+      "human_label": true,
+      "label_status": "human_verified"
+    },
+    {
+      "query_id": "q-lcl48-1",
+      "question": "用人单位违法解除劳动合同，劳动者要求继续履行，用人单位必须继续履行吗？",
+      "question_type": "single_hop",
+      "relevant": [
+        "lcl-48"
+      ],
+      "gold_answer": "劳动者要求继续履行劳动合同的，用人单位应当继续履行；劳动者不要求继续履行劳动合同或者劳动合同已经不能继续履行的，用人单位应当依照本法第八十七条规定支付赔偿金",
+      "allowed_evidence": [
+        "lcl-48"
+      ],
+      "unanswerable": false,
+      "source": [
+        "劳动合同法第四十八条"
+      ],
+      "human_label": true,
+      "label_status": "human_verified"
+    },
+    {
+      "query_id": "q-lcl82-1",
+      "question": "用人单位自用工之日起超过一个月不满一年未订立书面劳动合同，要承担什么责任？",
+      "question_type": "single_hop",
+      "relevant": [
+        "lcl-82"
+      ],
+      "gold_answer": "向劳动者每月支付二倍的工资",
+      "allowed_evidence": [
+        "lcl-82"
+      ],
+      "unanswerable": false,
+      "source": [
+        "劳动合同法第八十二条"
+      ],
+      "human_label": true,
+      "label_status": "human_verified"
+    },
+    {
+      "query_id": "q-lcl87-1",
+      "question": "用人单位违法解除劳动合同，赔偿金是经济补偿标准的几倍？",
+      "question_type": "single_hop",
+      "relevant": [
+        "lcl-87"
+      ],
+      "gold_answer": "二倍",
+      "allowed_evidence": [
+        "lcl-87"
+      ],
+      "unanswerable": false,
+      "source": [
+        "劳动合同法第八十七条"
+      ],
+      "human_label": true,
+      "label_status": "human_verified"
+    },
+    {
+      "query_id": "q-civ1064-1",
+      "question": "哪些债务属于夫妻共同债务？",
+      "question_type": "single_hop",
+      "relevant": [
+        "civ-1064"
+      ],
+      "gold_answer": "夫妻双方共同签名或者夫妻一方事后追认等共同意思表示所负的债务，以及夫妻一方在婚姻关系存续期间以个人名义为家庭日常生活需要所负的债务，属于夫妻共同债务",
+      "allowed_evidence": [
+        "civ-1064"
+      ],
+      "unanswerable": false,
+      "source": [
+        "民法典第一千零六十四条"
+      ],
+      "human_label": true,
+      "label_status": "human_verified"
+    },
+    {
+      "query_id": "q-civ1064-2",
+      "question": "夫妻一方以个人名义超出家庭日常生活需要所负的债务，是否属于共同债务？",
+      "question_type": "single_hop",
+      "relevant": [
+        "civ-1064"
+      ],
+      "gold_answer": "夫妻一方在婚姻关系存续期间以个人名义超出家庭日常生活需要所负的债务，不属于夫妻共同债务；但是，债权人能够证明该债务用于夫妻共同生活、共同生产经营或者基于夫妻双方共同意思表示的除外",
+      "allowed_evidence": [
+        "civ-1064"
+      ],
+      "unanswerable": false,
+      "source": [
+        "民法典第一千零六十四条"
+      ],
+      "human_label": true,
+      "label_status": "human_verified"
+    },
+    {
+      "query_id": "q-civ1064-3",
+      "question": "夫妻双方共同签名的债务属于夫妻共同债务吗？",
+      "question_type": "single_hop",
+      "relevant": [
+        "civ-1064"
+      ],
+      "gold_answer": "属于",
+      "allowed_evidence": [
+        "civ-1064"
+      ],
+      "unanswerable": false,
+      "source": [
+        "民法典第一千零六十四条"
+      ],
+      "human_label": true,
+      "label_status": "human_verified"
+    },
+    {
+      "query_id": "q-civ1089-1",
+      "question": "离婚时夫妻共同债务怎么偿还？",
+      "question_type": "single_hop",
+      "relevant": [
+        "civ-1089"
+      ],
+      "gold_answer": "应当共同偿还",
+      "allowed_evidence": [
+        "civ-1089"
+      ],
+      "unanswerable": false,
+      "source": [
+        "民法典第一千零八十九条"
+      ],
+      "human_label": true,
+      "label_status": "human_verified"
+    },
+    {
+      "query_id": "q-civ1089-2",
+      "question": "共同财产不足清偿共同债务时怎么处理？",
+      "question_type": "single_hop",
+      "relevant": [
+        "civ-1089"
+      ],
+      "gold_answer": "由双方协议清偿；协议不成的，由人民法院判决",
+      "allowed_evidence": [
+        "civ-1089"
+      ],
+      "unanswerable": false,
+      "source": [
+        "民法典第一千零八十九条"
+      ],
+      "human_label": true,
+      "label_status": "human_verified"
+    },
+    {
+      "query_id": "q-traf91-1",
+      "question": "饮酒后驾驶机动车怎么处罚？",
+      "question_type": "single_hop",
+      "relevant": [
+        "traf-91"
+      ],
+      "gold_answer": "处暂扣六个月机动车驾驶证，并处一千元以上二千元以下罚款",
+      "allowed_evidence": [
+        "traf-91"
+      ],
+      "unanswerable": false,
+      "source": [
+        "道路交通安全法第九十一条"
+      ],
+      "human_label": true,
+      "label_status": "human_verified"
+    },
+    {
+      "query_id": "q-traf91-2",
+      "question": "醉酒驾驶机动车，几年内不得重新取得机动车驾驶证？",
+      "question_type": "single_hop",
+      "relevant": [
+        "traf-91"
+      ],
+      "gold_answer": "五年内",
+      "allowed_evidence": [
+        "traf-91"
+      ],
+      "unanswerable": false,
+      "source": [
+        "道路交通安全法第九十一条"
+      ],
+      "human_label": true,
+      "label_status": "human_verified"
+    },
+    {
+      "query_id": "q-traf91-3",
+      "question": "醉酒驾驶机动车会被吊销机动车驾驶证吗？",
+      "question_type": "single_hop",
+      "relevant": [
+        "traf-91"
+      ],
+      "gold_answer": "醉酒驾驶机动车的，由公安机关交通管理部门约束至酒醒，吊销机动车驾驶证，依法追究刑事责任",
+      "allowed_evidence": [
+        "traf-91"
+      ],
+      "unanswerable": false,
+      "source": [
+        "道路交通安全法第九十一条"
+      ],
+      "human_label": true,
+      "label_status": "human_verified"
+    },
+    {
+      "query_id": "q-traf91-4",
+      "question": "饮酒后驾驶机动车，驾驶证会被暂扣多久？",
+      "question_type": "single_hop",
+      "relevant": [
+        "traf-91"
+      ],
+      "gold_answer": "六个月",
+      "allowed_evidence": [
+        "traf-91"
+      ],
+      "unanswerable": false,
+      "source": [
+        "道路交通安全法第九十一条"
+      ],
+      "human_label": true,
+      "label_status": "human_verified"
+    },
+    {
+      "query_id": "q-pit3-1",
+      "question": "综合所得适用什么税率？",
+      "question_type": "single_hop",
+      "relevant": [
+        "pit-3"
+      ],
+      "gold_answer": "百分之三至百分之四十五的超额累进税率",
+      "allowed_evidence": [
+        "pit-3"
+      ],
+      "unanswerable": false,
+      "source": [
+        "个人所得税法第三条"
+      ],
+      "human_label": true,
+      "label_status": "human_verified"
+    },
+    {
+      "query_id": "q-pit3-2",
+      "question": "经营所得适用什么税率？",
+      "question_type": "single_hop",
+      "relevant": [
+        "pit-3"
+      ],
+      "gold_answer": "百分之五至百分之三十五的超额累进税率",
+      "allowed_evidence": [
+        "pit-3"
+      ],
+      "unanswerable": false,
+      "source": [
+        "个人所得税法第三条"
+      ],
+      "human_label": true,
+      "label_status": "human_verified"
+    },
+    {
+      "query_id": "q-pit6-1",
+      "question": "居民个人综合所得每年的基本减除费用是多少？",
+      "question_type": "single_hop",
+      "relevant": [
+        "pit-6"
+      ],
+      "gold_answer": "六万元",
+      "allowed_evidence": [
+        "pit-6"
+      ],
+      "unanswerable": false,
+      "source": [
+        "个人所得税法第六条"
+      ],
+      "human_label": true,
+      "label_status": "human_verified"
+    },
+    {
+      "query_id": "q-pit6-2",
+      "question": "计算综合所得应纳税所得额时可以减除专项附加扣除吗？",
+      "question_type": "single_hop",
+      "relevant": [
+        "pit-6"
+      ],
+      "gold_answer": "以每一纳税年度的收入额减除费用六万元以及专项扣除、专项附加扣除和依法确定的其他扣除后的余额，为应纳税所得额",
+      "allowed_evidence": [
+        "pit-6"
+      ],
+      "unanswerable": false,
+      "source": [
+        "个人所得税法第六条"
+      ],
+      "human_label": true,
+      "label_status": "human_verified"
+    },
+    {
+      "query_id": "q-pittab1-1",
+      "question": "综合所得全年应纳税所得额30万元，适用哪一档税率和速算扣除数？",
+      "question_type": "table",
+      "relevant": [
+        "pit-rate-table-1"
+      ],
+      "gold_answer": "超过300000元至420000元的部分 | 25 | 31920",
+      "allowed_evidence": [
+        "pit-rate-table-1"
+      ],
+      "unanswerable": false,
+      "source": [
+        "个人所得税税率表一"
+      ],
+      "human_label": true,
+      "label_status": "human_verified"
+    },
+    {
+      "query_id": "q-pittab1-2",
+      "question": "综合所得最高一档税率是多少？",
+      "question_type": "table",
+      "relevant": [
+        "pit-rate-table-1"
+      ],
+      "gold_answer": "超过960000元的部分 | 45 | 181920",
+      "allowed_evidence": [
+        "pit-rate-table-1"
+      ],
+      "unanswerable": false,
+      "source": [
+        "个人所得税税率表一"
+      ],
+      "human_label": true,
+      "label_status": "human_verified"
+    },
+    {
+      "query_id": "q-pittab1-3",
+      "question": "综合所得全年应纳税所得额不超过36000元的部分，税率是多少？",
+      "question_type": "table",
+      "relevant": [
+        "pit-rate-table-1"
+      ],
+      "gold_answer": "不超过36000元的 | 3 | 0",
+      "allowed_evidence": [
+        "pit-rate-table-1"
+      ],
+      "unanswerable": false,
+      "source": [
+        "个人所得税税率表一"
+      ],
+      "human_label": true,
+      "label_status": "human_verified"
+    },
+    {
+      "query_id": "q-pittab1-4",
+      "question": "综合所得全年应纳税所得额70万元，速算扣除数是多少？",
+      "question_type": "table",
+      "relevant": [
+        "pit-rate-table-1"
+      ],
+      "gold_answer": "超过660000元至960000元的部分 | 35 | 85920",
+      "allowed_evidence": [
+        "pit-rate-table-1"
+      ],
+      "unanswerable": false,
+      "source": [
+        "个人所得税税率表一"
+      ],
+      "human_label": true,
+      "label_status": "human_verified"
+    },
+    {
+      "query_id": "q-pittab2-1",
+      "question": "经营所得全年应纳税所得额20万元，适用哪一档税率和速算扣除数？",
+      "question_type": "table",
+      "relevant": [
+        "pit-rate-table-2"
+      ],
+      "gold_answer": "超过90000元至300000元的部分 | 20 | 10500",
+      "allowed_evidence": [
+        "pit-rate-table-2"
+      ],
+      "unanswerable": false,
+      "source": [
+        "个人所得税税率表二"
+      ],
+      "human_label": true,
+      "label_status": "human_verified"
+    },
+    {
+      "query_id": "q-pittab2-2",
+      "question": "经营所得最高一档税率是多少？",
+      "question_type": "table",
+      "relevant": [
+        "pit-rate-table-2"
+      ],
+      "gold_answer": "超过500000元的部分 | 35 | 65500",
+      "allowed_evidence": [
+        "pit-rate-table-2"
+      ],
+      "unanswerable": false,
+      "source": [
+        "个人所得税税率表二"
+      ],
+      "human_label": true,
+      "label_status": "human_verified"
+    },
+    {
+      "query_id": "q-mh-1",
+      "question": "用人单位违法解除劳动合同，劳动者不要求继续履行，赔偿金怎么计算？",
+      "question_type": "multi_hop",
+      "relevant": [
+        "lcl-87",
+        "lcl-47"
+      ],
+      "gold_answer": "应当依照本法第四十七条规定的经济补偿标准的二倍向劳动者支付赔偿金；每满一年支付一个月工资的标准向劳动者支付",
+      "allowed_evidence": [
+        "lcl-87",
+        "lcl-47"
+      ],
+      "unanswerable": false,
+      "source": [
+        "劳动合同法第八十七条",
+        "劳动合同法第四十七条"
+      ],
+      "human_label": true,
+      "label_status": "human_verified"
+    },
+    {
+      "query_id": "q-mh-2",
+      "question": "劳动合同到期终止，哪些情形用人单位要支付经济补偿？",
+      "question_type": "multi_hop",
+      "relevant": [
+        "lcl-46",
+        "lcl-44"
+      ],
+      "gold_answer": "依照本法第四十四条第一项规定终止固定期限劳动合同的；劳动合同期满的；用人单位应当向劳动者支付经济补偿",
+      "allowed_evidence": [
+        "lcl-46",
+        "lcl-44"
+      ],
+      "unanswerable": false,
+      "source": [
+        "劳动合同法第四十六条",
+        "劳动合同法第四十四条"
+      ],
+      "human_label": true,
+      "label_status": "human_verified"
+    },
+    {
+      "query_id": "q-mh-3",
+      "question": "劳动者在医疗期内，用人单位能否以不能胜任工作为由解除劳动合同？",
+      "question_type": "multi_hop",
+      "relevant": [
+        "lcl-42",
+        "lcl-40"
+      ],
+      "gold_answer": "用人单位不得依照本法第四十条、第四十一条的规定解除劳动合同；劳动者患病或者非因工负伤，在规定的医疗期满后不能从事原工作，也不能从事由用人单位另行安排的工作的",
+      "allowed_evidence": [
+        "lcl-42",
+        "lcl-40"
+      ],
+      "unanswerable": false,
+      "source": [
+        "劳动合同法第四十二条",
+        "劳动合同法第四十条"
+      ],
+      "human_label": true,
+      "label_status": "human_verified"
+    },
+    {
+      "query_id": "q-mh-4",
+      "question": "试用期解除劳动合同，用人单位除了说明理由还要提前通知吗？",
+      "question_type": "multi_hop",
+      "relevant": [
+        "lcl-21",
+        "lcl-39"
+      ],
+      "gold_answer": "用人单位在试用期解除劳动合同的，应当向劳动者说明理由；在试用期间被证明不符合录用条件的",
+      "allowed_evidence": [
+        "lcl-21",
+        "lcl-39"
+      ],
+      "unanswerable": false,
+      "source": [
+        "劳动合同法第二十一条",
+        "劳动合同法第三十九条"
+      ],
+      "human_label": true,
+      "label_status": "human_verified"
+    },
+    {
+      "query_id": "q-mh-5",
+      "question": "用人单位未订立书面劳动合同又违法解除，劳动者可以主张哪些款项？",
+      "question_type": "multi_hop",
+      "relevant": [
+        "lcl-82",
+        "lcl-87"
+      ],
+      "gold_answer": "应当向劳动者每月支付二倍的工资；应当依照本法第四十七条规定的经济补偿标准的二倍向劳动者支付赔偿金",
+      "allowed_evidence": [
+        "lcl-82",
+        "lcl-87"
+      ],
+      "unanswerable": false,
+      "source": [
+        "劳动合同法第八十二条",
+        "劳动合同法第八十七条"
+      ],
+      "human_label": true,
+      "label_status": "human_verified"
+    },
+    {
+      "query_id": "q-mh-6",
+      "question": "离婚时一方以个人名义所负债务，什么情况下要用共同财产偿还？",
+      "question_type": "multi_hop",
+      "relevant": [
+        "civ-1064",
+        "civ-1089"
+      ],
+      "gold_answer": "属于夫妻共同债务；离婚时，夫妻共同债务应当共同偿还",
+      "allowed_evidence": [
+        "civ-1064",
+        "civ-1089"
+      ],
+      "unanswerable": false,
+      "source": [
+        "民法典第一千零六十四条",
+        "民法典第一千零八十九条"
+      ],
+      "human_label": true,
+      "label_status": "human_verified"
+    },
+    {
+      "query_id": "q-hn-1",
+      "question": "劳动者主动辞职，用人单位还要给经济补偿吗？",
+      "question_type": "hard_negative",
+      "relevant": [
+        "lcl-46",
+        "lcl-38"
+      ],
+      "gold_answer": "一般无需支付；但劳动者依第三十八条（如未足额支付报酬、未依法缴纳社保等）解除的，用人单位应付经济补偿",
+      "allowed_evidence": [
+        "lcl-46",
+        "lcl-38"
+      ],
+      "unanswerable": false,
+      "source": [
+        "劳动合同法第四十六条",
+        "劳动合同法第三十八条"
+      ],
+      "human_label": true,
+      "label_status": "human_verified",
+      "citation_check": false,
+      "citation_check_note": "答案需反向推理（主动辞职一般无补偿）并辨析干扰块，语料无单块逐字支持"
+    },
+    {
+      "query_id": "q-hn-2",
+      "question": "用人单位违法解除劳动合同，要支付赔偿金还是补偿金？",
+      "question_type": "hard_negative",
+      "relevant": [
+        "lcl-87"
+      ],
+      "gold_answer": "应当依照本法第四十七条规定的经济补偿标准的二倍向劳动者支付赔偿金",
+      "allowed_evidence": [
+        "lcl-87"
+      ],
+      "unanswerable": false,
+      "source": [
+        "劳动合同法第八十七条"
+      ],
+      "human_label": true,
+      "label_status": "human_verified"
+    }
+  ],
+  "negative_queries": [
+    {
+      "query_id": "q-neg-1",
+      "question": "工伤认定的具体标准是什么？",
+      "question_type": "unanswerable",
+      "unanswerable": true,
+      "reason": "语料未收录《工伤保险条例》工伤认定条款",
+      "human_label": true,
+      "label_status": "human_verified"
+    },
+    {
+      "query_id": "q-neg-2",
+      "question": "如何申请发明专利？",
+      "question_type": "unanswerable",
+      "unanswerable": true,
+      "reason": "语料未收录专利法及申请流程",
+      "human_label": true,
+      "label_status": "human_verified"
+    },
+    {
+      "query_id": "q-neg-3",
+      "question": "住房公积金贷款额度怎么计算？",
+      "question_type": "unanswerable",
+      "unanswerable": true,
+      "reason": "语料未收录住房公积金管理条例",
+      "human_label": true,
+      "label_status": "human_verified"
+    },
+    {
+      "query_id": "q-neg-4",
+      "question": "醉酒驾驶的血液酒精含量标准是多少？",
+      "question_type": "unanswerable",
+      "unanswerable": true,
+      "reason": "第九十一条只规定处罚，未给出血液酒精含量数值（该数值在强制性国家标准中）",
+      "human_label": true,
+      "label_status": "human_verified"
+    },
+    {
+      "query_id": "q-neg-5",
+      "question": "劳动争议申请仲裁的时效是多久？",
+      "question_type": "unanswerable",
+      "unanswerable": true,
+      "reason": "语料未收录劳动争议调解仲裁法",
+      "human_label": true,
+      "label_status": "human_verified"
+    },
+    {
+      "query_id": "q-neg-6",
+      "question": "失业保险金按月发放的标准是多少？",
+      "question_type": "unanswerable",
+      "unanswerable": true,
+      "reason": "语料未收录社会保险法及失业保险规定",
+      "human_label": true,
+      "label_status": "human_verified"
+    },
+    {
+      "query_id": "q-neg-7",
+      "question": "竞业限制的经济补偿最低标准是多少？",
+      "question_type": "unanswerable",
+      "unanswerable": true,
+      "reason": "语料未收录竞业限制补偿标准的条文（第二十三条未纳入本次节选）",
+      "human_label": true,
+      "label_status": "human_verified"
+    },
+    {
+      "query_id": "q-neg-8",
+      "question": "子女教育专项附加扣除每月可以扣除多少元？",
+      "question_type": "unanswerable",
+      "unanswerable": true,
+      "reason": "语料只规定可减除专项附加扣除，未给出各专项的具体金额",
+      "human_label": true,
+      "label_status": "human_verified"
+    }
+  ],
+  "verification": {
+    "status": "human_verified",
+    "verified_by": "task_owner（用户）",
+    "verified_at": "2026-12-15",
+    "method": "user_spot_check_against_checklist",
+    "scope": "56/56（48 有答案 + 8 无答案）",
+    "checklist": "docs/02-design/golden-set-v2-review.md",
+    "result": "passed",
+    "items_changed": 0,
+    "note": "用户核验通过，抽检无问题；题集内容、指标与阈值均未改动。"
+  }
+}
