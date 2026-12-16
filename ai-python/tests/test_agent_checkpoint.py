@@ -368,10 +368,14 @@ async def test_ask_stream_resume_rebinds_sink_and_keeps_delta_done_contract() ->
         tools=tools,
     )
     events = [event async for event in service2.ask_stream(request)]
-    assert [event.kind for event in events] == ["delta", "done"]
-    assert events[0].text == "结果是 5"
-    assert events[1].response is not None
-    assert events[1].response.answer == "结果是 5"
+    # P0-3：末尾数字是潜在 PII 前缀，滚动缓冲会把「5」留到 flush 才发，
+    # 因此逐片数量不再固定为 1；契约是「拼接后的 delta == done.answer」。
+    assert [event.kind for event in events][-1] == "done"
+    deltas = [event for event in events[:-1]]
+    assert all(event.kind == "delta" for event in deltas)
+    assert "".join(event.text for event in deltas) == "结果是 5"
+    assert events[-1].response is not None
+    assert events[-1].response.answer == "结果是 5"
     assert tool.calls == 2
     assert await thread_values(saver) == {}
 

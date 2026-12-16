@@ -113,6 +113,10 @@ class Settings(BaseSettings):
     max_prompt_chars: int = Field(default=32000, ge=1000, le=100000)
     max_observation_chars: int = Field(default=6000, ge=1000, le=20000)
 
+    # 图臂选择（S5 LangGraph/LangChain 升级）：baseline 保持默认，行为字节级不变；
+    # agentic/langchain 是 opt-in，需注入对应 factory 才能启用，否则启动期拒绝。
+    agent_graph_mode: Literal["baseline", "agentic", "langchain"] = "baseline"
+
     # MCP 默认关闭。关闭时不构造任何客户端 ⇒ 结构上零外呼。
     mcp_enabled: bool = False
     mcp_servers: list[McpServerSettings] = Field(default_factory=list, max_length=8)
@@ -159,6 +163,10 @@ class Settings(BaseSettings):
     llm_api_key: SecretStr = SecretStr("")
     llm_timeout_ms: int = Field(default=10000, ge=100, le=30000)
     llm_max_output_tokens: int = Field(default=1024, ge=16, le=4096)
+    # DQ-03：ask_stream 的生产者/消费者队列容量。有界才有背压：慢消费者时 sink 的
+    # await queue.put 会反压到 graph 的 astream 读取，上游 LLM 流随之被节流；
+    # 无界队列 + put_nowait 会让断连客户端对应的图继续把整段答案堆进内存。
+    stream_queue_size: int = Field(default=32, ge=1, le=1024)
     # 工具调用协议：json=提示词约束的 JSON action（默认，行为不变）；
     # native=OpenAI 兼容 function tools（tool_calls），终答仍走 JSON 以保留引用治理。
     tool_protocol: Literal["json", "native"] = "json"

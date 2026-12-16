@@ -1,9 +1,10 @@
 from __future__ import annotations
 
 import hashlib
+import inspect
 import logging
 import time
-from collections.abc import Callable, Sequence
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, replace
 from typing import TypedDict
 
@@ -103,7 +104,9 @@ class AgentGraph:
         rate_limiter: ToolRateLimiter | None = None,
         metrics: ToolMetrics | None = None,
         business: BusinessMetrics | None = None,
-        answer_sink: Callable[[str], None] | None = None,
+        # 同步 sink 保留（checkpoint 测试用 list.append）；ask_stream 注入异步 sink，
+        # 让 queue.put 的背压能一路反压到 astream 的上游读取。
+        answer_sink: Callable[[str], None] | Callable[[str], Awaitable[None]] | None = None,
         tenant_id: object | None = None,
         checkpointer: BaseCheckpointSaver | None = None,
         approval_check: Callable[[str], bool] | None = None,
@@ -365,7 +368,10 @@ class AgentGraph:
         async for event in self._planner.astream(context, self._deadline.remaining_seconds()):
             if event.kind == "delta":
                 if self._answer_sink is not None:
-                    self._answer_sink(event.text)
+                    sunk = self._answer_sink(event.text)
+                    # 异步 sink：await 才会让有界队列的背压真正生效（同步 sink 返回 None）。
+                    if inspect.isawaitable(sunk):
+                        await sunk
             elif event.output is not None:
                 output = event.output
         if output is None:

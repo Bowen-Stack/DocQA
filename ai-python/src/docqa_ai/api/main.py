@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import hmac
 import json
 import logging
@@ -26,7 +27,7 @@ from pydantic import ValidationError
 from redis.asyncio import Redis
 
 from docqa_ai.agent.checkpoint import build_checkpointer, setup_checkpointer
-from docqa_ai.agent.service import AgentAskService
+from docqa_ai.agent.service import AgentAskService, AskStreamEvent
 from docqa_ai.api.internal_auth import NONCE_HEADER, SIGNATURE_HEADER, TIMESTAMP_HEADER, RedisNonceStore
 from docqa_ai.api.internal_auth import verify as verify_internal_signature
 from docqa_ai.business_metrics import BusinessMetrics
@@ -314,6 +315,7 @@ def build_default_service(
     pg_provider: PgConnectionProvider | None = None,
     checkpointer: BaseCheckpointSaver | None = None,
     memory: MemoryStore | None = None,
+    graph_factories: dict | None = None,
 ) -> tuple[AgentAskService, Redis]:
     redis_client = Redis.from_url(
         settings.redis_url,
@@ -420,6 +422,7 @@ def build_default_service(
         checkpointer=checkpointer,
         redis=redis_client,
         memory=memory,
+        graph_factories=graph_factories,
     )
     log_event(
         LOGGER,
@@ -524,6 +527,13 @@ def create_app(
                 # 与 checkpoint 同一守卫形态：启用即在启动期开池建表，失败不留到运行期。
                 memory = build_memory_store(settings)
                 await setup_memory_store(memory)
+            # 图臂工厂：baseline 不构造任何额外对象（保持默认启动路径字节级不变）；
+            # agentic/langchain 才装配 RAG 组件，缺 API key 时注入空表，service 侧 fail-fast。
+            graph_factories: dict = {}
+            if settings.agent_graph_mode != "baseline":
+                from docqa_ai.agent.rag_graph_factory import build_graph_factories
+
+                graph_factories = build_graph_factories()
             service, redis_client = build_default_service(
                 settings,
                 app.state.tracer,
@@ -531,6 +541,7 @@ def create_app(
                 app.state.business_metrics,
                 checkpointer=checkpointer,
                 memory=memory,
+                graph_factories=graph_factories,
             )
             app.state.agent_service = service
             app.state.redis_client = redis_client
@@ -763,11 +774,14 @@ def create_app(
 
     @app.post("/agent/ask/stream")
     async def agent_ask_stream(request: Request) -> Response:
-        """流式问答：响应恒为 text/event-stream，事件为 delta/done/error。
+        """流式问答：首字节前失败返回普通 JSON ProblemDetail，之后为 text/event-stream。
 
-        请求体形狀错误与协议协商（protocolVersion 必须是 1.1）在升流前拒绝，返回普通
-        JSON ProblemDetail（明确 4xx）；进入流之后的失败由 ask_stream 抛出的 AgentError
-        统一转为 error 帧——网关的 meta 帧先于 Python 调用发出，治理拒绝只能以帧表达。
+        请求体形狀错误与协议协商（protocolVersion 必须是 1.1）在升流前拒绝；
+        首字节前失败（Kill Switch / PII / 预算 / 检索 / 上游不可用等）同样按标准
+        HTTP 状态 + JSON ProblemDetail 返回——网关 `WebClientPythonAgentClient.mapHttpError`
+        正是按这个状态码 + body 解析，且此时 `AskService` 尚未下发 meta 帧。
+        只有已经产出首个事件之后的失败才转成 SSE error 帧并关闭：半完成流不发 done，
+        网关按「无 done」记为失败，客户端与评测都不会把它当成功。
         """
         received_at = time.monotonic()
         ask_request, _trace_hint_value = await _read_ask_request(request, "/agent/ask/stream")
@@ -786,10 +800,32 @@ def create_app(
         _align_trace(request, ask_request)
         deadline = _remaining_deadline(received_at, ask_request, "/agent/ask/stream")
         service: AgentAskService = request.app.state.agent_service
+        iterator = service.ask_stream(ask_request, deadline=deadline)
+        try:
+            # 先取首事件再决定响应形态：没有任何字节发出时，错误仍是标准 HTTP/JSON。
+            first_event = await iterator.__anext__()
+        except AgentError as exc:
+            with contextlib.suppress(asyncio.CancelledError, Exception):
+                await iterator.aclose()
+            return JSONResponse(status_code=exc.status, content=exc.to_problem().as_dict())
+        except asyncio.CancelledError:
+            with contextlib.suppress(asyncio.CancelledError, Exception):
+                await iterator.aclose()
+            raise
+        except Exception:
+            # 非 AgentError 交给全局异常处理器输出 500 JSON（仍是首字节前语义）。
+            with contextlib.suppress(asyncio.CancelledError, Exception):
+                await iterator.aclose()
+            raise
+
+        async def events() -> AsyncIterator[AskStreamEvent]:
+            yield first_event
+            async for event in iterator:
+                yield event
 
         async def frames() -> AsyncIterator[bytes]:
             try:
-                async for event in service.ask_stream(ask_request, deadline=deadline):
+                async for event in events():
                     if event.kind == "delta":
                         yield _sse_frame("delta", json.dumps({"text": event.text}, ensure_ascii=False))
                     else:
@@ -803,7 +839,13 @@ def create_app(
                             )
                         yield _sse_frame("done", event.response.model_dump_json(by_alias=True))
             except AgentError as exc:
+                # 流式中失败：error 帧 + 关闭，绝不补发 done。
                 yield _sse_frame("error", json.dumps(exc.to_problem().as_dict(), ensure_ascii=False))
+            finally:
+                # 客户端断连 / 取消时显式收口 ask_stream，触发其取消图任务的清理逻辑；
+                # 收口过程中的 CancelledError 不能遮住原始错误或把取消变成 500。
+                with contextlib.suppress(asyncio.CancelledError, Exception):
+                    await iterator.aclose()
 
         return StreamingResponse(frames(), media_type="text/event-stream")
 

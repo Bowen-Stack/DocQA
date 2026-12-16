@@ -464,20 +464,27 @@ def _stream_response() -> AgentAskResponse:
 
 
 class StreamFakeService:
-    def __init__(self, error: Exception | None = None) -> None:
+    def __init__(self, error: Exception | None = None, *, fail_after_deltas: int = 0) -> None:
         self.error = error
+        self.fail_after_deltas = fail_after_deltas
         self.requests: list[object] = []
+        self.closed = False
 
     async def ask(self, request: object, *, deadline: object = None) -> AgentAskResponse:
         raise AssertionError("stream endpoint must not call ask()")
 
     async def ask_stream(self, request: object, *, deadline: object = None) -> AsyncIterator[AskStreamEvent]:
         self.requests.append(request)
-        if self.error is not None:
-            raise self.error
-        yield AskStreamEvent(kind="delta", text="流式")
-        yield AskStreamEvent(kind="delta", text="答案")
-        yield AskStreamEvent(kind="done", response=_stream_response())
+        try:
+            if self.error is not None and self.fail_after_deltas == 0:
+                raise self.error
+            for index in range(2):
+                yield AskStreamEvent(kind="delta", text="流式" if index == 0 else "答案")
+                if self.error is not None and self.fail_after_deltas == index + 1:
+                    raise self.error
+            yield AskStreamEvent(kind="done", response=_stream_response())
+        finally:
+            self.closed = True
 
 
 def _client(app: object) -> httpx.AsyncClient:
@@ -521,7 +528,12 @@ async def test_stream_endpoint_streams_delta_and_done_frames() -> None:
     assert len(fake.requests) == 1
 
 
-async def test_stream_endpoint_converts_service_error_into_error_frame() -> None:
+async def test_stream_endpoint_pre_first_byte_failure_is_json_problem_detail() -> None:
+    """首字节前失败：标准 HTTP 状态 + JSON ProblemDetail，不升流。
+
+    网关 `WebClientPythonAgentClient.mapHttpError` 正是按这个状态码 + body 解析，
+    且此时 `AskService` 的 meta 帧尚未下发，可以维持与非流式一致的 JSON 错误语义。
+    """
     fake = StreamFakeService(error=kill_switch_open(trace_id=TRACE_ID))
     app = create_app(make_settings(), agent_service=fake)  # type: ignore[arg-type]
     async with _client(app) as client:
@@ -529,13 +541,34 @@ async def test_stream_endpoint_converts_service_error_into_error_frame() -> None
             "/agent/ask/stream",
             json=request_payload(protocolVersion=STREAM_PROTOCOL_VERSION),
         )
+    assert response.status_code == 503
+    assert response.headers["content-type"].startswith("application/json")
+    assert "event: error" not in response.text
+    problem = response.json()
+    assert problem["code"] == "AGT-UPSTREAM-003"
+    assert problem["status"] == 503
+    assert fake.closed  # 生成器被显式收口，不留悬挂图任务
+
+
+@pytest.mark.parametrize("fail_after_deltas", [1, 2])
+async def test_stream_endpoint_mid_stream_failure_is_error_frame_without_done(fail_after_deltas: int) -> None:
+    """流式中失败：已发 delta 不回收，error 帧 + 关闭，绝不补 done。"""
+    fake = StreamFakeService(error=kill_switch_open(trace_id=TRACE_ID), fail_after_deltas=fail_after_deltas)
+    app = create_app(make_settings(), agent_service=fake)  # type: ignore[arg-type]
+    async with _client(app) as client:
+        response = await client.post(
+            "/agent/ask/stream",
+            json=request_payload(protocolVersion=STREAM_PROTOCOL_VERSION),
+        )
     assert response.status_code == 200
-    assert "event: error" in response.text
-    error_line = next(
-        line for line in response.text.splitlines() if line.startswith("data: ") and "AGT-UPSTREAM-003" in line
-    )
-    error_payload = json.loads(error_line[len("data: ") :])
-    assert error_payload["code"] == "AGT-UPSTREAM-003"
+    assert response.headers["content-type"].startswith("text/event-stream")
+    body = response.text
+    assert body.count("event: delta") == fail_after_deltas
+    assert "event: error" in body
+    assert "event: done" not in body  # 半完成响应不得被记为成功
+    error_line = next(line for line in body.splitlines() if line.startswith("data: ") and "AGT-UPSTREAM-003" in line)
+    assert json.loads(error_line[len("data: ") :])["code"] == "AGT-UPSTREAM-003"
+    assert fake.closed
 
 
 async def test_stream_endpoint_rejects_non_json_content_type_before_sse() -> None:
