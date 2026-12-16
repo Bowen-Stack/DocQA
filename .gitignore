@@ -43,6 +43,7 @@ __pycache__/
 .mypy_cache/
 .coverage
 coverage.xml
+coverage.json
 htmlcov/
 coverage/
 

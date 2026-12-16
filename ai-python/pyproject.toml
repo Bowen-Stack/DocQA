@@ -76,6 +76,10 @@ addopts = "-q --cov=docqa_ai --cov-branch --cov-report=term-missing --cov-report
 [tool.coverage.run]
 source = ["docqa_ai"]
 relative_files = true
+branch = true
+# 与 AgentFlow 一致锁定 C tracer：Python 3.14 的 sys.monitoring 内核会丢分支
+# 事件，让覆盖率闸门结果不可复现。
+core = "ctrace"
 
 [tool.coverage.xml]
 output = "coverage.xml"
