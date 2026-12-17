@@ -81,9 +81,32 @@ text-embedding-v3 / gte-rerank-v2 检索），需要真实 API key，本机未�
 | `agent.json` | 9 个治理用例 pass_rate = 1.0（含 `low_confidence_refusal`） |
 | `retrieval.json` | 21 题 R@1 = 0.7857、R@5 = 1.0、MRR = 0.8889（特征哈希向量，仅作回归基线） |
 
-## 4. 尚未测量的项
+## 4. 全栈端到端压测（2026-12-17，本机 Docker Desktop）
 
-- **全栈端到端 P50/P95 与并发吞吐**：需要 Docker 启动 5 服务 + MySQL / PG / Redis / MinIO / RocketMQ；
-  本机 Docker daemon 不可用，未跑 locust / k6 压测。
+口径：Windows 本机以 `scripts/start-dev.ps1 -NoBuild` 启动基础设施（MySQL / PG / Redis / MinIO / RocketMQ）
+与 5 个 Java 服务、Python 数据面（前端未参与压测）。脚本 `scripts/loadtest_fullstack.py`：压测用户经
+`/api/v1/auth/login` 取 JWT，对 1 篇 3 个 chunk 的文档并发调用 `POST /api/v1/conversations/{id}/ask`
+（`concurrency=10`、`asks=50`、`reads=200` 列表查询；预热 5 / 20 次；每请求独立 `Idempotency-Key` 与会话）。
+问答关闭 Redis 结果缓存（`DOCQA_AGENT_QA_CACHE_TTL=0s`，实测 `cache_hits=0`，每次都走检索 / 治理 / 审计全链路）。
+模型为离线确定性 provider（`offline-extractive` + 1024 维特征哈希嵌入）；Windows 侧无法运行依赖
+librocketmq Linux 绑定的解析 / 向量 worker，文档向量与 `INDEXED` 记录为人工预置。数值仅代表本机 dev
+形态与离线模型，不含真实 LLM / embedding 网络延迟。
+
+| 指标 | 第 1 轮 | 第 2 轮 |
+|---|---|---|
+| 问答成功（含引用） | 50/50（`cache_hits=0`，`low_confidence=0`） | 50/50（同） |
+| 问答吞吐 | 40.54 req/s | 38.83 req/s |
+| 问答 P50 / P95 / P99 | 229.99 / 284.33 / 305.54 ms | 242.26 / 308.84 / 398.69 ms |
+| 问答 mean | 232.75 ms | 243.52 ms |
+| 列表读 P50 / P95 / P99 | 13.11 / 24.78 / 30.25 ms | 12.46 / 21.29 / 23.07 ms |
+| 列表读吞吐 | 585.35 req/s | 614.60 req/s |
+
+压测暴露并修复一处并发缺陷：每请求都要对全局实验额度账本（`agent:budget:session-tokens`）做
+WATCH / MULTI 记账，原先最多重试 3 次（5 / 10 / 15 ms），10 并发下 50 次问答有 13 次在冲突耗尽后以
+`BudgetUnavailable` 返回 503。已将 `RedisBudgetStore` / `RedisExperimentBudgetStore` 的重试上限提高到
+20 次并加随机抖动退避（`watch_retry_delay`）；修复后同口径两轮均 50/50 成功。
+
+## 5. 尚未测量的项
+
 - **真实模型生成延迟**：需要 DashScope / OpenAI 兼容端点凭据，本机未配置。
 - **前端生产构建耗时与覆盖率报告**：`npm run build` 耗时未单独记录；单测与浏览器 E2E 结果见 §2。

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import random
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -12,6 +13,12 @@ from redis.exceptions import RedisError, WatchError
 
 class BudgetError(Exception):
     pass
+
+
+def watch_retry_delay(attempt: int) -> float:
+    """WATCH 冲突后的退避秒数：全局账本是热点键，固定递增在多并发下容易再次碰撞，加抖动打散。"""
+
+    return min(0.02, 0.0015 * (attempt + 1)) * (0.5 + random.random())
 
 
 class BudgetUnavailable(BudgetError):
@@ -71,7 +78,7 @@ class RedisBudgetStore:
         self,
         redis: Redis,
         prefix: str = "agent:budget:",
-        max_attempts: int = 3,
+        max_attempts: int = 20,
         sleep: Callable[[float], object] = asyncio.sleep,
     ) -> None:
         self._redis = redis
@@ -143,7 +150,7 @@ class RedisBudgetStore:
                 await pipe.execute()
                 return TokenSettlement(tokens_used=target, overrun=overrun)
             except WatchError:
-                await self._sleep(0.005 * (attempt + 1))
+                await self._sleep(watch_retry_delay(attempt))
             except RedisError as exc:
                 raise BudgetUnavailable("redis budget write failed") from exc
             finally:
@@ -181,7 +188,7 @@ class RedisBudgetStore:
                 await pipe.execute()
                 return True
             except WatchError:
-                await self._sleep(0.005 * (attempt + 1))
+                await self._sleep(watch_retry_delay(attempt))
             except RedisError as exc:
                 raise BudgetUnavailable("redis budget write failed") from exc
             finally:

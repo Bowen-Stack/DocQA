@@ -6,7 +6,7 @@ from pydantic import ValidationError
 from redis.exceptions import RedisError
 
 from docqa_ai.config import Settings
-from docqa_ai.governance.budget import BudgetStateInvalid, BudgetUnavailable
+from docqa_ai.governance.budget import BudgetStateInvalid, BudgetUnavailable, watch_retry_delay
 from docqa_ai.governance.experiment_budget import (
     EXPERIMENT_KEY_SUFFIX,
     ExperimentSnapshot,
@@ -20,6 +20,14 @@ KEY = f"agent:budget:{EXPERIMENT_KEY_SUFFIX}"
 
 def redis_store(call_limit: int, token_limit: int) -> RedisExperimentBudgetStore:
     return RedisExperimentBudgetStore(FakeRedis(decode_responses=True), call_limit, token_limit)
+
+
+def test_watch_retry_delay_stays_bounded_and_positive() -> None:
+    """并发冲突退避必须有界且非零：过大拖慢请求，过小会在同步重试里再次碰撞。"""
+
+    for attempt in range(50):
+        delay = watch_retry_delay(attempt)
+        assert 0 < delay <= 0.03
 
 
 async def test_cold_ledger_reads_zero_and_still_allows_the_first_call() -> None:
