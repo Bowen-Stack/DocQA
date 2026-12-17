@@ -179,7 +179,7 @@ class JwtServiceTest {
 
     @Test
     void doesNotExposeIssueOverloadWithoutTenantId() {
-        // P0 曾有 issue(userId, roles) 便利重载，静默把用户签进默认租户。P1 多租户落地后删除：
+        // 曾有 issue(userId, roles) 便利重载，静默把用户签进默认租户。多租户落地后删除：
         // 用反射钉死「签发入口必须显式带 tenantId」，防止后人图省事把重载加回来。
         long overloads = Arrays.stream(JwtService.class.getDeclaredMethods())
                 .filter(method -> method.getName().equals("issue") && method.getParameterCount() != 3)

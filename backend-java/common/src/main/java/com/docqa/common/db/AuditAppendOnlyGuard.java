@@ -30,7 +30,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
  * 能覆盖 DDL；进程内只做声明式核对，两者互补而非重复。</p>
  *
  * <p>三种模式：{@code off} 关闭；{@code warn} 只记日志；{@code enforce}（默认）判违规即
- * 拒绝启动。默认收紧为 {@code enforce}（LOG-2）：审计只追加是核心宣称，默认不设防等于
+ * 拒绝启动。默认收紧为 {@code enforce}：审计只追加是核心宣称，默认不设防等于
  * 宣称落空。尚未收敛的环境须显式设 {@code DOCQA_AUDIT_APPEND_ONLY_GUARD=warn|off}
  * 才能放宽——本地启动脚本已显式写入最小值权限账号，生产须先跑授权脚本。</p>
  */
@@ -132,7 +132,7 @@ public class AuditAppendOnlyGuard implements ApplicationRunner {
         if (account == null || account.isBlank()) {
             return AuditAppendOnlyAssessment.unknown(null, schema, "CURRENT_USER() returned nothing");
         }
-        // CURRENT_USER() 给的是 user@host，而 information_schema.GRANTEE 的值是带引号的
+        // CURRENT_USER 给的是 user@host，而 information_schema.GRANTEE 的值是带引号的
         // 'user'@'host'。按**最后一个** @ 切分而不是 replace 全部：MySQL 允许账号名里出现 @
         // （要用引号包起来），全量替换会把这种账号拼成一个查不到任何授权的字面量，
         // 于是守卫会把「账号很怪」误报成「一个字都没授」。

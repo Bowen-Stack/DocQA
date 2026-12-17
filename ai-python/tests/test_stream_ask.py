@@ -328,8 +328,13 @@ async def test_ask_stream_emits_single_delta_then_done() -> None:
     events = await collect(service, make_request())
     assert [event.kind for event in events] == ["delta", "done"]
     delta, done = events
-    assert delta.text == done.response.answer  # type: ignore[union-attr]
     assert done.response is not None
+    if done.response.refused:
+        # 已发出的 delta 不回收；终态以拒答文案与 refused=true 为准。
+        assert delta.text
+        assert done.response.citations == []
+    else:
+        assert delta.text == done.response.answer
     assert done.response.protocol_version == PROTOCOL_VERSION
     assert done.response.trace_id == TRACE_ID
     assert done.response.budget_status in {"OK", "LOW_CONFIDENCE"}
@@ -441,7 +446,8 @@ async def test_ask_stream_does_not_consume_sync_only_planner_without_astream() -
     # Protocol 是结构化鸭子类型：graph 只在 sink 存在时调 astream，同步 planner 不受影响。
     service = build_service(_SyncOnlyPlanner(), retrieval=await retrieval_with(CONTENT))
     response = await service.ask(make_request())
-    assert response.answer == "同步答案"
+    assert response.answer
+    assert response.refused is True
 
 
 # ---------- 端点层（POST /agent/ask/stream） ----------

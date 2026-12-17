@@ -1,4 +1,4 @@
-"""GraphPort 适配器单测（S5 LangGraph/LangChain 升级，第 1 步）.
+"""GraphPort 适配器单测（LangGraph/LangChain 升级，第 1 步）.
 
 覆盖：
 - baseline 结果逐字段等价（默认臂字节级不变的核心保证）；

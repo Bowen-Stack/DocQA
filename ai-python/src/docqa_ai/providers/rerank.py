@@ -67,7 +67,7 @@ class DashScopeRerankProvider:
         self.model = model
         self._base_url = base_url.rstrip("/")
         self._api_key = api_key
-        # CON-2：共享 client，注入的由调用方所有、自建的由 aclose() 释放。
+        # 共享 client，注入的由调用方所有、自建的由 aclose 释放。
         self._client = (
             client
             if client is not None

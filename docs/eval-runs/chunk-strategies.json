@@ -1,0 +1,257 @@
+{
+  "suite": "chunk-strategies",
+  "generatedAt": "2026-12-17T05:05:21.155321+00:00",
+  "documents": [
+    "employee-handbook",
+    "gateway-manual",
+    "annual-report-2025",
+    "security-baseline"
+  ],
+  "queries": 40,
+  "topK": 5,
+  "embedding": {
+    "model": "offline-hashing-1024",
+    "dimensions": 1024
+  },
+  "note": "gold_answer 去掉标点空白后作为命中针，检索上下文包含该针即命中；parent_child 返回去重后的父块。",
+  "strategies": {
+    "fixed": {
+      "hitsAtK": 40,
+      "hitRate": 1.0,
+      "mrr": 1.0,
+      "avgContextChars": 725.2,
+      "indexedUnits": 5,
+      "avgUnitChars": 580.2,
+      "hitRateDeltaVsFixed": 0.0
+    },
+    "semantic": {
+      "hitsAtK": 40,
+      "hitRate": 1.0,
+      "mrr": 0.9625,
+      "avgContextChars": 202.0,
+      "indexedUnits": 82,
+      "avgUnitChars": 33.3,
+      "hitRateDeltaVsFixed": 0.0
+    },
+    "parent_child": {
+      "hitsAtK": 40,
+      "hitRate": 1.0,
+      "mrr": 1.0,
+      "avgContextChars": 700.5,
+      "indexedUnits": 12,
+      "avgUnitChars": 266.1,
+      "hitRateDeltaVsFixed": 0.0
+    },
+    "contextual": {
+      "hitsAtK": 40,
+      "hitRate": 1.0,
+      "mrr": 1.0,
+      "avgContextChars": 752.8,
+      "indexedUnits": 5,
+      "avgUnitChars": 602.2,
+      "hitRateDeltaVsFixed": 0.0
+    }
+  },
+  "perQuery": [
+    {
+      "query_id": "emp-q01",
+      "document_id": "employee-handbook",
+      "needle": "每年5天"
+    },
+    {
+      "query_id": "emp-q02",
+      "document_id": "employee-handbook",
+      "needle": "每年10天"
+    },
+    {
+      "query_id": "emp-q03",
+      "document_id": "employee-handbook",
+      "needle": "次年3月31日逾期作废"
+    },
+    {
+      "query_id": "emp-q04",
+      "document_id": "employee-handbook",
+      "needle": "每月最多4个工作日"
+    },
+    {
+      "query_id": "emp-q05",
+      "document_id": "employee-handbook",
+      "needle": "提前1个工作日"
+    },
+    {
+      "query_id": "emp-q06",
+      "document_id": "employee-handbook",
+      "needle": "不得超过3个工作日"
+    },
+    {
+      "query_id": "emp-q08",
+      "document_id": "employee-handbook",
+      "needle": "830至1000"
+    },
+    {
+      "query_id": "emp-q09",
+      "document_id": "employee-handbook",
+      "needle": "1200至1300"
+    },
+    {
+      "query_id": "emp-q10",
+      "document_id": "employee-handbook",
+      "needle": "3天以上"
+    },
+    {
+      "query_id": "emp-q11",
+      "document_id": "employee-handbook",
+      "needle": "按基本工资的80%计发"
+    },
+    {
+      "query_id": "gw-q01",
+      "document_id": "gateway-manual",
+      "needle": "springcloudgatewaymvc"
+    },
+    {
+      "query_id": "gw-q02",
+      "document_id": "gateway-manual",
+      "needle": "8080端口"
+    },
+    {
+      "query_id": "gw-q03",
+      "document_id": "gateway-manual",
+      "needle": "9090"
+    },
+    {
+      "query_id": "gw-q04",
+      "document_id": "gateway-manual",
+      "needle": "管理端口下的actuatorhealth"
+    },
+    {
+      "query_id": "gw-q05",
+      "document_id": "gateway-manual",
+      "needle": "apiv1"
+    },
+    {
+      "query_id": "gw-q08",
+      "document_id": "gateway-manual",
+      "needle": "2秒"
+    },
+    {
+      "query_id": "gw-q09",
+      "document_id": "gateway-manual",
+      "needle": "30秒"
+    },
+    {
+      "query_id": "gw-q10",
+      "document_id": "gateway-manual",
+      "needle": "120秒"
+    },
+    {
+      "query_id": "gw-q12",
+      "document_id": "gateway-manual",
+      "needle": "最多2次"
+    },
+    {
+      "query_id": "gw-q13",
+      "document_id": "gateway-manual",
+      "needle": "从200ms起步"
+    },
+    {
+      "query_id": "ar-q01",
+      "document_id": "annual-report-2025",
+      "needle": "186亿元"
+    },
+    {
+      "query_id": "ar-q02",
+      "document_id": "annual-report-2025",
+      "needle": "224%"
+    },
+    {
+      "query_id": "ar-q03",
+      "document_id": "annual-report-2025",
+      "needle": "112亿元"
+    },
+    {
+      "query_id": "ar-q04",
+      "document_id": "annual-report-2025",
+      "needle": "602%"
+    },
+    {
+      "query_id": "ar-q05",
+      "document_id": "annual-report-2025",
+      "needle": "234亿元"
+    },
+    {
+      "query_id": "ar-q06",
+      "document_id": "annual-report-2025",
+      "needle": "187%"
+    },
+    {
+      "query_id": "ar-q08",
+      "document_id": "annual-report-2025",
+      "needle": "412亿元"
+    },
+    {
+      "query_id": "ar-q09",
+      "document_id": "annual-report-2025",
+      "needle": "315%"
+    },
+    {
+      "query_id": "ar-q10",
+      "document_id": "annual-report-2025",
+      "needle": "222%"
+    },
+    {
+      "query_id": "ar-q11",
+      "document_id": "annual-report-2025",
+      "needle": "205亿元"
+    },
+    {
+      "query_id": "sb-q01",
+      "document_id": "security-baseline",
+      "needle": "至少12位"
+    },
+    {
+      "query_id": "sb-q02",
+      "document_id": "security-baseline",
+      "needle": "每90天更换一次"
+    },
+    {
+      "query_id": "sb-q03",
+      "document_id": "security-baseline",
+      "needle": "最近5次"
+    },
+    {
+      "query_id": "sb-q04",
+      "document_id": "security-baseline",
+      "needle": "所有生产环境管理后台与vpn"
+    },
+    {
+      "query_id": "sb-q05",
+      "document_id": "security-baseline",
+      "needle": "必须经过堡垒机并开启会话录制"
+    },
+    {
+      "query_id": "sb-q06",
+      "document_id": "security-baseline",
+      "needle": "直属主管与资源所有者双审批"
+    },
+    {
+      "query_id": "sb-q07",
+      "document_id": "security-baseline",
+      "needle": "离职当日1800前"
+    },
+    {
+      "query_id": "sb-q08",
+      "document_id": "security-baseline",
+      "needle": "不少于180天"
+    },
+    {
+      "query_id": "sb-q09",
+      "document_id": "security-baseline",
+      "needle": "1年"
+    },
+    {
+      "query_id": "sb-q10",
+      "document_id": "security-baseline",
+      "needle": "7天内"
+    }
+  ]
+}

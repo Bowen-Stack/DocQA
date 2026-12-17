@@ -540,7 +540,7 @@ export const useConversationsStore = defineStore('conversations', {
         throw error;
       } finally {
         if (!finished) {
-          // DQ-05：区分主动断开与异常 EOF——只有用户主动 abort 才静默清理；
+          // 区分主动断开与异常 EOF——只有用户主动 abort 才静默清理；
           // 网络截断/代理断连导致未完成时，必须保留用户行并给出错误提示。
           if (controller.signal.aborted) {
             this.messages = this.messages.filter(

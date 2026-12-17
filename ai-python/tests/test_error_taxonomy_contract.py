@@ -1,4 +1,4 @@
-"""错误分类与跨语言对账（S2 §4.4）。
+"""错误分类与跨语言对账。
 
 Python 只允许产生 Java 已识别的 ``AGT-*`` 码：不然前端会拿到一个没人翻译的
 错误码，告警规则也匹配不上。这个测试同时钉住 (code, HTTP status, problem type)
@@ -35,8 +35,8 @@ JAVA_KNOWN_CODES = {
 
 # 这三个码的受众不是前端，因此不在 Java 的对外映射表里：
 # - AGT-AUTH-001/002：内部接口（/internal/*）鉴权与签名失败，接收方是 Java 内部客户端。
-#   注意 Java 目前把 401/413 与其它失败一起抹平成 AGT_UPSTREAM_001（瞬时），
-#   部署配置错误会被当成上游抖动；这是 S2 报告记录的已知分类缺口。
+# 注意 Java 目前把 401/413 与其它失败一起抹平成 AGT_UPSTREAM_001（瞬时），
+# 部署配置错误会被当成上游抖动；这是报告记录的已知分类缺口。
 # - AGT-PROTOCOL-001：写入 LLM 调用记录的审计标签，不是响应码。
 INTERNAL_ONLY_CODES = {"AGT-AUTH-001", "AGT-AUTH-002", "AGT-PROTOCOL-001"}
 

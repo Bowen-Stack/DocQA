@@ -76,8 +76,8 @@ class ScriptedPlanner:
         yield PlannerStreamEvent(kind="final", output=output)
 
 
-def _settings() -> Settings:
-    return Settings(
+def _settings(**overrides: Any) -> Settings:
+    base: dict[str, Any] = dict(
         _env_file=None,
         environment="test",
         embedding_provider="offline",
@@ -86,7 +86,12 @@ def _settings() -> Settings:
         minio_enabled=False,
         pg_dsn="",
         otel_enabled=False,
+        # 离线 hashing embedding 的余弦分天然低于真实模型阈值：这些用例聚焦引用过滤/审计/预算，
+        # 低置信拒答由 low_confidence_refusal 用例显式用 0.55 覆盖。
+        low_confidence_threshold=0.0,
     )
+    base.update(overrides)
+    return Settings(**base)
 
 
 def _trace_id(case_id: str) -> str:
@@ -136,6 +141,7 @@ async def _service(
     token_budget: int = 8000,
     max_tool_calls: int = 1,
     max_rounds: int = 2,
+    low_confidence_threshold: float = 0.0,
 ) -> tuple[AgentAskService, FakeRedis]:
     redis = FakeRedis(decode_responses=True)
     # 与 Java 网关 initializeBudget 写入的 hash 字段逐一同名。
@@ -152,7 +158,7 @@ async def _service(
         },
     )
     service = AgentAskService(
-        _settings(),
+        _settings(low_confidence_threshold=low_confidence_threshold),
         RedisBudgetStore(redis),
         RedisKillSwitch(redis),
         retrieval,
@@ -324,6 +330,23 @@ async def _case_kill_switch(indexed: dict[str, _IndexedDoc], retrieval: Retrieva
         await redis.aclose()
 
 
+async def _case_low_confidence_refusal(indexed: dict[str, _IndexedDoc], retrieval: RetrievalService) -> str:
+    """低置信不是标签：最高引用分低于阈值时必须拒答（清空引用 + 固定文案）。"""
+
+    planner = ScriptedPlanner([_final("一段缺乏依据的回答", (0,))])
+    request = _request("low_confidence_refusal", "通货膨胀是什么？", indexed, ["synthetic-economics"])
+    service, redis = await _service(retrieval, planner, request.trace_id, low_confidence_threshold=0.55)
+    try:
+        response = await service.ask(request)
+        assert response.refused is True, "低置信必须拒答"
+        assert response.citations == [], "拒答应清空引用"
+        assert response.budget_status == "LOW_CONFIDENCE"
+        assert response.answer != "一段缺乏依据的回答", "拒答不得透出原答案"
+        return f"refused={response.refused} status={response.budget_status} citations={len(response.citations)}"
+    finally:
+        await redis.aclose()
+
+
 _CASES: tuple[tuple[str, Callable[[dict[str, _IndexedDoc], RetrievalService], Awaitable[str]]], ...] = (
     ("citations_scope_and_cap", _case_citations_scope_and_cap),
     ("happy_path_audit", _case_happy_path_audit),
@@ -333,6 +356,7 @@ _CASES: tuple[tuple[str, Callable[[dict[str, _IndexedDoc], RetrievalService], Aw
     ("loop_fallback", _case_loop_fallback),
     ("tool_then_final_audit", _case_tool_then_final_audit),
     ("kill_switch", _case_kill_switch),
+    ("low_confidence_refusal", _case_low_confidence_refusal),
 )
 
 

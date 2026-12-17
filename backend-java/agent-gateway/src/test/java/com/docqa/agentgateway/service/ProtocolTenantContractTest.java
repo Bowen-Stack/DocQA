@@ -17,7 +17,7 @@ import org.junit.jupiter.api.Test;
 /**
  * Java → Python 问答请求是跨语言契约：Python 的 StrictModel 是 {@code extra="forbid"}，
  * 任一侧多字段或少字段都会让请求直接 422。这里把双端字段集合与 tenantId 的必填语义
- * 钉成同一份事实，避免 §5.2 第 5 条落地后再次漂移。
+ * 钉成同一份事实，避免落地后再次漂移。
  */
 class ProtocolTenantContractTest {
 

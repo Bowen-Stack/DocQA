@@ -41,7 +41,7 @@ class DependencyHealthIndicatorTest {
             assertThat(health.getDetails())
                     .containsEntry("reason", "unreachable")
                     .containsEntry("errorType", "IOException");
-            // 异常 message 常含地址 / 凭据，绝不能进 health 响应（§4.3 脱敏）。
+            // 异常 message 常含地址 / 凭据，绝不能进 health 响应（脱敏）。
             assertThat(health.getDetails().toString()).doesNotContain("9876");
         }
     }

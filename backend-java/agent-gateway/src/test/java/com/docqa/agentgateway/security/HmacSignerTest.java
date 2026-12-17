@@ -6,9 +6,9 @@ import org.junit.jupiter.api.Test;
 
 /**
  * 交叉验证：Java {@link HmacSigner} 与 {@code ai-python/src/docqa_ai/api/internal_auth.py}
- * 的 {@code sign()} 在同一组确定性输入下必须产出完全相同的签名。
+ * {@code sign} 在同一组确定性输入下必须产出完全相同的签名。
  *
- * <p>预期值由 Python 端运行 {@code docqa_ai.api.internal_auth.sign(...)} 得出，
+ * <p>预期值由 Python 端运行 {@code docqa_ai.api.internal_auth.sign} 得出，
  * 见 {@code ai-python/tests/test_hmac_internal_auth.py} 的同名向量。
  * 任一侧改动规范串或哈希算法，本测试与 Python 侧测试会同时失败。
  */
@@ -22,7 +22,7 @@ class HmacSignerTest {
     private static final long TIMESTAMP = 1_700_000_000L;
     private static final String NONCE = "nonce-fixed-001";
 
-    // 由 Python sign(...) 计算的预期签名（HMAC-SHA256，hex；规范串含空 query 行）
+    // 由 Python sign 计算的预期签名（HMAC-SHA256，hex；规范串含空 query 行）
     private static final String EXPECTED_SIGNATURE =
             "a94840057c73547b05e41e5a920e52526f9c13767e19320e3cad3395aa4bea7f";
     private static final String MEMORIES_QUERY =

@@ -3,7 +3,7 @@
 本模块同时导出两样东西，它们必须永远同源：
 
 1. ``LEXICAL_TSVECTOR_SQL`` —— 与 ``migrations/002_chunk_lexical_index.sql`` 的索引表达式
-   逐字一致的 SQL 片段，``WHERE`` 与 ``ORDER BY`` 都引用这一个常量（§4.4.3 末段的红线）；
+   逐字一致的 SQL 片段，``WHERE`` 与 ``ORDER BY`` 都引用这一个常量（末段的红线）；
 2. ``extract_phrases`` / ``build_lexical_query`` —— 把一条已掩码的用户问句编译成
    ``to_tsquery`` 入参。入参是**语法而不是文本**，所以只允许「已校验词位 +
    ``<->`` / ``|``」这一种形态，其余字符一律当分隔符丢弃。

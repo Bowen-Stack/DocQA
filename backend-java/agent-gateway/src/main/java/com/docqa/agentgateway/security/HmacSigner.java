@@ -13,11 +13,11 @@ import javax.crypto.spec.SecretKeySpec;
  * <p>规范串（按行拼接，UTF-8）：
  * <pre>
  * METHOD
- * path            （不含 query）
- * query           （原始查询串，无 query 为空串；必须与实际发出的 query 逐字一致）
- * timestamp       （秒级 unix 时间戳字符串）
- * nonce           （一次性随机串）
- * sha256(body).hexdigest()
+ * path （不含 query）
+ * query （原始查询串，无 query 为空串；必须与实际发出的 query 逐字一致）
+ * timestamp （秒级 unix 时间戳字符串）
+ * nonce （一次性随机串）
+ * sha256(body).hexdigest
  * </pre>
  * 签名 = HMAC-SHA256(secret, 规范串)，十六进制小写。
  *

@@ -1,4 +1,4 @@
-"""统一图端口（S5 LangGraph/LangChain 升级）.
+"""统一图端口（LangGraph/LangChain 升级）.
 
 三条臂（`baseline` / `agentic` / `langchain`）通过同一个 `GraphPort` 接入
 `AgentAskService`。目的：
@@ -61,6 +61,8 @@ class GraphOutput:
     rounds: int = 0
     sub_queries: tuple[str, ...] = ()
     dropped_citations: int = 0
+    # 非图产出的系统合成响应（记忆确认等）：没有引用是预期内的，不参与低置信拒答。
+    synthetic: bool = False
     extra: dict[str, Any] = field(default_factory=dict)
 
 

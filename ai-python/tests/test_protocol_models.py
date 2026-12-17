@@ -159,6 +159,7 @@ def test_response_serializes_with_camel_case_and_audit_events() -> None:
         "roundsUsed",
         "auditEvents",
         "finishedAt",
+        "refused",
         "pendingApproval",
     }
     assert dumped["auditEvents"][0]["eventType"] == "AGENT_COMPLETED"

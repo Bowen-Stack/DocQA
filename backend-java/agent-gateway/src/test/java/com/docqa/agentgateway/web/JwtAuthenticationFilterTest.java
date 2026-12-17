@@ -8,8 +8,8 @@ import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.docqa.agentgateway.config.AdminProperties;
-import com.docqa.agentgateway.service.AuthenticatedUser;
-import com.docqa.agentgateway.service.JwtAuthenticator;
+import com.docqa.common.security.AuthenticatedUser;
+import com.docqa.common.security.JwtAuthenticator;
 import com.docqa.common.error.BusinessException;
 import com.docqa.common.error.ErrorCode;
 import com.docqa.common.tenant.TenantContext;

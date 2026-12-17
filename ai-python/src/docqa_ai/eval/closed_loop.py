@@ -1,4 +1,4 @@
-"""S4：DocQA Agentic RAG 闭环对照评测（预注册口径见 docs/02-design/rag-closed-loop-protocol.md）。
+"""：DocQA Agentic RAG 闭环对照评测（预注册口径见 docs/02-design/rag-closed-loop-protocol.md）。
 
 两条臂**逐题配对**、同进程同检索服务同模型同 prompt：
 
@@ -726,7 +726,7 @@ async def run_closed_loop_eval(
         "comparison": comparison,
         "decision": {
             "keep": comparison["keep"],
-            "rule": "预注册 §6：主终点改善且无回归才保留；否则判无收益",
+            "rule": "主终点改善且无回归才保留，否则判无收益",
             "improvements": comparison["improvements"],
             "regressions": comparison["regressions"],
             "primary_improved": comparison["primary_improved"],

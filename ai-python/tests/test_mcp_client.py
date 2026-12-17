@@ -92,6 +92,7 @@ async def test_list_tools_initializes_session_and_filters_invalid_definitions() 
         assert [item.name for item in definitions] == ["lookup"]
         assert len(definitions[0].description) == 200
         assert definitions[0].required_arguments == ("q", "limit")
+        assert definitions[0].input_schema == {"type": "object", "required": ["q", 7, "limit"]}
         assert methods(server) == ["initialize", "notifications/initialized", "tools/list"]
         assert server.requests[0]["params"]["protocolVersion"] == MCP_PROTOCOL_VERSION  # type: ignore[index]
         assert "id" not in server.requests[1]

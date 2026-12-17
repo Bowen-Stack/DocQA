@@ -219,7 +219,7 @@ async def test_fusion_ranks_by_rrf_then_coverage_rerank_can_move_a_lexical_only_
 
 
 async def test_both_channels_receive_the_same_authorization_scope_and_limit() -> None:
-    """词法通道天然比向量通道宽，同一条授权谓词是必须而不是便利（红线、§7.2）。"""
+    """词法通道天然比向量通道宽，同一条授权谓词是必须而不是便利（红线）。"""
 
     scopes = [scope(), scope(OTHER_DOCUMENT, "v2")]
     vector = RecordingVectorRepository([vector_hit(0, "学习方法甲", 0.9)])
@@ -272,7 +272,7 @@ async def test_min_score_drops_vector_rank_but_does_not_block_lexical_recall() -
 
 
 async def test_short_query_skips_the_lexical_channel_without_marking_a_fallback() -> None:
-    """单字查询走词法就是洪水形态，跳过是前置条件而不是优化项（(b)、§7.4）。"""
+    """单字查询走词法就是洪水形态，跳过是前置条件而不是优化项（(b)）。"""
 
     vector = RecordingVectorRepository([vector_hit(0, "学习方法甲", 0.9)])
     lexical = ExplodingLexicalRepository()
@@ -333,7 +333,8 @@ async def test_vector_failure_still_fails_closed_while_lexical_is_healthy() -> N
     lexical = RecordingLexicalRepository([lexical_hit(0, "学习方法甲")])
     with pytest.raises(RetrievalUnavailable):
         await service(BrokenVectorRepository(), lexical).retrieve("学习方法", [scope()])
-    assert lexical.calls == []
+    # 两路并行发出：词法通道可能已被调用一次，但向量失败仍必须让整体检索失败（fail-closed）。
+    assert len(lexical.calls) <= 1
 
 
 async def test_disabled_lexical_recall_never_touches_the_repository() -> None:
@@ -352,7 +353,7 @@ async def test_absent_lexical_repository_behaves_exactly_like_the_single_channel
 
 
 async def test_lexical_only_chunks_are_pii_masked_before_being_returned() -> None:
-    """PII 掩码在融合与重排之后对最终候选集执行一次，词法通道不得绕过（§4.4.4 红线）。"""
+    """PII 掩码在融合与重排之后对最终候选集执行一次，词法通道不得绕过（红线）。"""
 
     vector = RecordingVectorRepository([])
     lexical = RecordingLexicalRepository([lexical_hit(0, "联系电话 13800138000 学习方法")])
@@ -408,7 +409,7 @@ def spans_by_name(exporter: InMemorySpanExporter) -> dict[str, object]:
 
 
 async def test_healthy_hybrid_run_writes_the_documented_span_tree() -> None:
-    """§7 声明这些属性是排查「为什么这条引用没带来」的唯一抓手，没有回归用例它就只是一份文档。"""
+    """声明这些属性是排查「为什么这条引用没带来」的唯一抓手，没有回归用例它就只是一份文档。"""
 
     exporter = InMemorySpanExporter()
     tracer, _provider = build_tracing(make_settings(), exporter=exporter)

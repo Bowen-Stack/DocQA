@@ -1,4 +1,4 @@
-"""RAG 两臂（agentic / langchain）的真实外呼门禁单测（P0-D）.
+"""RAG 两臂（agentic / langchain）的真实外呼门禁单测.
 
 覆盖：RAG 生产路径不绕过实验账本/每请求 token 预算，且门禁拒绝与外呼失败时
 fail-closed（零外呼或按预订上界保守入账）并正确映射为预算耗尽响应形态。

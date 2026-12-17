@@ -44,7 +44,7 @@ class BudgetedEmbeddingProvider:
         return await self._provider.embed(texts, timeout_s)
 
     async def aclose(self) -> None:
-        """把 CON-2 的共享 client 关闭透传到被包装的真实 Provider。"""
+        """把的共享 client 关闭透传到被包装的真实 Provider。"""
         closer = getattr(self._provider, "aclose", None)
         if closer is not None:
             await closer()
@@ -72,7 +72,7 @@ class BudgetedRerankProvider:
         return await self._provider.rerank(query, documents, timeout_s)
 
     async def aclose(self) -> None:
-        """把 CON-2 的共享 client 关闭透传到被包装的真实 Provider。"""
+        """把的共享 client 关闭透传到被包装的真实 Provider。"""
         closer = getattr(self._provider, "aclose", None)
         if closer is not None:
             await closer()

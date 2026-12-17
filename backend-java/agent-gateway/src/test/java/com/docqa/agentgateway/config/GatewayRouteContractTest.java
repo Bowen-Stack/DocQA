@@ -37,8 +37,15 @@ import org.yaml.snakeyaml.Yaml;
  */
 class GatewayRouteContractTest {
 
-    /** 网关本地控制器处理的路径前缀；必须与 {@code controller} 包的类级 @RequestMapping 逐一对应。 */
-    private static final Set<String> LOCAL_PREFIXES = Set.of("/api/v1/admin", "/api/v1/conversations");
+    /**
+     * 网关本地控制器处理的路径前缀；必须与 {@code controller} 包的类级 @RequestMapping 逐一对应。
+     * 管理面查询/记忆已下沉 admin-service，剩下的本地管理面就只有控制、配额与模型连接。
+     */
+    private static final Set<String> LOCAL_PREFIXES = Set.of(
+            "/api/v1/admin/ai/controls",
+            "/api/v1/admin/ai/quotas",
+            "/api/v1/admin/ai/model-connections",
+            "/api/v1/conversations");
 
     private static final String LOCAL_CONTROLLER_PACKAGE = "com.docqa.agentgateway.controller";
     private static final String PATH_PREDICATE = "Path=";

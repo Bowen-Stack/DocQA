@@ -73,6 +73,8 @@ export interface AskData {
   idempotentReplay: boolean;
   createdAt: string;
   pendingApproval?: PendingApproval | null;
+  /** 证据不足时服务端主动拒答：answer 为固定拒答文案、citations 为空。 */
+  refused?: boolean;
 }
 
 /** 契约 `AskStreamMeta` 的 `data`：`messageId` 在流首即固定，本地行从第一刻起就能与服务端历史对账。 */

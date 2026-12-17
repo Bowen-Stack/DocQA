@@ -17,11 +17,11 @@ import org.slf4j.LoggerFactory;
  * 所有 {@code MessageQueue} 的 broker 位点与已提交消费位点。
  *
  * <p><b>为什么不用 RocketMQ Exporter</b>：Exporter 是一个独立进程，要单独部署、单独连 nameserver、
- * 单独配 scrape，而它导出的指标名与本项目 §4.2 的契约（{@code docqa_mq_consumer_lag_messages}、
+ * 单独配 scrape，而它导出的指标名与本项目契约（{@code docqa_mq_consumer_lag_messages}、
  * 标签 {@code topic}/{@code consumer_group}）并不一致，还得再写一层 recording rule 做映射。
  * 服务自己已经握着 nameserver 地址与消费组名，多起一个 admin 连接比多部署一个组件便宜得多。
  *
- * <p><b>懒启动是刻意的</b>：{@code DefaultMQAdminExt.start()} 会拉起 netty 客户端与多个内部线程，
+ * <p><b>懒启动是刻意的</b>：{@code DefaultMQAdminExt.start} 会拉起 netty 客户端与多个内部线程，
  * 若 nameserver 暂时不可达它会重试并抛 {@link MQClientException}。放在 {@code @PostConstruct}
  * 里意味着「broker 抖一下，整个服务起不来」——探针是观测设施，不能有这种权力。因此首次采集时才
  * 建连，失败就留痕、下次再试。

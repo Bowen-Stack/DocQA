@@ -24,7 +24,7 @@ class LexicalStoreUnavailable(LexicalStoreError):
 
 @dataclass(frozen=True)
 class LexicalHit:
-    """词法命中**没有分数字段**：SQL 的 `SELECT` 列表里没有相似度，也没有 `ts_rank` 列（§4.4.4）。"""
+    """词法命中**没有分数字段**：SQL 的 `SELECT` 列表里没有相似度，也没有 `ts_rank` 列。"""
 
     document_id: uuid.UUID
     chunk_index: int
@@ -45,8 +45,8 @@ class LexicalRepository(Protocol):
 def build_lexical_search_sql(table: str, scope_count: int, *, tenant_scoped: bool = False) -> str:
     """词法通道唯一的检索语句形态。
 
-    两个常量各出现两次：`to_tsvector(...)` 在 `WHERE` 与 `ORDER BY` 的 `ts_rank` 里必须同形，
-    `to_tsquery(...)` 在同样两处引用同一个绑定值。理由不是风格——只按 `vector_id` 排时密集命中
+    两个常量各出现两次：`to_tsvector` 在 `WHERE` 与 `ORDER BY` 的 `ts_rank` 里必须同形，
+    `to_tsquery` 在同样两处引用同一个绑定值。理由不是风格——只按 `vector_id` 排时密集命中
     会被规划成不使用 GIN 的主键顺序扫描，而这一形态在零命中、窄授权、密集命中三种分布下
     都稳定走 `BitmapAnd(docver, lexical)`。授权谓词与向量通道逐字同形，词法通道不单独
     构造范围。

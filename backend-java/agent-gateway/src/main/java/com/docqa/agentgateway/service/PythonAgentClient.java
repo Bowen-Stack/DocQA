@@ -14,7 +14,7 @@ public interface PythonAgentClient {
      * {@link PythonCallException}；返回的 Flux 需由调用方订阅，done 帧载荷经
      * {@link #parseStreamPayload(String)} 还原为 {@link PythonAskResponse}。
      *
-     * <p>重试边界核对（P0-3 ④）：本层只有 Resilience4j 熔断
+     * <p>重试边界核对：本层只有 Resilience4j 熔断
      * （见 {@code WebClientConfiguration#pythonCircuitBreakerRegistry}），**没有** Retry
      * 注册表、也没有 Reactor {@code retryWhen}；唯一的外呼重试在 Python
      * {@code OpenAIPlanner.astream} 内，且限定于「尚未发出第一个 delta」的

@@ -15,6 +15,7 @@ CLIENT_INFO = {"name": "docqa-ai", "version": "1.0"}
 _LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
 _TOOL_NAME = re.compile(r"^[a-z0-9_]{1,32}$")
 _MAX_DESCRIPTION = 200
+_MAX_SCHEMA_CHARS = 8192
 
 
 class McpError(Exception):
@@ -34,6 +35,7 @@ class McpToolDefinition:
     name: str
     description: str
     required_arguments: tuple[str, ...]
+    input_schema: dict[str, object] | None = None
 
 
 @dataclass(frozen=True)
@@ -283,12 +285,21 @@ class McpHttpClient:
             description = ""
         schema = item.get("inputSchema")
         required: tuple[str, ...] = ()
+        input_schema: dict[str, object] | None = None
         if isinstance(schema, dict):
             raw_required = schema.get("required")
             if isinstance(raw_required, list):
                 required = tuple(value for value in raw_required if isinstance(value, str))[:20]
+            try:
+                size = len(json.dumps(schema, ensure_ascii=False))
+            except (TypeError, ValueError):
+                size = _MAX_SCHEMA_CHARS + 1
+            # 第三方 schema 也是不可信输入：只接受有界大小、可序列化的对象 schema。
+            if size <= _MAX_SCHEMA_CHARS and schema.get("type", "object") == "object":
+                input_schema = schema
         return McpToolDefinition(
             name=name,
             description=description[:_MAX_DESCRIPTION],
             required_arguments=required,
+            input_schema=input_schema,
         )

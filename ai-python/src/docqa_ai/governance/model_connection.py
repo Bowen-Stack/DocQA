@@ -203,7 +203,7 @@ class PlannerResolver:
         self._cache: dict[tuple[str, int], ResolvedPlanner] = {}
         self._retired: list[tuple[Planner, float]] = []
         self._clock = time.monotonic
-        # DQ-06：per-key 锁防止并发首次构建时创建多个 Planner/httpx client
+        # per-key 锁防止并发首次构建时创建多个 Planner/httpx client
         self._build_locks: dict[tuple[str, int], asyncio.Lock] = {}
 
     async def resolve(self, tenant_id: UUID) -> ResolvedPlanner:
@@ -215,7 +215,7 @@ class PlannerResolver:
         cached = self._cache.get(key)
         if cached is not None:
             return cached
-        # DQ-06：single-flight——同一 key 的并发 resolve 共享同一把锁，
+        # single-flight——同一 key 的并发 resolve 共享同一把锁，
         # 防止并发首次构建时创建多套 Planner/httpx client（被覆盖的无法关闭）。
         lock = self._build_locks.setdefault(key, asyncio.Lock())
         async with lock:

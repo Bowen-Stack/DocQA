@@ -280,14 +280,14 @@ class ParseWorker:
                     token_count=chunk.token_count,
                 )
             )
-        # DQ-02：写入前检查该版本是否已被 Java 控制面标记为删除（超时回滚）。
+        # 写入前检查该版本是否已被 Java 控制面标记为删除（超时回滚）。
         # 如果 Redis 中有删除标记，说明该版本已被 abort，不应再写入。
         if self._redis is not None:
             deleted_key = f"doc:{event.document_id}:deleted_version:{event.index_version}"
             try:
                 if await self._redis.exists(deleted_key):
                     LOGGER.warning(
-                        "DQ-02: skipping write for deleted version: doc=%s version=%s",
+                        "skipping write for deleted version: doc=%s version=%s",
                         event.document_id,
                         event.index_version,
                     )
@@ -300,7 +300,7 @@ class ParseWorker:
                 raise
             except Exception as exc:
                 # Redis 不可用时 fail-open：继续写入，由后续的 DELETE_VERSION 消息清理
-                LOGGER.warning("DQ-02: Redis check failed, proceeding with write: %s", exc)
+                LOGGER.warning("Redis check failed, proceeding with write: %s", exc)
         try:
             rows_written = await self._writer.replace(
                 event.document_id,
@@ -325,7 +325,7 @@ class ParseWorker:
     async def _embed(self, texts: list[str]) -> list[tuple[float, ...]]:
         timeout = self._settings.embedding_timeout_ms / 1000.0
         #  ②：掩码放在这个唯一的出口上，而不是调用点——「哪条路径忘了掩」正是需要结构上不可能发生的错误。
-        # 与查询侧同源同规则（`pii.masker.VERSION = pii-v2`，与 Java 一致），因此两侧的向量口径对称。
+        # 查询侧同源同规则（`pii.masker.VERSION = pii-v2`，与 Java 一致），因此两侧的向量口径对称。
         # 落库的 content 与 content_hash 仍是原文：读侧掩码在召回之后（`rag/service.py`），本条只管离开本机的字节。
         payload = [mask_text(text).masked for text in texts]
         # 配置值表达「一次愿意提交多少行」，Provider 自报值表达「端点最多收多少行」，

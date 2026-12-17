@@ -1,4 +1,4 @@
-"""§4.2 Python 侧 9 项业务指标的契约测试。
+"""Python 侧 9 项业务指标的契约测试。
 
 判据一律读 **Prometheus 导出文本**而不是读内部字段：跨语言对齐的承诺是「序列名与标签一致」，
 读内部对象验证不了后缀规则（Counter 补 `_total`、Histogram 自带 `_seconds` 不得再加后缀）。
@@ -108,7 +108,7 @@ def test_exports_every_documented_series_without_double_suffixes() -> None:
 
     for series in DOCUMENTED_SERIES:
         assert series in text, f"{series} 未出现在导出文本中"
-    # Java 的 Timer 已经负责加 `_seconds`，Python 侧若再加一次就和 §4.2 的名字对不上。
+    # Java 的 Timer 已经负责加 `_seconds`，Python 侧若再加一次就名字对不上。
     assert "_seconds_seconds" not in text
     assert "_total_total" not in text
 

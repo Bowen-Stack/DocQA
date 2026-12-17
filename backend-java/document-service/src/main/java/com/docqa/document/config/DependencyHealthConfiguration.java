@@ -15,7 +15,7 @@ import org.springframework.context.annotation.Configuration;
  * include 对齐。liveness 组刻意不含两者：下游抖动只摘流、不杀进程，与 Python 侧同口径。
  *
  * <p>依赖未启用时 indicator 仍然存在（否则 readiness 组引用了不存在的 contributor 会被静默
- * 忽略，等于门禁消失），但 {@code health()} 直接返回 UP + {@code status=disabled}，且不建连。
+ * 忽略，等于门禁消失），但 {@code health} 直接返回 UP + {@code status=disabled}，且不建连。
  */
 @Configuration(proxyBeanMethods = false)
 public class DependencyHealthConfiguration {

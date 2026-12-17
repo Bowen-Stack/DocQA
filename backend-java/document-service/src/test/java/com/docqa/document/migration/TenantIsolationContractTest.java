@@ -25,7 +25,7 @@ class TenantIsolationContractTest {
     private static final Path REPO_ROOT = findRepoRoot();
 
     private static final List<String> MODULES = List.of(
-            "user-service", "document-service", "agent-gateway", "audit-service");
+            "user-service", "document-service", "agent-gateway", "audit-service", "admin-service");
 
     /** 跨租户运维任务：按全局游标清理过期行，不按单租户过滤。 */
     private static final List<String> GLOBAL_MAINTENANCE_METHODS = List.of("deleteExpiredTerminal");
@@ -33,10 +33,10 @@ class TenantIsolationContractTest {
     /*
      * 有意的跨租户扫描（不属于数据泄漏，不要给它们补 tenant_id 谓词）：
      * - JdbcAgentExecutionRepository.findOutboxBatch / outboxBacklog：审计 outbox 的全局 relay，
-     *   按单一游标投递；每行自带 tenant_id，由 relay stamp 到消息再下发。
+     * 按单一游标投递；每行自带 tenant_id，由 relay stamp 到消息再下发。
      * - JdbcDocumentRepository.findTenantDocumentById / findStaleParsing / findStaleReindex /
-     *   findUnconfirmedDeletions：MQ 消费按全局唯一 documentId 反查归属租户，定时对账跨租户扫描；
-     *   查询一并返回行上的 tenant_id，Java↔Python 消息体因此无需携带租户字段。
+     * findUnconfirmedDeletions：MQ 消费按全局唯一 documentId 反查归属租户，定时对账跨租户扫描；
+     * 查询一并返回行上的 tenant_id，Java↔Python 消息体因此无需携带租户字段。
      * 三者的写侧（insert / mark* / abortReindex / recordVectorConfirmation 等）仍逐行带
      * tenant_id 谓词，租户边界在写侧保证。本测试是文件级判定，这些文件仍因写侧而含
      * tenant_id，故无需新增豁免。
@@ -88,11 +88,10 @@ class TenantIsolationContractTest {
     }
 
     @Test
-    void threeJwtVerifiersRequireTenantClaim() throws IOException {
+    void twoJwtVerifiersRequireTenantClaim() throws IOException {
         List<String> files = List.of(
                 "backend-java/user-service/src/main/java/com/docqa/user/service/JwtService.java",
-                "backend-java/agent-gateway/src/main/java/com/docqa/agentgateway/service/JwtAuthenticator.java",
-                "backend-java/document-service/src/main/java/com/docqa/document/service/JwtAuthenticator.java");
+                "backend-java/common-security/src/main/java/com/docqa/common/security/JwtAuthenticator.java");
         for (String file : files) {
             String source = Files.readString(REPO_ROOT.resolve(file), StandardCharsets.UTF_8);
             assertThat(source)

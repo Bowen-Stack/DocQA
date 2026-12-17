@@ -68,7 +68,7 @@ export function updateAiControls(request: UpdateAiControlsRequest): Promise<Admi
  * 返回的 `active` 是「平台级全局键 OR 本租户键」的叠加结果：任一开启即为 `true`。
  * `updatedAt` / `updatedBy` 只来自**租户键**的 meta——全局键开启但本租户键从未写入时，
  * 会出现 `active=true` 且两个元数据为 `null`，这不是数据缺失，界面必须如实呈现。
- * 与平台级快照的区别：本端点不返回实验账本。
+ * 平台级快照的区别：本端点不返回实验账本。
  */
 export function getTenantAiControls(): Promise<KillSwitchState> {
   return get<KillSwitchState>('/admin/ai/controls/tenant');

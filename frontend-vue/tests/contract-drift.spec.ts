@@ -648,7 +648,7 @@ const MIRRORED_ITEM_CONSTRAINTS: {
  * 而不是把超长值交给服务端换一次 400 `COM-VALIDATION-001`。
  * 管理面的三个数量参数是**独立参数**而不是放宽全局 `PageLimit`（契约刻意如此），
  * 所以它们与上面 `AiQuotaListData.items` / `AuditEventListData.items` / `UsageSummary.topUsers`
- * 的 `maxItems` 各成一行，同一个前端常量被两个宿主回比。
+ * `maxItems` 各成一行，同一个前端常量被两个宿主回比。
  */
 const MIRRORED_PARAMETER_CONSTRAINTS: {
   parameter: string;
@@ -681,9 +681,9 @@ const FIELD_SET_EXCEPTIONS: { schema: string; extraInFrontend: string[]; reason:
  *
  * 两类：
  * 1. `nextCursor` / `*At` / `errorCode` 等「契约允许整个键缺省、值可为 null」的响应字段。
- *    后端这些 DTO 一律是 Java record，且仓库内没有任何 Jackson 排除 null 的装配
- *    （`@JsonInclude` / `default-property-inclusion` 命中 0，由下方专项断言机器化守住），
- *    因此实际线上形态是「键恒在、值可为 null」，前端按这个形态镜像，消费方不必到处写可选链。
+ * 后端这些 DTO 一律是 Java record，且仓库内没有任何 Jackson 排除 null 的装配
+ * （`@JsonInclude` / `default-property-inclusion` 命中 0，由下方专项断言机器化守住），
+ * 因此实际线上形态是「键恒在、值可为 null」，前端按这个形态镜像，消费方不必到处写可选链。
  * 2. `ApiEnvelope.data`：契约的通用信封只有 `code/msg/traceId`，`data` 的必填交给各 Envelope 的 `allOf`。
  *
  * 契约一旦把这些字段列入 `required`，或后端引入了 null 排除配置，这两处都会变红——这正是登记的意义。
@@ -934,7 +934,7 @@ describe('契约 ↔ 前端类型对账', () => {
   });
 
   /**
-   *  的四帧协议（`meta`/`delta`/`done`/`error`）载荷是 `{event, data}` 嵌套形态，
+   * 四帧协议（`meta`/`delta`/`done`/`error`）载荷是 `{event, data}` 嵌套形态，
    * 顶层字段只有两个，进不了按顶层字段比对的 `MIRRORED_OBJECTS`；这里当场从契约解析出
    * 事件名、顶层 required 与 `data` 载荷，逐帧比对前端 `AskStream*Payload`。
    */
@@ -1009,7 +1009,7 @@ describe('契约 ↔ 前端类型对账', () => {
 
     expect(readNumber('default')).toBe(20);
     // PAGE_LIMIT 已收敛到 failureFields.ts 单一来源；逐个 store 只校验确实从该模块导入，
-    // 避免常量漂移时 6 份副本各改一半（P1-3 竞态修复同时抽掉了样板）。
+    // 避免常量漂移时 6 份副本各改一半（竞态修复同时抽掉了样板）。
     const sharedPageLimit = tsNumberConst('src/stores/failureFields.ts', 'PAGE_LIMIT');
     expect(sharedPageLimit).toBe(readNumber('default'));
     expect(sharedPageLimit).toBeGreaterThanOrEqual(readNumber('minimum'));
@@ -1212,7 +1212,7 @@ describe('契约 ↔ 前端类型对账', () => {
   });
 
   /**
-   * CT-3：从契约文本读某字段是否声明 nullable。原先 49 处 nullable 没有任何机检入口，
+   * 从契约文本读某字段是否声明 nullable。原先 49 处 nullable 没有任何机检入口，
    * 前端类型把字段写成可选/必填全靠人工登记；这里补上可复用的判据。
    */
   function contractNullable(schema: string, field: string): boolean {
@@ -1235,10 +1235,10 @@ describe('契约 ↔ 前端类型对账', () => {
     return false;
   }
 
-  it('registers every constraint keyword found in the yaml (CT-3)', () => {
+  it('registers every constraint keyword found in the yaml', () => {
     // 登记表由 scripts/check_contract_single_source.py --emit-registry 生成。
     // 这里用一条**独立的**正则反向扫全文，断言「扫到的每一处都进了登记表」——
-    // 正是方案 CT-3 指出的「369 处约束只有约 60 条手工登记、且没有反向扫描」缺口。
+    // 正是方案指出的「369 处约束只有约 60 条手工登记、且没有反向扫描」缺口。
     const registry = JSON.parse(
       readFileSync(join(ROOT, '..', 'scripts', 'contract_constraints.json'), 'utf8'),
    ) as {
@@ -1263,7 +1263,7 @@ describe('契约 ↔ 前端类型对账', () => {
     expect(stale).toEqual([]);
   });
 
-  it('contractNullable resolves every registered nullable field (CT-3)', () => {
+  it('contractNullable resolves every registered nullable field', () => {
     const registry = JSON.parse(
       readFileSync(join(ROOT, '..', 'scripts', 'contract_constraints.json'), 'utf8'),
    ) as {

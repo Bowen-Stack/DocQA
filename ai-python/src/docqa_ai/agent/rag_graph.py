@@ -1,15 +1,15 @@
-"""Agentic RAG 闭环（S4，对应方案 §6.2 与 §8.2 的 LangGraph L1 落点）.
+"""Agentic RAG 闭环（LangGraph L1 落点）.
 
 与现有 `plan` / `tool` 两节点图（`graph.py`）**并存**，不改动后者：
 
     understand ──> retrieve ──> evaluate ──(证据充分)──────────────> answer ──> END
-                      ↑            │
-                      │            ├─(轮次未尽 & 有改写器)──> refine ──┘
-                      │            │
+                      ↑ │
+                      │ ├─(轮次未尽 & 有改写器)──> refine ──┘
+                      │ │
                       └────────────┘ (refine 给出新检索式后回到 retrieve)
                                    │
                                    └─(证据不足且不再改写)──> answer / refuse / review
-                                                                review 节点用 interrupt()
+                                                                review 节点用 interrupt
 
 节点语义：
 
@@ -22,7 +22,7 @@
   不会因为 LLM 说「够了」就跳过。
 - `refine`：证据不足且轮次未尽时，改写器针对缺失要点给出 1–2 个新检索式（排除已尝试过的）。
 - `answer` / `refuse`：`answer` 调注入的作答器（同一 prompt / 同一模型口径）；`refuse` 零外呼。
-- `review`：当 `on_insufficient="review"` 时用 LangGraph `interrupt()` 挂起等人工裁决
+- `review`：当 `on_insufficient="review"` 时用 LangGraph `interrupt` 挂起等人工裁决
   （`{"approved": true}` 走 answer，否则走 refuse），挂起态由 checkpointer 承载，可跨实例续跑。
 
 状态字段全部是 JSON 原语（list/dict/str/int/float/bool），可被 Postgres checkpointer 原样持久化。
@@ -40,7 +40,7 @@ from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.graph import END, START, StateGraph
 from langgraph.types import Command, interrupt
 
-# 证据充分阈值：沿用 S3 已留档的观察工作点（eval-protocol §8 R2、gates_v2 扫描），本轮不重新调。
+# 证据充分阈值：沿用已留档的观察工作点（gates_v2 扫描），本轮不重新调。
 SUPPORT_THRESHOLD = 0.72
 MAX_ROUNDS = 2
 EVIDENCE_TOP_K = 5

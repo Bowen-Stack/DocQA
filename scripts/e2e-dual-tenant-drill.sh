@@ -7,7 +7,7 @@
 # 前置：
 #   1. Docker Desktop 已运行，ops/env/local.env 已按 local.env.example 填好，
 #      且已设置 DOCQA_TENANT_BOOTSTRAP_TOKEN（高熵值）。
-#   2. 已执行 scripts/start-dev.ps1 起 4 个 Java 服务，并另起 Python 数据面
+#   2. 已执行 scripts/start-dev.ps1 起 5 个 Java 服务（含下沉后的 admin-service），并另起 Python 数据面
 #      （.venv/Scripts/python.exe -m uvicorn docqa_ai.api.main:app --port 18000）。
 #   3. 本机有 curl 与 ai-python/.venv/Scripts/python.exe（用于 JSON 解析 / JWT 签发）。
 #
@@ -24,6 +24,7 @@ cd "$ROOT"
 
 GATEWAY="${DOCQA_DRILL_GATEWAY:-http://127.0.0.1:18080}"
 USER_SVC="${DOCQA_DRILL_USER_SVC:-http://127.0.0.1:18081}"
+ADMIN_SVC="${DOCQA_DRILL_ADMIN_SVC:-http://127.0.0.1:18083}"
 PYTHON_API="${DOCQA_DRILL_PYTHON_API:-http://127.0.0.1:18000}"
 ENV_FILE="ops/env/local.env"
 EVIDENCE=".artifacts/dual-tenant-evidence"
@@ -71,7 +72,7 @@ BOOTSTRAP_TOKEN="$(env_val DOCQA_TENANT_BOOTSTRAP_TOKEN)"
 JWT_SECRET="$(env_val DOCQA_JWT_SECRET)"
 [ "${#JWT_SECRET}" -ge 32 ] || fail "DOCQA_JWT_SECRET 长度不足 32 字节"
 [ -x "$PY" ] || [ -f "$PY" ] || fail "缺少 Python venv: $PY"
-for url in "$USER_SVC/actuator/health" "$GATEWAY/actuator/health" "$PYTHON_API/health"; do
+for url in "$USER_SVC/actuator/health" "$ADMIN_SVC/actuator/health" "$GATEWAY/actuator/health" "$PYTHON_API/health"; do
   code="$(curl -sS --noproxy '*' -o /dev/null -w '%{http_code}' --max-time 5 "$url" 2>/dev/null || echo 000)"
   [ "$code" = "200" ] || fail "服务未就绪: $url (HTTP=$code)"
   note "ready: $url"
@@ -172,6 +173,31 @@ req 18-B-users 200 "$GATEWAY/api/v1/users" -H "Authorization: Bearer $ADM_B"
 grep -qF "$USER_B" "$EVIDENCE/17-A-users.json" && fail "A 的用户列表泄露了 B 的用户"
 grep -qF "$USER_A" "$EVIDENCE/18-B-users.json" && fail "B 的用户列表泄露了 A 的用户"
 note "A 熔断=true / B 熔断=false；用户列表互不可见"
+
+echo "=== 4b. 管理面下沉与模型连接隔离（admin-service / 模型连接）==="
+# 管理面查询（用量/审计/可观测/记忆）已下沉 admin-service，由网关按前缀路由；
+# 模型连接仍属网关本地控制面。这里同时验证：401/403 门禁、跨租户列表隔离、
+# 跨租户删除返回 404（不泄露存在性）、正常删除 204。
+req 23-no-bearer 401 "$GATEWAY/api/v1/admin/ai/model-connections"
+grep -qF 'USR-AUTH-001' "$EVIDENCE/23-no-bearer.json" || fail "缺 Bearer 未返回 USR-AUTH-001"
+req 24-user-forbidden 403 "$GATEWAY/api/v1/admin/ai/model-connections" -H "Authorization: Bearer $TOKEN_A"
+grep -qF 'USR-FORBIDDEN-001' "$EVIDENCE/24-user-forbidden.json" || fail "USER 访问管理面未返回 USR-FORBIDDEN-001"
+req 25-A-create-conn 200 -X POST "$GATEWAY/api/v1/admin/ai/model-connections" \
+    -H 'Content-Type: application/json' -H "Authorization: Bearer $ADM_A" \
+    -d "{\"name\":\"drill-a-${RUN_ID}\",\"presetId\":\"deepseek\",\"baseUrl\":\"https://api.deepseek.com/v1\",\"model\":\"deepseek-chat\",\"enabled\":true}"
+CONN_A="$(json_get "$EVIDENCE/25-A-create-conn.json" "d['data']['id']")"
+[ -n "$CONN_A" ] || fail "A 创建模型连接未返回 id"
+req 26-A-list-conn 200 "$GATEWAY/api/v1/admin/ai/model-connections" -H "Authorization: Bearer $ADM_A"
+req 27-B-list-conn 200 "$GATEWAY/api/v1/admin/ai/model-connections" -H "Authorization: Bearer $ADM_B"
+grep -qF "$CONN_A" "$EVIDENCE/26-A-list-conn.json" || fail "A 的模型连接列表未包含自己创建的连接"
+if grep -qF "$CONN_A" "$EVIDENCE/27-B-list-conn.json"; then fail "B 的模型连接列表泄露了 A 的连接"; fi
+note "A 列表含 ${CONN_A}；B 列表不含"
+req 28-B-delete-A-conn 404 -X DELETE "$GATEWAY/api/v1/admin/ai/model-connections/$CONN_A" -H "Authorization: Bearer $ADM_B"
+req 29-A-delete-conn 204 -X DELETE "$GATEWAY/api/v1/admin/ai/model-connections/$CONN_A" -H "Authorization: Bearer $ADM_A"
+# 下沉接口经网关可达：A 查本租户用量（admin-service 返回 200，数据可为空），B 不能带 A 的身份读 A 的审计。
+req 30-A-usage 200 "$GATEWAY/api/v1/admin/ai/usage" -H "Authorization: Bearer $ADM_A"
+req 31-user-usage-forbidden 403 "$GATEWAY/api/v1/admin/ai/usage" -H "Authorization: Bearer $TOKEN_A"
+note "模型连接创建/列表隔离/跨租户删除 404/本租户删除 204；admin-service 用量接口 200 且 USER 403"
 
 echo "=== 5. 跨语言契约（直连 Python /agent/ask）==="
 "$PY" - "$CLAIM_B" "$SUB_B" "$DOC_A" "$EVIDENCE" <<'PYEOF'

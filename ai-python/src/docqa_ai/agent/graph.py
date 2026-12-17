@@ -75,7 +75,7 @@ class AgentState(TypedDict, total=False):
     terminal: bool
     pending_tool: tuple[str, str] | None
     tool_refused: bool
-    # checkpoint 序列化只认 JSON 原语：存 dict 而不是 frozen dataclass，run() 出口再重建。
+    # checkpoint 序列化只认 JSON 原语：存 dict 而不是 frozen dataclass，run 出口再重建。
     tool_executions: tuple[dict, ...]
     tool_signatures: tuple[str, ...]
     question_fingerprint: str
@@ -188,7 +188,7 @@ class AgentGraph:
             )
         finally:
             # 轮次是「每次问答」的量，只能在这里聚一次；放在 _plan 里会退化成每轮记 1，
-            # 那样 sum/count 恒等于 1，失去「循环检测」的用途（§4.2 补充说明）。
+            # 那样 sum/count 恒等于 1，失去「循环检测」的用途（补充说明）。
             if self._business is not None:
                 self._business.agent_round(max(1, self._rounds_used), status)
 
@@ -263,7 +263,7 @@ class AgentGraph:
                     else:
                         output = await self._planner.plan(context, self._deadline.remaining_seconds())
                 except PlannerOutputInvalid:
-                    # 协议违规要计入失败率：§4.2 明确「不能只统计 HTTP 5xx」。
+                    # 协议违规要计入失败率：明确「不能只统计 HTTP 5xx」。
                     self._record_llm(context.model, "error", "AGT-PROTOCOL-001", llm_started_at)
                     raise
                 span.set_attribute("token.in", output.token_in)

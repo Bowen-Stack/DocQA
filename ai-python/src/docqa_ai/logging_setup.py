@@ -42,7 +42,7 @@ _ALLOWED_FIELDS = frozenset(
         # service.py / main.py 的四处错误日志一直在传 errorType，但此前不在白名单里被静默丢弃，
         # 上游 503 因此在日志中没有任何可诊断信息（模型连接配错时尤其致命）。
         "errorType",
-        # P0-3：ask_stream 有界队列的可观测性字段。不进白名单就会被 log_event 静默丢弃，
+        # ask_stream 有界队列的可观测性字段。不进白名单就会被 log_event 静默丢弃，
         # 「有界且可观测」只剩一句代码注释，排障时看不到背压是否真的发生。
         "queueMax",
         "queueMaxDepth",

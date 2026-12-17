@@ -123,7 +123,7 @@ def _check_label(item: dict[str, Any]) -> None:
     """human_label 与 label_status 必须自洽：true ⇔ human_verified，false ⇔ machine_prelabeled。
 
     这防的是「把标签改成 true 却没填状态」和「状态写 human_verified 却仍是机器预标注」两种半改，
-    也保证读报告的人一眼能分清哪些题真的通过了人工核验（`eval-protocol.md` §3 第 2 条）。
+    也保证读报告的人一眼能分清哪些题真的通过了人工核验。
     """
     human = item.get("human_label")
     if not isinstance(human, bool):
@@ -137,7 +137,7 @@ def _check_label(item: dict[str, Any]) -> None:
 
 
 def verification_summary(catalog: dict[str, Any]) -> dict[str, Any]:
-    """人工核验覆盖率。核验数 < 总题数 60% 时，报告必须写「题集以机器预标注为主」（§7 第 5 步）。"""
+    """人工核验覆盖率。核验数 < 总题数 60% 时，报告必须写「题集以机器预标注为主」。"""
     items = list(catalog["queries"]) + list(catalog["negative_queries"])
     verified = sum(1 for item in items if item.get("human_label") is True)
     total = len(items)
@@ -711,7 +711,7 @@ def write_run_record(payload: dict[str, Any], *, runs_dir: Path | None = None) -
         "environment": _environment(),
         "negative_score_threshold": payload.get("negative_score_threshold"),
     }
-    # 新套件（如 S4 闭环对照）把自己的非敏感运行参数放在 run_config，原样落入 config.json。
+    # 新套件（如闭环对照）把自己的非敏感运行参数放在 run_config，原样落入 config.json。
     extra_config = payload.get("run_config")
     if isinstance(extra_config, dict):
         config["run_config"] = extra_config

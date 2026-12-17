@@ -17,9 +17,9 @@ import com.docqa.common.config.CommonWebAutoConfiguration;
 import com.docqa.common.error.BusinessException;
 import com.docqa.common.error.ErrorCode;
 import com.docqa.common.tenant.TenantContext;
-import com.docqa.document.service.AuthenticatedUser;
+import com.docqa.common.security.AuthenticatedUser;
+import com.docqa.common.security.JwtAuthenticator;
 import com.docqa.document.service.DocumentService;
-import com.docqa.document.service.JwtAuthenticator;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.UUID;
@@ -38,7 +38,7 @@ import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandl
 /**
  * 跨越真实过滤器链的鉴权取证（文档服务的推广位）。
  *
- * <p>本模块既有控制器测试是 standalone MockMvc 并显式 {@code .requestAttr(...)} 注入用户身份，
+ * <p>本模块既有控制器测试是 standalone MockMvc 并显式 {@code .requestAttr} 注入用户身份，
  * 等于绕过了 {@link JwtAuthenticationFilter}：过滤器写不进属性时那些用例照样绿。这里用真实 Web
  * 应用上下文，请求先过过滤器再进 DispatcherServlet，身份只能由过滤器写入，所以「属性没写入」会
  * 如实暴露成 401/500，而不是被测试桩掩盖。
@@ -50,7 +50,7 @@ import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandl
  *
  * <p>带合法令牌的一支只取两条 GET：七个写操作都要求 {@code Idempotency-Key} 头与请求体，
  * 缺任何一项都会先落 400，届时「200」证明的是别的东西。写侧属性绑定由 {@code DocumentControllerTest}
- * 的 standalone 用例覆盖，幂等语义归 。
+ * standalone 用例覆盖，幂等语义同样由 {@code DocumentControllerTest} 的专项用例覆盖。
  */
 @WebMvcTest
 @Import(CommonWebAutoConfiguration.class)

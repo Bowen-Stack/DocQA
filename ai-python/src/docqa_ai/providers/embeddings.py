@@ -98,7 +98,7 @@ class OpenAIEmbeddingProvider:
         self.max_batch_rows = max_batch_rows
         self._base_url = base_url.rstrip("/")
         self._api_key = api_key
-        # CON-2：构造时持有共享 client，避免每次 embed 都新建+销毁（含 TLS 握手）。
+        # 构造时持有共享 client，避免每次 embed 都新建+销毁（含 TLS 握手）。
         # 注入的 client 由调用方所有；自建的由 aclose() 在应用关闭时释放。
         self._client = (
             client

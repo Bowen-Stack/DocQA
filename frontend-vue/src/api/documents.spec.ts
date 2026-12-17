@@ -388,7 +388,7 @@ describe('documents api', () => {
     expect(error.detail).not.toContain('docqa-documents');
   });
 
-  it('reads the bucket prefix from the runtime config, not a baked constant (CT-7)', async () => {
+  it('reads the bucket prefix from the runtime config, not a baked constant', async () => {
     // 运行时把桶名改成 tenant-runtime-bucket：白名单必须随之变化，且默认桶前缀不再放行。
     window.__APP_CONFIG__ = { storageBucket: 'tenant-runtime-bucket' };
     try {

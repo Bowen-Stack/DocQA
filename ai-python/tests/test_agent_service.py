@@ -158,7 +158,8 @@ async def test_no_context_returns_low_confidence_without_citations() -> None:
     assert result.citations == []
     assert result.confidence == 0.0
     assert result.budget_status == "LOW_CONFIDENCE"
-    assert "无法" in result.answer or "不足" in result.answer
+    assert result.refused is True
+    assert "未能" in result.answer
 
 
 async def test_budget_exhaustion_has_priority_and_no_citations() -> None:
@@ -209,8 +210,15 @@ async def test_assistant_history_pii_is_masked_and_audited() -> None:
 
 
 async def test_output_pii_is_masked_before_returning() -> None:
-    planner = FixedPlanner(PlannerOutput(kind="final", answer="请拨打 13800138000", token_in=5, token_out=5))
-    result = await service(planner=planner).ask(make_request())
+    question = "Python 的 GIL 是什么？"
+    planner = FixedPlanner(
+        PlannerOutput(kind="final", answer="请拨打 13800138000", citation_indexes=(0,), token_in=5, token_out=5)
+    )
+    result = await service(
+        settings=make_settings(low_confidence_threshold=0.0),
+        retrieval=await retrieval_for(question),
+        planner=planner,
+    ).ask(make_request())
     assert "13800138000" not in result.answer
     assert "[PHONE]" in result.answer
     assert "PII_MASKED_IN_OUTPUT" in event_types(result)
@@ -481,24 +489,25 @@ async def test_confidence_is_the_max_cited_score_not_an_average() -> None:
 
 
 async def test_confidence_follows_which_chunk_is_cited_not_how_many_exist() -> None:
-    """高相似块没被引用时不能抬置信度——引用条数与 confidence 之间没有直接关系（§2.2）。"""
+    """高相似块没被引用时不能抬置信度；引用分低于阈值时按拒答返回（引用清空、不透出原答案）。"""
 
     result = await scored_service((0.9, 0.4), citation_indexes=(1,)).ask(make_request())
-    assert len(result.citations) == 1
-    assert result.citations[0].score == pytest.approx(0.4)
+    assert result.citations == []
     assert result.confidence == pytest.approx(0.4)
     assert result.budget_status == "LOW_CONFIDENCE"
+    assert result.refused is True
+    assert result.answer != "依据引用块给出结论"
 
 
-async def test_lexical_only_citation_stays_visible_with_zero_confidence() -> None:
-    """的对外后果：引用非空、score 恒 0.0、必然 LOW_CONFIDENCE，但回答不因此被阻断。"""
+async def test_lexical_only_citation_is_retrieved_but_refused_with_zero_confidence() -> None:
+    """词法命中的引用分恒为 0.0：检索成功且无 RETRIEVAL_FAILED，但低于阈值必须拒答。"""
 
     result = await scored_service(lexical_count=1, citation_indexes=(0,)).ask(make_request())
-    assert len(result.citations) == 1
-    assert result.citations[0].score == 0.0
+    assert result.citations == []
     assert result.confidence == 0.0
     assert result.budget_status == "LOW_CONFIDENCE"
-    assert result.answer == "依据引用块给出结论"
+    assert result.refused is True
+    assert result.answer != "依据引用块给出结论"
     assert "RAG_RETRIEVED" in event_types(result)
     assert "RETRIEVAL_FAILED" not in event_types(result)
 
@@ -613,10 +622,16 @@ class StubResolver:
 async def test_ui_connection_drives_the_planner_and_the_reported_model() -> None:
     """界面连接生效时，图用的 planner 与审计报的模型都必须来自解析结果，而不是启动期 settings。"""
 
-    planner = FixedPlanner(PlannerOutput(kind="final", answer="来自界面配置的模型", token_in=5, token_out=5))
+    planner = FixedPlanner(
+        PlannerOutput(kind="final", answer="来自界面配置的模型", citation_indexes=(0,), token_in=5, token_out=5)
+    )
     resolver = StubResolver(ResolvedPlanner(planner=planner, model="deepseek-chat", provider="openai"))
 
-    result = await service(settings=make_settings(llm_model="qwen-plus"), planner_resolver=resolver).ask(make_request())
+    result = await service(
+        settings=make_settings(llm_model="qwen-plus", low_confidence_threshold=0.0),
+        retrieval=await retrieval_for("Python 的 GIL 是什么？"),
+        planner_resolver=resolver,
+    ).ask(make_request())
 
     completed = next(event for event in result.audit_events if event.eventType == "AGENT_COMPLETED")
     assert completed.payloadRedacted["model"] == "deepseek-chat"

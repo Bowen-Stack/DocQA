@@ -29,12 +29,12 @@ import org.springframework.stereotype.Service;
  *
  * <p>安全边界：
  * <ul>
- *   <li>tenantId 一律来自已验签 JWT，不接受请求参数；每个仓库调用都带租户谓词。</li>
- *   <li>明文 Key 只在 {@link #authorize} 的入参与 {@link #probe} 的出网调用里出现，
- *       落库前封装成密文，日志与审计 payload 都不含它。</li>
- *   <li>审计 payload 只用跨语言白名单里的键（{@code model}），连接 id 只进结构化日志，
- *       避免为这个功能扩白名单而牵动三侧实现。</li>
- *   <li>每次写提交后同步 Redis 分发键；MySQL 是事实来源，分发失败不回滚库内变更。</li>
+ * <li>tenantId 一律来自已验签 JWT，不接受请求参数；每个仓库调用都带租户谓词。</li>
+ * <li>明文 Key 只在 {@link #authorize} 的入参与 {@link #probe} 的出网调用里出现，
+ * 落库前封装成密文，日志与审计 payload 都不含它。</li>
+ * <li>审计 payload 只用跨语言白名单里的键（{@code model}），连接 id 只进结构化日志，
+ * 避免为这个功能扩白名单而牵动三侧实现。</li>
+ * <li>每次写提交后同步 Redis 分发键；MySQL 是事实来源，分发失败不回滚库内变更。</li>
  * </ul>
  */
 @Service
@@ -61,6 +61,7 @@ public class ModelConnectionService {
     private final ModelProbeClient probeClient;
     private final LlmEgressPolicy egressPolicy;
     private final ModelConnectionProperties properties;
+    private final QaCacheService qaCacheService;
     private final Clock clock;
 
     /** 懒构造：主密钥缺失或非法只让本功能报错，不能把整个网关的启动拖下水。 */
@@ -74,6 +75,7 @@ public class ModelConnectionService {
             ModelProbeClient probeClient,
             LlmEgressPolicy egressPolicy,
             ModelConnectionProperties properties,
+            QaCacheService qaCacheService,
             Clock clock) {
         this.repository = repository;
         this.auditRepository = auditRepository;
@@ -82,6 +84,7 @@ public class ModelConnectionService {
         this.probeClient = probeClient;
         this.egressPolicy = egressPolicy;
         this.properties = properties;
+        this.qaCacheService = qaCacheService;
         this.clock = clock;
     }
 
@@ -189,6 +192,8 @@ public class ModelConnectionService {
             audit(tenantId, adminId, traceId, active ? EVENT_ACTIVATED : EVENT_DEACTIVATED, row.model(), now);
         });
         syncActive(tenantId);
+        // 生效模型变了，旧的 QA 缓存（按 promptVersion 分桶、不含模型维度）不再可信。
+        qaCacheService.evictAll();
         LOGGER.info("Admin model connection activation changed: tenantId={}, connectionId={}, active={}, "
                         + "adminId={}, traceId={}",
                 tenantId, connectionId, active, adminId, traceId);

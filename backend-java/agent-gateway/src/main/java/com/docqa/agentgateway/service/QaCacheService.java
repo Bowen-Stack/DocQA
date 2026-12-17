@@ -6,12 +6,16 @@ import com.docqa.agentgateway.config.AgentProperties;
 import com.docqa.agentgateway.config.PythonProperties;
 import com.docqa.agentgateway.dto.AuthorizedDocument;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.data.redis.core.Cursor;
+import org.springframework.data.redis.core.ScanOptions;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Component;
 
@@ -69,6 +73,22 @@ public class QaCacheService {
                     agentProperties.getQaCacheTtl());
         } catch (JsonProcessingException ex) {
             LOGGER.warn("Unable to serialize QA cache entry");
+        }
+    }
+
+    /** 语义相关配置（模型连接、prompt 版本）变更后整批失效，避免旧口径答案继续命中。 */
+    public void evictAll() {
+        try {
+            Set<String> keys = new HashSet<>();
+            try (Cursor<String> cursor = redisTemplate.scan(
+                    ScanOptions.scanOptions().match("qa:*").count(200).build())) {
+                cursor.forEachRemaining(keys::add);
+            }
+            if (!keys.isEmpty()) {
+                redisTemplate.delete(keys);
+            }
+        } catch (RuntimeException ex) {
+            LOGGER.warn("Unable to evict QA cache after semantic configuration change");
         }
     }
 

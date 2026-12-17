@@ -506,14 +506,14 @@ def create_app(
     if tracer is None:
         tracer, tracer_provider = build_tracing(settings, exporter=span_exporter)
     metrics, meter_provider = build_metrics(settings)
-    # §4.2 的 Python 侧指标。实例随应用创建，注册表按实例隔离（见 business_metrics 模块注释）。
+    # Python 侧指标。实例随应用创建，注册表按实例隔离（见 business_metrics 模块注释）。
     business = business_metrics if business_metrics is not None else BusinessMetrics()
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         configure_logging(settings.log_level, settings.service_name)
         if app.state.startup_guard_error is not None:
-            # 模块级 app = create_app() 在导入期不能抛错（ASGI server 要能加载模块），
+            # 模块级 app = create_app 在导入期不能抛错（ASGI server 要能加载模块），
             # 所以 fail-fast 落到启动阶段：生产缺内部令牌时进程直接起不来，而不是裸奔监听。
             raise RuntimeError(app.state.startup_guard_error)
         if app.state.owns_service:

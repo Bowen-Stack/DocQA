@@ -1,6 +1,6 @@
-"""LangChain 组件层（S5 升级第三臂使用）.
+"""LangChain 组件层（升级第三臂使用）.
 
-目标：让 LangChain 从"只有依赖声明"变成真实可运行组件，且不改变 S3/S4
+目标：让 LangChain 从"只有依赖声明"变成真实可运行组件，且不改变 S3/
 已冻结的生成层口径。三处真实使用 `langchain_core`（1.x）：
 
 1. `ChatPromptTemplate`：承载 `rag_prompts.py` 的 system/user 文本（逐字复用常量）；

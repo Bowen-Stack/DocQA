@@ -15,5 +15,6 @@ public record PythonAskResponse(
         int roundsUsed,
         List<PythonAuditEvent> auditEvents,
         Instant finishedAt,
-        PythonPendingApproval pendingApproval) {
+        PythonPendingApproval pendingApproval,
+        boolean refused) {
 }

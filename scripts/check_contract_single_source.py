@@ -1,18 +1,18 @@
 #!/usr/bin/env python3
-"""CT-3：契约单源校验（CI 门禁脚本，零第三方依赖）。
+"""契约单源校验（CI 门禁脚本，零第三方依赖）。
 
 事实源是 ``docs/02-design/openapi-java.yaml``。本脚本做三件事：
 
 1. 用正则扫出 yaml 里**每一处约束关键字**（nullable / minimum / maxLength / pattern /
    enum / format / minItems / maxItems / uniqueItems / additionalProperties），生成一份机器
    登记表（``--emit-registry``）。前端 ``contract-drift.spec.ts`` 用一条独立正则反向扫描，
-   断言「扫到的每条都在登记表里」，从而堵住方案 CT-3 指出的「369 处约束只有约 60 条手工
+   断言「扫到的每条都在登记表里」，从而堵住方案指出的「369 处约束只有约 60 条手工
    登记、且没有『所有约束均已登记』反向扫描」这个缺口。
 2. ``--springdoc-spec`` 接收运行时 dump 的 OpenAPI JSON，逐字段 diff yaml（properties /
    required / enum / nullable / 数值约束）。仓库当前没有 springdoc 依赖，spec 由 CI 在起服务
    后提供；未传时只做本地校验，``--require-springdoc`` 可强制 CI 必须提供（否则 exit 2）。
 3. 解析出的 schema 结构供 ``ai-python/tests/test_contract_single_source.py`` 复用，从
-   Pydantic ``model_json_schema()`` 提取字段 / required 与 yaml 对账。
+   Pydantic ``model_json_schema`` 提取字段 / required 与 yaml 对账。
 
 用法::
 

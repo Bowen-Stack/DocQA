@@ -36,9 +36,9 @@ import org.springframework.stereotype.Service;
  * 身份用例。凭据判定只发生在这里：userId 只来自已验签令牌的 `sub`，
  * 角色只来自令牌的 `roles` 声明，请求体与 Header 传入的身份一律不参与。
  *
- * <p>租户边界（P1）：登录/注册时由 {@link TenantResolver} 从请求体的可选 tenantSlug
+ * <p>租户边界：登录/注册时由 {@link TenantResolver} 从请求体的可选 tenantSlug
  * 解析一次 tenantId，之后本类所有仓储调用、JWT 签发、刷新令牌家族都用它；
- * 已验签请求的 tenantId 一律取自 {@link JwtIdentity#tenantId()}，不再信任请求体。
+ * 已验签请求的 tenantId 一律取自 {@link JwtIdentity#tenantId}，不再信任请求体。
  * 幂等键与登录限流键都带 tenantId 前缀——用户名只在租户内唯一，
  * 不加前缀会让不同租户的同名账号互相重放令牌、互相耗尽失败次数。
  */

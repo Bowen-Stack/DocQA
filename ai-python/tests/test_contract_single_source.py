@@ -1,4 +1,4 @@
-"""CT-3：Pydantic ``model_json_schema()`` ↔ ``openapi-java.yaml`` 单源对账。"""
+"""Pydantic ``model_json_schema`` ↔ ``openapi-java.yaml`` 单源对账。"""
 
 from __future__ import annotations
 
@@ -25,7 +25,7 @@ def _load_script() -> ModuleType:
 
 def test_python_schema_uses_serialization_aliases_matching_yaml_field_names() -> None:
     # yaml 用 camelCase，Python 字段用 snake_case + alias；serialization schema 必须给出别名，
-    # 否则「字段/required 对账」会对不上两套命名，这正是 CT-3 的第 3/4 份副本风险。
+    # 否则「字段/required 对账」会对不上两套命名，这正是的第 3/4 份副本风险。
     props = AgentAskRequest.model_json_schema(mode="serialization")["properties"]
     assert "question" in props
     assert "traceId" in props

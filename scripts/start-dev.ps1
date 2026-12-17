@@ -560,9 +560,11 @@ if (-not $NoBuild) {
 if ($WithLangfuse) {
     $env:DOCQA_LANGFUSE_BASE_URL = ('http://127.0.0.1:{0}' -f (Get-Conf 'DOCQA_LANGFUSE_PORT'))
 }
+if (-not $env:DOCQA_ADMIN_SERVICE_URI) { $env:DOCQA_ADMIN_SERVICE_URI = 'http://127.0.0.1:18083' }
 $javaServices = @(
     @{ Name = 'user-service';     Port = 18081 },
     @{ Name = 'document-service'; Port = 18082 },
+    @{ Name = 'admin-service';    Port = 18083 },
     @{ Name = 'audit-service';    Port = 0 },
     @{ Name = 'agent-gateway';    Port = 18080 }
 )

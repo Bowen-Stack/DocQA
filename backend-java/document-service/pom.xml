@@ -15,7 +15,6 @@
     <description>Document upload, MinIO multipart storage and parse event orchestration</description>
 
     <properties>
-        <jjwt.version>0.12.7</jjwt.version>
         <minio.version>8.6.0</minio.version>
         <redisson.version>3.52.0</redisson.version>
     </properties>
@@ -24,6 +23,12 @@
         <dependency>
             <groupId>com.docqa</groupId>
             <artifactId>common</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <!-- 公共 Bearer 验签、身份视图与门禁基类；jjwt 传递依赖随之带入，本模块不再重复钉版本。 -->
+        <dependency>
+            <groupId>com.docqa</groupId>
+            <artifactId>common-security</artifactId>
             <version>${project.version}</version>
         </dependency>
         <dependency>
@@ -62,24 +67,6 @@
         <dependency>
             <groupId>org.flywaydb</groupId>
             <artifactId>flyway-mysql</artifactId>
-        </dependency>
-
-        <dependency>
-            <groupId>io.jsonwebtoken</groupId>
-            <artifactId>jjwt-api</artifactId>
-            <version>${jjwt.version}</version>
-        </dependency>
-        <dependency>
-            <groupId>io.jsonwebtoken</groupId>
-            <artifactId>jjwt-impl</artifactId>
-            <version>${jjwt.version}</version>
-            <scope>runtime</scope>
-        </dependency>
-        <dependency>
-            <groupId>io.jsonwebtoken</groupId>
-            <artifactId>jjwt-jackson</artifactId>
-            <version>${jjwt.version}</version>
-            <scope>runtime</scope>
         </dependency>
 
         <dependency>

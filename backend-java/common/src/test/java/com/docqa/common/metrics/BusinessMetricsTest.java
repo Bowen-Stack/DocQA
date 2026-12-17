@@ -12,8 +12,8 @@ import org.junit.jupiter.api.Test;
 /**
  * 指标契约测试。
  *
- * <p>判据一律取自 {@code registry.scrape()} 的**导出文本**，而不是 registry 里的 meter 名：
- * §4.2 与 §4.3 的告警表达式引用的是 Prometheus 侧的序列名，中间隔着 Micrometer 的命名
+ * <p>判据一律取自 {@code registry.scrape} 的**导出文本**，而不是 registry 里的 meter 名：
+ * 告警表达式引用的是 Prometheus 侧的序列名，中间隔着 Micrometer 的命名
  * 规范化（Timer 补 {@code _seconds}、Counter 补 {@code _total}）。只断言 meter 名会漏掉
  * 「{@code _seconds_seconds}」这类真实可踩的坑。
  */

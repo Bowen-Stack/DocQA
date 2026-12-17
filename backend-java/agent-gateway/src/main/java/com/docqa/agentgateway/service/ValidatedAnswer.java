@@ -7,5 +7,6 @@ import java.util.List;
 public record ValidatedAnswer(
         List<Citation> citations,
         List<AuditEvent> auditEvents,
-        String budgetStatus) {
+        String budgetStatus,
+        boolean refused) {
 }

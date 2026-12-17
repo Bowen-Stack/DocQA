@@ -1,9 +1,9 @@
-"""9 项业务指标口径 中发生在 Python 进程内的 9 项业务指标。
+"""9 项业务指标口径中发生在 Python 进程内的 9 项业务指标。
 
 为什么必须自建 Prometheus 端点：LLM 调用、Agent 轮次、token、PII 阻断、检索与向量查询
 耗时这九项**只存在于 Python 进程内**，Java 侧即使包一层也看不到真实的分段耗时与 token。
 原有实现只有 OTel 仪表（meter 名 `docqa_ai`，序列为 `tool_calls_total` 等），名称与
-标签都和 §4.2 不一致，因此 §4.3 的告警表达式在 Prometheus 里没有对应序列。
+标签都不一致，因此告警表达式在 Prometheus 里没有对应序列。
 
 命名与 Java 侧严格对齐（这是跨语言最关键的一处约定）：
 
@@ -14,14 +14,14 @@
 - `agent_rounds` 是 DistributionSummary：Python 用 Histogram 表达同一语义（`_bucket/_sum/_count`）。
 
 注册表按实例隔离而不是用全局 `REGISTRY`：测试会反复创建应用，全局注册表在第二次
-`Counter(...)` 时直接抛 `Duplicated timeseries`，那会让「指标测试」变成「测试顺序敏感」。
+`Counter` 时直接抛 `Duplicated timeseries`，那会让「指标测试」变成「测试顺序敏感」。
 """
 
 from __future__ import annotations
 
 from prometheus_client import CollectorRegistry, Counter, Histogram, generate_latest
 
-# 与 Java 侧 BusinessMetrics 的 SLO 边界保持一致（§4.3 的 8s / 12s 及其两侧）。
+# Java 侧 BusinessMetrics 的 SLO 边界保持一致（8s / 12s 及其两侧）。
 _LATENCY_BUCKETS = (0.05, 0.1, 0.2, 0.5, 1.0, 2.0, 4.0, 8.0, 12.0)
 
 # 标签缺省值：与 Java 侧 tag(null) -> "NULL" 对齐，避免同一指标裂成「无标签」与「空标签」。
@@ -33,7 +33,7 @@ def _tag(value: str | None) -> str:
 
 
 class BusinessMetrics:
-    """§4.2 的 Python 侧指标集合。线程安全由 prometheus_client 自身保证。"""
+    """Python 侧指标集合。线程安全由 prometheus_client 自身保证。"""
 
     def __init__(self, registry: CollectorRegistry | None = None) -> None:
         self.registry = registry if registry is not None else CollectorRegistry(auto_describe=True)
@@ -103,7 +103,7 @@ class BusinessMetrics:
     def llm_call(self, *, status: str, model: str, error_code: str | None, seconds: float) -> None:
         """一次 LLM 外呼的终态。
 
-        `status=success/error/timeout` 三者之和构成失败率分母（§4.2 补充说明），所以调用方
+        `status=success/error/timeout` 三者之和构成失败率分母（补充说明），所以调用方
         必须**无论如何都调用一次**——超时和协议错误不能因为抛异常就漏计。
         """
 

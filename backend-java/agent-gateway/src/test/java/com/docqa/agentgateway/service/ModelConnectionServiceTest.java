@@ -67,6 +67,8 @@ class ModelConnectionServiceTest {
     private ModelProbeClient probeClient;
     @Mock
     private LlmEgressPolicy egressPolicy;
+    @Mock
+    private QaCacheService qaCacheService;
 
     private final ModelConnectionProperties properties = new ModelConnectionProperties();
     private ModelConnectionService service;
@@ -76,7 +78,7 @@ class ModelConnectionServiceTest {
         properties.setMasterKey(MASTER_KEY);
         service = new ModelConnectionService(
                 repository, auditRepository, transactionRunner, publisher, probeClient, egressPolicy,
-                properties, Clock.fixed(NOW, ZoneOffset.UTC));
+                properties, qaCacheService, Clock.fixed(NOW, ZoneOffset.UTC));
         lenient().doAnswer(invocation -> {
             invocation.getArgument(0, Runnable.class).run();
             return null;

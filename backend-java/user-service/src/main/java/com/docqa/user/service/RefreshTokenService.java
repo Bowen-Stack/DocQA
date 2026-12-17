@@ -21,7 +21,7 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * 刷新令牌的一次使用即轮换。库里只存 SHA-256 摘要，明文只在 Set-Cookie 里出现一次。
  *
- * <p>租户边界（P1）：家族由登录时解析出的 tenantId 建立；refresh / logout 没有 JWT，
+ * <p>租户边界：家族由登录时解析出的 tenantId 建立；refresh / logout 没有 JWT，
  * 先从令牌摘要控制面反查 tenantId（凭据自带作用域），再用它给所有读写加 tenant_id 谓词。
  * 这样第二租户的刷新令牌既不能续出默认租户的令牌，也不会吊销别的租户的家族。
  */

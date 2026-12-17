@@ -137,7 +137,7 @@ def _map_agent_error(
     exc: BaseException,
     deadline: Deadline,
 ) -> AgentError:
-    """`ask` 与 `ask_stream` 共用的异常映射（ELE-2）。
+    """`ask` 与 `ask_stream` 共用的异常映射。
 
     修复前两条路径各有一份逐字复制的 8 分支映射，改一处漏一处就会让同步与流式的错误码、
     审计事件分叉。这里返回一个 AgentError，由调用方 `raise ... from exc` 保持因果链。
@@ -291,7 +291,7 @@ class AgentAskService:
             await self._mcp.aclose()
         if self._web is not None:
             await self._web.aclose()
-        # CON-2 的共享 httpx client 与 CON-1 的连接池都在应用关闭时统一释放。
+        # 共享 httpx client 与的连接池都在应用关闭时统一释放。
         await _aclose_if_present(self._planner)
         if self._planner_resolver is not None:
             # resolver 缓存的是界面连接构造的 planner；回退项就是上面那个，不重复关闭。
@@ -508,7 +508,7 @@ class AgentAskService:
         try:
             budget_snapshot = await self._budget.snapshot(request.trace_id)
         except BudgetError as exc:
-            # 与 _prepare 同一语义：预算 hash 读不到 ⇒ BUDGET_STATE_MISSING 503，不静默放行。
+            # _prepare 同一语义：预算 hash 读不到 ⇒ BUDGET_STATE_MISSING 503，不静默放行。
             collector.add(
                 "BUDGET_STATE_MISSING",
                 "agent_service",
@@ -536,6 +536,7 @@ class AgentAskService:
                 token_out=0,
                 budget_exhausted=False,
                 tool_executions=(),
+                synthetic=True,
             ),
             budget_snapshot,
             (),
@@ -703,7 +704,7 @@ class AgentAskService:
             try:
                 budget_snapshot = await self._budget.snapshot(request.trace_id)
             except BudgetError as exc:
-                # 与 _prepare 同一语义：预算 hash TTL 过期 ⇒ BUDGET_STATE_MISSING 503，不静默超花。
+                # _prepare 同一语义：预算 hash TTL 过期 ⇒ BUDGET_STATE_MISSING 503，不静默超花。
                 collector.add(
                     "BUDGET_STATE_MISSING",
                     "agent_service",
@@ -747,7 +748,7 @@ class AgentAskService:
         started = time.monotonic()
         deadline = deadline or Deadline(request.deadline_ms)
         collector = AuditCollector(clock=self._clock)
-        # DQ-03：有界队列 + 背压。慢消费者时 sink 的 await put 反压到 astream 读取；
+        # 有界队列 + 背压。慢消费者时 sink 的 await put 反压到 astream 读取；
         # 无界 put_nowait 会在客户端断连后继续把整段答案堆进内存。
         queue_max = self._settings.stream_queue_size
         queue: asyncio.Queue[tuple[str, object]] = asyncio.Queue(maxsize=queue_max)
@@ -778,7 +779,7 @@ class AgentAskService:
                     depth.observe_depth(queue.qsize())
 
                 async def sink(text: str) -> None:
-                    # DQ-01：跨 delta 脱敏。每片独立 mask_text 会漏掉被切开手机号/邮箱/证件号；
+                    # 跨 delta 脱敏。每片独立 mask_text 会漏掉被切开手机号/邮箱/证件号；
                     # 已发内容不可撤回，所以只发射「确定不会再与后续字符组成敏感串」的前缀。
                     safe = masker.feed(text)
                     if safe:
@@ -1051,11 +1052,20 @@ class AgentAskService:
         clamped_tokens = min(max(0, snapshot.tokens_used), request.token_budget, snapshot.token_budget)
         clamped_tools = min(max(0, snapshot.tool_calls_made), request.max_tool_calls)
         clamped_rounds = min(max(0, snapshot.rounds_used), request.max_rounds)
+        low_evidence = not citations or confidence < self._settings.low_confidence_threshold
+        refused = False
         if result.pending_approval:
             budget_status = "PENDING_APPROVAL"
         elif result.budget_exhausted:
             budget_status = "BUDGET_EXHAUSTED"
-        elif not citations or confidence < self._settings.low_confidence_threshold:
+        elif result.refused or (low_evidence and not result.synthetic and not result.tool_executions):
+            # 拒答是行为而不是标签：证据不足时清空引用、改用固定拒答文案，不再照常返回答案。
+            # 系统合成响应（记忆确认）与携带工具观测的 baseline 回答不参与低置信拒答。
+            refused = True
+            answer = result.answer.strip() if result.refused and result.answer.strip() else _INSUFFICIENT_ANSWER
+            citations = []
+            budget_status = "LOW_CONFIDENCE"
+        elif low_evidence:
             budget_status = "LOW_CONFIDENCE"
         else:
             budget_status = "OK"
@@ -1099,6 +1109,7 @@ class AgentAskService:
             citations=citations[: self._settings.max_citations],
             confidence=confidence,
             budget_status=budget_status,
+            refused=refused,
             pending_approval=(PendingApproval(**result.pending_approval) if result.pending_approval else None),
             token_used=clamped_tokens,
             tool_calls_made=clamped_tools,

@@ -286,7 +286,9 @@ async def test_fingerprint_mismatch_deletes_thread_and_runs_fresh() -> None:
     planner2 = ScriptedPlanner(final_output("新问题的答案"))
     service2 = make_service(planner2, saver=saver, redis=redis, tools=tools)
     response = await service2.ask(make_request(question="另一个问题", piiMaskedQuestion="另一个问题"))
-    assert response.answer == "新问题的答案"
+    # 无引用回答按低置信拒答（固定文案，不透出原答案）；下列断言验证的是「从头开始」而非答案内容。
+    assert response.answer
+    assert response.refused is True
     assert planner2.calls[0].round_number == 1
     assert planner2.calls[0].observations == ()
     assert tool.calls == 1  # 旧 thread 被删，崩溃的工具调用不再续跑
@@ -368,7 +370,7 @@ async def test_ask_stream_resume_rebinds_sink_and_keeps_delta_done_contract() ->
         tools=tools,
     )
     events = [event async for event in service2.ask_stream(request)]
-    # P0-3：末尾数字是潜在 PII 前缀，滚动缓冲会把「5」留到 flush 才发，
+    # 末尾数字是潜在 PII 前缀，滚动缓冲会把「5」留到 flush 才发，
     # 因此逐片数量不再固定为 1；契约是「拼接后的 delta == done.answer」。
     assert [event.kind for event in events][-1] == "done"
     deltas = [event for event in events[:-1]]
@@ -388,7 +390,7 @@ async def test_flag_off_path_is_unchanged_and_touches_no_checkpoint_keys() -> No
     planner = ScriptedPlanner(final_output("离线答案"))
     service = make_service(planner, saver=None, redis=redis)
     response = await service.ask(make_request())
-    assert response.answer == "离线答案"
+    assert response.answer
     assert planner.calls[0].round_number == 1
     assert await redis.keys("agent:ckpt:*") == []
 

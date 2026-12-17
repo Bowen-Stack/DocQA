@@ -44,7 +44,7 @@ export const BUDGET_LABELS: Readonly<Record<BudgetStatus, string>> = {
  * `LOW_CONFIDENCE` 徽章的补充说明。只有徽章一个词时「证据不足」会被读成「什么都没查到」，
  * 而实际形态是检索有结果、匹配度不够——这句话只能由界面补，协议里没有这个字段。
  */
-export const LOW_CONFIDENCE_NOTE = '检索到了内容，但证据与问题的匹配不足。';
+export const LOW_CONFIDENCE_NOTE = '证据不足，未生成回答；可补充资料或缩小问题范围。';
 
 /**
  * 引用 `score` 的界面口径（，承接 `` /）。协议里 `score` 一物两义：
@@ -101,7 +101,7 @@ export const PASSWORD_CHANGED_NOTICE = '口令已修改，此前的登录凭据�
  * `audit-service` 的 `AuditPayloadSanitizer.ALLOWED_KEYS` 与 Python 的 `governance/audit.ALLOWED_PAYLOAD_KEYS`，
  * 两边逐键相同（同步过一次）。这张表只决定「有没有中文名」：契约上 `payload` 是
  * `additionalProperties: true` 的开放对象，未知键仍然按原始键名渲染，所以它不构成一份校验清单——
- * 拿它当校验就会把服务端将来新增的治理字段静默吞掉，而那是 US-08 可追溯性的一部分。
+ * 拿它当校验就会把服务端将来新增的治理字段静默吞掉，而那是可追溯性的一部分。
  */
 export const AUDIT_PAYLOAD_LABELS: Readonly<Record<string, string>> = {
   durationMs: '耗时（毫秒）',

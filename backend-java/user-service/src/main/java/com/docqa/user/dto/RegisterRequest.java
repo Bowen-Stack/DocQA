@@ -20,7 +20,7 @@ public record RegisterRequest(
         @Pattern(regexp = "^[A-Za-z0-9][A-Za-z0-9-]{0,63}$")
         @Size(max = 64) String tenantSlug) {
 
-    /** 兼容 P0 的两参调用（测试与旧客户端）：不指定租户即默认租户。 */
+    /** 兼容的两参调用（测试与旧客户端）：不指定租户即默认租户。 */
     public RegisterRequest(String username, String password) {
         this(username, password, null);
     }

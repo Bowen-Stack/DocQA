@@ -3958,6 +3958,9 @@ components:
         cacheHit:
           type: boolean
           description: 缓存命中时 tokenUsed 为 0，但仍写 agent_execution。
+        refused:
+          type: boolean
+          description: 证据不足或命中拒答策略时为 true；此时 citations 为空且 budgetStatus 为 LOW_CONFIDENCE。
         idempotentReplay:
           type: boolean
           description: 同一 Idempotency-Key 且问题相同的重放。

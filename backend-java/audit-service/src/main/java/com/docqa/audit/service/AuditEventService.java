@@ -55,7 +55,7 @@ public class AuditEventService {
         }
         UUID tenantId = message.tenantId();
         if (tenantId == null) {
-            // 部署窗口内可能还有不带 tenantId 的在途旧消息；P0 存量数据全在默认租户，
+            // 部署窗口内可能还有不带 tenantId 的在途旧消息；存量数据全在默认租户，
             // 按默认租户收敛并告警，新消息必须携带 tenantId。
             LOGGER.warn(
                     "Audit event missing tenantId, falling back to default tenant: eventId={}", event.id());
@@ -88,7 +88,7 @@ public class AuditEventService {
                     "limit must be between 1 and " + properties.getQueryMaxLimit());
         }
         // 本查询目前没有 HTTP 入口：audit-service 是纯 MQ 消费者，管理面审计查询走
-        // agent-gateway 的 AdminAuditQueryService（已按 tenantId 过滤）。这是 §5.11 记录的有意
+        // agent-gateway 的 AdminAuditQueryService（已按 tenantId 过滤）。这是记录的有意
         // 边界——待本服务暴露按 traceId 的查询端点时，再让调用方传入 tenantId 一并收口；
         // 在此之前该方法仅服务于默认租户视图，不随写入侧的租户传播改动，避免凭空变更语义。
         return repository.findByTraceId(TenantContext.DEFAULT_TENANT_ID, normalizedTraceId, effectiveLimit);

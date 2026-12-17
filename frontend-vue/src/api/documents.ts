@@ -23,8 +23,8 @@ import { storagePrefix } from '../config/runtime';
 /**
  * 预签名分片地址的桶前缀。分片 PUT 必须走同源相对路径，才能同时保住
  * `connect-src 'self'`、「前端只用同源相对路径」这条红线，并免掉对象存储的 CORS 与 ETag 暴露配置。
- * CT-7：桶名改由运行时 window.__APP_CONFIG__ 提供（config.js，no-store），不再烘焙进产物；
- * storagePrefix() 内部按 S3 桶名规则白名单校验，保持下面的 startsWith 校验语义不变。
+ * 桶名改由运行时 window.__APP_CONFIG__ 提供（config.js，no-store），不再烘焙进产物；
+ * storagePrefix 内部按 S3 桶名规则白名单校验，保持下面的 startsWith 校验语义不变。
  */
 
 /** 单个分片上限 5MiB，10 片串行也远超业务请求的 20s 预算，因此分片通道单独放宽。 */

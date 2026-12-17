@@ -1,8 +1,8 @@
-"""S5 三臂 RAG 对照运行器（baseline / agentic / langchain）.
+"""三臂 RAG 对照运行器（baseline / agentic / langchain）.
 
 复用 `closed_loop.py` 的全部内部 helper（检索装配、逐题运行、汇总、比较），
 只在装配阶段多构造一个 langchain 臂的 `AgenticRagGraph`（LC 三组件），
-在逐题循环里多跑一次 `_run_loop`。口径与 S4 完全一致，不改终点/阈值/题集。
+在逐题循环里多跑一次 `_run_loop`。口径与完全一致，不改终点/阈值/题集。
 
 预注册协议：docs/02-design/rag-three-arm-protocol.md
 """
@@ -139,7 +139,7 @@ async def run_three_arm_eval(
     cmp_ba = cl._compare(baseline, agentic)
     cmp_la = cl._compare(agentic, langchain)
 
-    # 按预注册 §6 判定 langchain 臂（与 baseline 的 S4 判定独立）
+    # 判定 langchain 臂（与 baseline 的判定独立）
     mh_l = langchain["by_question_type"].get("multi_hop", {})
     mh_a = agentic["by_question_type"].get("multi_hop", {})
     regressions: list[str] = []
@@ -177,7 +177,7 @@ async def run_three_arm_eval(
         "comparison_agentic_vs_langchain": cmp_la,
         "decision": {
             "keep_langchain": keep,
-            "rule": "预注册 §6：langchain 主终点不低于 agentic、R@5 不回归、误拒≤0.10",
+            "rule": "langchain 主终点不低于 agentic、R@5 不回归、误拒≤0.10",
             "regressions": regressions,
         },
         "cost": usage,

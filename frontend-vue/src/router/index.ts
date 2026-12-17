@@ -46,7 +46,7 @@ router.beforeEach(async (to) => {
     return { name: 'login', query: { redirect: to.fullPath } };
   }
   /**
-   * `roles` 只有 `hydrate()` 之后才知道，所以这条判定必须排在会话就绪之后。
+   * `roles` 只有 `hydrate` 之后才知道，所以这条判定必须排在会话就绪之后。
    * 本地弹回只是「不让非管理员落在一个必然 403 的空页」，服务端对每个管理面操作的 ADMIN 校验
    * （403 `USR-FORBIDDEN-001`）才是最终判据，绕开前端守卫并不会多拿到一个字节的数据。
    */

@@ -1,6 +1,6 @@
-"""LangChain 组件层等价单测（S5 升级第 3 步）.
+"""LangChain 组件层等价单测（升级第 3 步）.
 
-验收（方案 §4.5）：
+验收：
 - `grep from langchain` 有真实命中（本文件与被测模块即为证据）；
 - parser 结果与 rag_llm._extract_json_object 逐字等价（含代码块容错）；
 - prompt system 文本逐字等于原常量（不删句不改写）；

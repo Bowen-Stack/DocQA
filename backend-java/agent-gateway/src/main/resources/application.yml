@@ -43,6 +43,12 @@ spring:
             uri: ${DOCQA_DOCUMENT_SERVICE_URI:http://127.0.0.1:8082}
             predicates:
               - Path=/api/v1/documents/**
+          # 管理面查询/记忆治理已下沉到 admin-service；网关只保留本地控制面
+          # （熔断、配额、模型连接、会话问答），不再持有这些管理面的服务与仓储。
+          - id: admin-service
+            uri: ${DOCQA_ADMIN_SERVICE_URI:http://127.0.0.1:8083}
+            predicates:
+              - Path=/api/v1/admin/ai/usage,/api/v1/admin/ai/usage/**,/api/v1/admin/audit/**,/api/v1/admin/observability,/api/v1/admin/observability/**,/api/v1/admin/ai/memories,/api/v1/admin/ai/memories/**
 
 management:
   endpoints:

@@ -27,7 +27,7 @@ public class PiiMasker {
     // 16~19 位连续数字候选；真正判定在 isBankCard（前缀 + Luhn），
     // 避免订单号/流水号这类长数字被一律当成卡号。
     private static final Pattern BANK_CARD = Pattern.compile("(?<!\\d)\\d{16,19}(?!\\d)");
-    // 中国护照：E/G/S/D/P + 8 位数字（2019 版及现行）。
+    // 国护照：E/G/S/D/P + 8 位数字（2019 版及现行）。
     private static final Pattern PASSPORT = Pattern.compile("(?<![A-Za-z0-9])[EGSDP]\\d{8}(?![A-Za-z0-9])");
     // 美式社保号 123-45-6789。
     private static final Pattern SSN = Pattern.compile("(?<!\\d)\\d{3}-\\d{2}-\\d{4}(?!\\d)");

@@ -42,7 +42,7 @@ import org.testcontainers.containers.MySQLContainer;
  *
  * <p><b>为什么用低权限账号跑迁移。</b>{@code ops/sql/README.md} 的约定是 {@code ss_migrator}
  * 只持有 schema 级 DDL 加 {@code flyway_schema_history} 的 DML，业务表写权限为零。这里把这份
- * 授权逐字复刻进容器（见 {@link #createMigratorAccount()}），于是任何把 DML 塞回迁移的改动都会
+ * 授权逐字复刻进容器（见 {@link #createMigratorAccount}），于是任何把 DML 塞回迁移的改动都会
  * 让本类以真实的 1142 错误变红，而不是靠一条正则去猜。
  *
  * <p><b>为什么先 baseline 再 migrate。</b>生产上 flyway 账本表由 DBA 预置，测试里没有这一步；
@@ -74,7 +74,7 @@ class MigrationOnRealMysqlTest {
     private static final String OWNER_USER = "container_owner";
     private static final String OWNER_PASSWORD = "owner-password";
     private static final String ROOT_USER = "root";
-    // 注意：MySQLContainer.configure() 会把 MYSQL_ROOT_PASSWORD 覆盖成 withPassword 的值，
+    // 注意：MySQLContainer.configure 会把 MYSQL_ROOT_PASSWORD 覆盖成 withPassword 的值，
     // 所以 root 的密码就是 OWNER_PASSWORD，单独再设 MYSQL_ROOT_PASSWORD 不会生效。
     private static final String ROOT_PASSWORD = OWNER_PASSWORD;
     private static final String MIGRATOR_USER = "ss_migrator";

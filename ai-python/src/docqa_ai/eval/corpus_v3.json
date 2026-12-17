@@ -1,0 +1,5315 @@
+{
+  "version": "3.0",
+  "name": "DocQA 多文档类型评测集 v3（法规 + 8 类业务/技术文档）",
+  "created_at": "2026-12-17",
+  "scope": "v2 已核验法规题（56 条） + 8 篇自建文档：员工手册、差旅报销制度、网关产品手册、支付回调故障复盘、年度财务报告、信息安全基线、数据合规指南、入职 SOP；覆盖单跳/多跳/数值/表格查询与无答案负例。",
+  "doc_types": [
+    "legal_statute",
+    "hr_policy",
+    "finance_policy",
+    "technical_manual",
+    "incident_report",
+    "financial_report",
+    "security_baseline",
+    "compliance_guide",
+    "runbook"
+  ],
+  "source_policy": "法规题逐字取自 v2 并保留原始 source_url；新增 8 篇文档为本项目自建评测语料（非真实企业文件、非外部法规），用于覆盖更多体裁、表格与跨文档干扰。",
+  "label_policy": "v2 法规题保持 human_label=true / human_verified；新增 190 题与 12 条负例为机器预标注（human_label=false / machine_prelabeled），需人工抽检后升级。",
+  "limitations": "新增文档为合成语料，不代表真实企业制度；未包含扫描件 OCR 版面；金标答案由原文句段抽取，存在按关键词匹配即可命中的风险，需结合 RAGAS 指标与人工抽检解读。",
+  "sources": 4,
+  "documents": [
+    {
+      "document_id": "labor-contract-law",
+      "title": "中华人民共和国劳动合同法（节选）",
+      "statute": "中华人民共和国劳动合同法",
+      "source_url": "https://www.mohrss.gov.cn/xxgk2020/fdzdgknr/zcfg/fl/202011/t20201102_394622.html",
+      "chunks": [
+        {
+          "chunk_id": "lcl-19",
+          "chunk_index": 0,
+          "article": "第十九条",
+          "kind": "article",
+          "text": "第十九条 劳动合同期限三个月以上不满一年的，试用期不得超过一个月；劳动合同期限一年以上不满三年的，试用期不得超过二个月；三年以上固定期限和无固定期限的劳动合同，试用期不得超过六个月。同一用人单位与同一劳动者只能约定一次试用期。以完成一定工作任务为期限的劳动合同或者劳动合同期限不满三个月的，不得约定试用期。试用期包含在劳动合同期限内。劳动合同仅约定试用期的，试用期不成立，该期限为劳动合同期限。"
+        },
+        {
+          "chunk_id": "lcl-20",
+          "chunk_index": 1,
+          "article": "第二十条",
+          "kind": "article",
+          "text": "第二十条 劳动者在试用期的工资不得低于本单位相同岗位最低档工资或者劳动合同约定工资的百分之八十，并不得低于用人单位所在地的最低工资标准。"
+        },
+        {
+          "chunk_id": "lcl-21",
+          "chunk_index": 2,
+          "article": "第二十一条",
+          "kind": "article",
+          "text": "第二十一条 在试用期中，除劳动者有本法第三十九条和第四十条第一项、第二项规定的情形外，用人单位不得解除劳动合同。用人单位在试用期解除劳动合同的，应当向劳动者说明理由。"
+        },
+        {
+          "chunk_id": "lcl-38",
+          "chunk_index": 3,
+          "article": "第三十八条",
+          "kind": "article",
+          "text": "第三十八条 用人单位有下列情形之一的，劳动者可以解除劳动合同：（一）未按照劳动合同约定提供劳动保护或者劳动条件的；（二）未及时足额支付劳动报酬的；（三）未依法为劳动者缴纳社会保险费的；（四）用人单位的规章制度违反法律、法规的规定，损害劳动者权益的；（五）因本法第二十六条第一款规定的情形致使劳动合同无效的；（六）法律、行政法规规定劳动者可以解除劳动合同的其他情形。用人单位以暴力、威胁或者非法限制人身自由的手段强迫劳动者劳动的，或者用人单位违章指挥、强令冒险作业危及劳动者人身安全的，劳动者可以立即解除劳动合同，不需事先告知用人单位。"
+        },
+        {
+          "chunk_id": "lcl-39",
+          "chunk_index": 4,
+          "article": "第三十九条",
+          "kind": "article",
+          "text": "第三十九条 劳动者有下列情形之一的，用人单位可以解除劳动合同：（一）在试用期间被证明不符合录用条件的；（二）严重违反用人单位的规章制度的；（三）严重失职，营私舞弊，给用人单位造成重大损害的；（四）劳动者同时与其他用人单位建立劳动关系，对完成本单位的工作任务造成严重影响，或者经用人单位提出，拒不改正的；（五）因本法第二十六条第一款第一项规定的情形致使劳动合同无效的；（六）被依法追究刑事责任的。"
+        },
+        {
+          "chunk_id": "lcl-40",
+          "chunk_index": 5,
+          "article": "第四十条",
+          "kind": "article",
+          "text": "第四十条 有下列情形之一的，用人单位提前三十日以书面形式通知劳动者本人或者额外支付劳动者一个月工资后，可以解除劳动合同：（一）劳动者患病或者非因工负伤，在规定的医疗期满后不能从事原工作，也不能从事由用人单位另行安排的工作的；（二）劳动者不能胜任工作，经过培训或者调整工作岗位，仍不能胜任工作的；（三）劳动合同订立时所依据的客观情况发生重大变化，致使劳动合同无法履行，经用人单位与劳动者协商，未能就变更劳动合同内容达成协议的。"
+        },
+        {
+          "chunk_id": "lcl-42",
+          "chunk_index": 6,
+          "article": "第四十二条",
+          "kind": "article",
+          "text": "第四十二条 劳动者有下列情形之一的，用人单位不得依照本法第四十条、第四十一条的规定解除劳动合同：（一）从事接触职业病危害作业的劳动者未进行离岗前职业健康检查，或者疑似职业病病人在诊断或者医学观察期间的；（二）在本单位患职业病或者因工负伤并被确认丧失或者部分丧失劳动能力的；（三）患病或者非因工负伤，在规定的医疗期内的；（四）女职工在孕期、产期、哺乳期的；（五）在本单位连续工作满十五年，且距法定退休年龄不足五年的；（六）法律、行政法规规定的其他情形。"
+        },
+        {
+          "chunk_id": "lcl-44",
+          "chunk_index": 7,
+          "article": "第四十四条",
+          "kind": "article",
+          "text": "第四十四条 有下列情形之一的，劳动合同终止：（一）劳动合同期满的；（二）劳动者开始依法享受基本养老保险待遇的；（三）劳动者死亡，或者被人民法院宣告死亡或者宣告失踪的；（四）用人单位被依法宣告破产的；（五）用人单位被吊销营业执照、责令关闭、撤销或者用人单位决定提前解散的；（六）法律、行政法规规定的其他情形。"
+        },
+        {
+          "chunk_id": "lcl-46",
+          "chunk_index": 8,
+          "article": "第四十六条",
+          "kind": "article",
+          "text": "第四十六条 有下列情形之一的，用人单位应当向劳动者支付经济补偿：（一）劳动者依照本法第三十八条规定解除劳动合同的；（二）用人单位依照本法第三十六条规定向劳动者提出解除劳动合同并与劳动者协商一致解除劳动合同的；（三）用人单位依照本法第四十条规定解除劳动合同的；（四）用人单位依照本法第四十一条第一款规定解除劳动合同的；（五）除用人单位维持或者提高劳动合同约定条件续订劳动合同，劳动者不同意续订的情形外，依照本法第四十四条第一项规定终止固定期限劳动合同的；（六）依照本法第四十四条第四项、第五项规定终止劳动合同的；（七）法律、行政法规规定的其他情形。"
+        },
+        {
+          "chunk_id": "lcl-47",
+          "chunk_index": 9,
+          "article": "第四十七条",
+          "kind": "article",
+          "text": "第四十七条 经济补偿按劳动者在本单位工作的年限，每满一年支付一个月工资的标准向劳动者支付。六个月以上不满一年的，按一年计算；不满六个月的，向劳动者支付半个月工资的经济补偿。劳动者月工资高于用人单位所在直辖市、设区的市级人民政府公布的本地区上年度职工月平均工资三倍的，向其支付经济补偿的标准按职工月平均工资三倍的数额支付，向其支付经济补偿的年限最高不超过十二年。本条所称月工资是指劳动者在劳动合同解除或者终止前十二个月的平均工资。"
+        },
+        {
+          "chunk_id": "lcl-48",
+          "chunk_index": 10,
+          "article": "第四十八条",
+          "kind": "article",
+          "text": "第四十八条 用人单位违反本法规定解除或者终止劳动合同，劳动者要求继续履行劳动合同的，用人单位应当继续履行；劳动者不要求继续履行劳动合同或者劳动合同已经不能继续履行的，用人单位应当依照本法第八十七条规定支付赔偿金。"
+        },
+        {
+          "chunk_id": "lcl-82",
+          "chunk_index": 11,
+          "article": "第八十二条",
+          "kind": "article",
+          "text": "第八十二条 用人单位自用工之日起超过一个月不满一年未与劳动者订立书面劳动合同的，应当向劳动者每月支付二倍的工资。用人单位违反本法规定不与劳动者订立无固定期限劳动合同的，自应当订立无固定期限劳动合同之日起向劳动者每月支付二倍的工资。"
+        },
+        {
+          "chunk_id": "lcl-87",
+          "chunk_index": 12,
+          "article": "第八十七条",
+          "kind": "article",
+          "text": "第八十七条 用人单位违反本法规定解除或者终止劳动合同的，应当依照本法第四十七条规定的经济补偿标准的二倍向劳动者支付赔偿金。"
+        }
+      ]
+    },
+    {
+      "document_id": "individual-income-tax",
+      "title": "中华人民共和国个人所得税法（节选）",
+      "statute": "中华人民共和国个人所得税法",
+      "source_url": "https://guangxi.chinatax.gov.cn/zcwj/zxwj/201809/t20180914_254766.html",
+      "chunks": [
+        {
+          "chunk_id": "pit-3",
+          "chunk_index": 0,
+          "article": "第三条",
+          "kind": "article",
+          "text": "第三条 个人所得税的税率：（一）综合所得，适用百分之三至百分之四十五的超额累进税率；（二）经营所得，适用百分之五至百分之三十五的超额累进税率；（三）利息、股息、红利所得，财产租赁所得，财产转让所得和偶然所得，适用比例税率，税率为百分之二十。"
+        },
+        {
+          "chunk_id": "pit-6",
+          "chunk_index": 1,
+          "article": "第六条",
+          "kind": "article",
+          "text": "第六条 应纳税所得额的计算：（一）居民个人的综合所得，以每一纳税年度的收入额减除费用六万元以及专项扣除、专项附加扣除和依法确定的其他扣除后的余额，为应纳税所得额。"
+        },
+        {
+          "chunk_id": "pit-rate-table-1",
+          "chunk_index": 2,
+          "article": "个人所得税税率表一（综合所得适用）",
+          "kind": "table",
+          "is_table": true,
+          "text": "个人所得税税率表一（综合所得适用）级数 | 全年应纳税所得额 | 税率(%) | 速算扣除数：1 | 不超过36000元的 | 3 | 0；2 | 超过36000元至144000元的部分 | 10 | 2520；3 | 超过144000元至300000元的部分 | 20 | 16920；4 | 超过300000元至420000元的部分 | 25 | 31920；5 | 超过420000元至660000元的部分 | 30 | 52920；6 | 超过660000元至960000元的部分 | 35 | 85920；7 | 超过960000元的部分 | 45 | 181920。"
+        },
+        {
+          "chunk_id": "pit-rate-table-2",
+          "chunk_index": 3,
+          "article": "个人所得税税率表二（经营所得适用）",
+          "kind": "table",
+          "is_table": true,
+          "text": "个人所得税税率表二（经营所得适用）级数 | 全年应纳税所得额 | 税率(%) | 速算扣除数：1 | 不超过30000元的 | 5 | 0；2 | 超过30000元至90000元的部分 | 10 | 1500；3 | 超过90000元至300000元的部分 | 20 | 10500；4 | 超过300000元至500000元的部分 | 30 | 40500；5 | 超过500000元的部分 | 35 | 65500。"
+        }
+      ]
+    },
+    {
+      "document_id": "civil-code",
+      "title": "中华人民共和国民法典（节选）",
+      "statute": "中华人民共和国民法典",
+      "source_url": "https://www.gov.cn/xinwen/2020-06/01/content_5516649.htm",
+      "chunks": [
+        {
+          "chunk_id": "civ-1064",
+          "chunk_index": 0,
+          "article": "第一千零六十四条",
+          "kind": "article",
+          "text": "第一千零六十四条 夫妻双方共同签名或者夫妻一方事后追认等共同意思表示所负的债务，以及夫妻一方在婚姻关系存续期间以个人名义为家庭日常生活需要所负的债务，属于夫妻共同债务。夫妻一方在婚姻关系存续期间以个人名义超出家庭日常生活需要所负的债务，不属于夫妻共同债务；但是，债权人能够证明该债务用于夫妻共同生活、共同生产经营或者基于夫妻双方共同意思表示的除外。"
+        },
+        {
+          "chunk_id": "civ-1089",
+          "chunk_index": 1,
+          "article": "第一千零八十九条",
+          "kind": "article",
+          "text": "第一千零八十九条 离婚时，夫妻共同债务应当共同偿还。共同财产不足清偿或者财产归各自所有的，由双方协议清偿；协议不成的，由人民法院判决。"
+        }
+      ]
+    },
+    {
+      "document_id": "road-traffic-law",
+      "title": "中华人民共和国道路交通安全法（节选）",
+      "statute": "中华人民共和国道路交通安全法",
+      "source_url": "https://www.gov.cn/flfg/2011-04/23/content_1850798.htm",
+      "chunks": [
+        {
+          "chunk_id": "traf-91",
+          "chunk_index": 0,
+          "article": "第九十一条",
+          "kind": "article",
+          "text": "第九十一条 饮酒后驾驶机动车的，处暂扣六个月机动车驾驶证，并处一千元以上二千元以下罚款。因饮酒后驾驶机动车被处罚，再次饮酒后驾驶机动车的，处十日以下拘留，并处一千元以上二千元以下罚款，吊销机动车驾驶证。醉酒驾驶机动车的，由公安机关交通管理部门约束至酒醒，吊销机动车驾驶证，依法追究刑事责任；五年内不得重新取得机动车驾驶证。"
+        }
+      ]
+    },
+    {
+      "document_id": "distractor-labor",
+      "title": "劳动合同实务问答（干扰文档）",
+      "statute": null,
+      "source_url": null,
+      "chunks": [
+        {
+          "chunk_id": "dist-labor-0",
+          "chunk_index": 0,
+          "article": null,
+          "kind": "faq",
+          "text": "劳动者主动辞职的，用人单位无需支付经济补偿金，但用人单位拖欠工资或者未依法缴纳社会保险费的除外。"
+        },
+        {
+          "chunk_id": "dist-labor-1",
+          "chunk_index": 1,
+          "article": null,
+          "kind": "faq",
+          "text": "试用期工资不得低于本单位相同岗位最低档工资或者劳动合同约定工资的百分之八十，并不得低于当地最低工资标准。"
+        },
+        {
+          "chunk_id": "dist-labor-2",
+          "chunk_index": 2,
+          "article": null,
+          "kind": "faq",
+          "text": "用人单位单方解除劳动合同，应当事先将理由通知工会；违反法律规定的，应当向劳动者支付赔偿金。"
+        }
+      ]
+    },
+    {
+      "document_id": "distractor-traffic",
+      "title": "交通事故处理指南（干扰文档）",
+      "statute": null,
+      "source_url": null,
+      "chunks": [
+        {
+          "chunk_id": "dist-traf-0",
+          "chunk_index": 0,
+          "article": null,
+          "kind": "faq",
+          "text": "发生交通事故后当事人应当保护现场，抢救受伤人员，并立即报告执勤的交通警察或者公安机关交通管理部门。"
+        },
+        {
+          "chunk_id": "dist-traf-1",
+          "chunk_index": 1,
+          "article": null,
+          "kind": "faq",
+          "text": "机动车之间发生交通事故的，由有过错的一方承担赔偿责任；双方都有过错的，按照各自过错的比例分担责任。"
+        },
+        {
+          "chunk_id": "dist-traf-2",
+          "chunk_index": 2,
+          "article": null,
+          "kind": "faq",
+          "text": "饮酒后驾驶机动车发生交通事故的，保险公司在交强险责任限额范围内垫付抢救费用，并有权向致害人追偿。"
+        }
+      ]
+    },
+    {
+      "document_id": "employee-handbook",
+      "title": "员工手册（2026 版）",
+      "doc_type": "hr_policy",
+      "chunks": [
+        {
+          "chunk_id": "eh-01",
+          "chunk_index": 0,
+          "kind": "section",
+          "text": "本手册适用于公司全体正式员工与试用期员工，实习生、劳务派遣人员参照执行。"
+        },
+        {
+          "chunk_id": "eh-02",
+          "chunk_index": 1,
+          "kind": "section",
+          "text": "公司实行标准工时制：工作时间为 9:00 至 18:00，午休 12:00 至 13:00；弹性打卡范围为 8:30 至 10:00，每日有效工时 8 小时，每周 40 小时。"
+        },
+        {
+          "chunk_id": "eh-03",
+          "chunk_index": 2,
+          "kind": "section",
+          "text": "远程办公每月最多 4 个工作日，需提前 1 个工作日在 OA 提交申请并经直属主管批准；连续远程办公不得超过 3 个工作日。"
+        },
+        {
+          "chunk_id": "eh-04",
+          "chunk_index": 3,
+          "kind": "section",
+          "text": "年假标准：入职满 1 年不满 10 年的员工每年 5 天；满 10 年不满 20 年每年 10 天；满 20 年及以上每年 15 天。年假以自然年计算，未休年假可顺延至次年 3 月 31 日，逾期作废。"
+        },
+        {
+          "chunk_id": "eh-05",
+          "chunk_index": 4,
+          "kind": "section",
+          "text": "连续病假 3 天以上须提供二级及以上医院出具的诊断证明；病假工资按基本工资的 80% 计发，且不低于当地最低工资标准的 80%。"
+        },
+        {
+          "chunk_id": "eh-06",
+          "chunk_index": 5,
+          "kind": "section",
+          "text": "事假按小时申请，全年累计不超过 10 个工作日，事假期间不计发工资。"
+        },
+        {
+          "chunk_id": "eh-07",
+          "chunk_index": 6,
+          "kind": "section",
+          "text": "加班须提前在 OA 提交加班申请。工作日延时加班按 1.5 倍、休息日加班按 2 倍、法定节假日加班按 3 倍支付加班费或安排调休；调休须在 6 个月内使用。"
+        },
+        {
+          "chunk_id": "eh-08",
+          "chunk_index": 7,
+          "kind": "section",
+          "text": "迟到或早退 30 分钟以内每次扣减当月绩效 0.5 分；月度累计 3 次及以上给予书面警告。旷工 1 天扣发 3 天工资，连续旷工 3 天视为严重违纪。"
+        },
+        {
+          "chunk_id": "eh-09",
+          "chunk_index": 8,
+          "kind": "section",
+          "text": "试用期规定：三年以上固定期限及无固定期限劳动合同试用期不超过 6 个月；一年以上不满三年不超过 2 个月；三个月以上不满一年不超过 1 个月。试用期工资不低于转正工资的 80%。"
+        },
+        {
+          "chunk_id": "eh-10",
+          "chunk_index": 9,
+          "kind": "section",
+          "text": "费用审批权限：单笔 5,000 元以下由部门负责人审批；5,000 元（含）至 20,000 元由分管副总裁审批；20,000 元（含）以上由总裁审批。"
+        },
+        {
+          "chunk_id": "eh-11",
+          "chunk_index": 10,
+          "kind": "section",
+          "text": "员工及近亲属不得与公司进行未披露的商业交易；收到价值超过 200 元的礼品，须在 5 个工作日内向合规部申报。"
+        },
+        {
+          "chunk_id": "eh-12",
+          "chunk_index": 11,
+          "kind": "section",
+          "text": "请假审批权限：3 天以内由直属主管审批；3 天（含）至 7 天由部门负责人审批；7 天（含）以上由分管副总裁审批。"
+        }
+      ]
+    },
+    {
+      "document_id": "travel-expense-policy",
+      "title": "差旅与费用报销制度（2026 版）",
+      "doc_type": "finance_policy",
+      "chunks": [
+        {
+          "chunk_id": "tx-01",
+          "chunk_index": 0,
+          "kind": "section",
+          "text": "本制度适用于全体员工因公出差。差旅费用遵循事前审批、据实报销、超标自理的原则；出差前须在 OA 提交出差申请并获得批准。"
+        },
+        {
+          "chunk_id": "tx-02",
+          "chunk_index": 1,
+          "kind": "section",
+          "text": "住宿标准：一线城市（北京、上海、广州、深圳）每人每晚不超过 600 元；省会城市及计划单列市每人每晚不超过 450 元；其他城市每人每晚不超过 350 元。"
+        },
+        {
+          "chunk_id": "tx-03",
+          "chunk_index": 2,
+          "kind": "section",
+          "text": "乘坐飞机原则上为经济舱；单程飞行时间超过 4 小时，或职级为总监及以上的，可乘坐公务舱。机票须通过公司商旅平台预订。"
+        },
+        {
+          "chunk_id": "tx-04",
+          "chunk_index": 3,
+          "kind": "section",
+          "text": "乘坐火车原则上为高铁/动车二等座；夜间乘车超过 6 小时，或总监及以上可乘坐一等座；普通列车标准为硬卧。"
+        },
+        {
+          "chunk_id": "tx-05",
+          "chunk_index": 4,
+          "kind": "section",
+          "text": "出差期间市内交通优先选择公共交通，单日不超过 100 元凭票报销；22:00 至次日 6:00 期间可乘坐出租车。"
+        },
+        {
+          "chunk_id": "tx-06",
+          "chunk_index": 5,
+          "kind": "section",
+          "text": "出差期间餐补为每人每天 120 元，按自然日计算；已享受会议餐或业务招待餐的餐次，不再重复享受餐补。"
+        },
+        {
+          "chunk_id": "tx-07",
+          "chunk_index": 6,
+          "kind": "section",
+          "text": "报销须在出差结束后 15 个工作日内提交；超过 30 天的报销单须由财务总监特批。"
+        },
+        {
+          "chunk_id": "tx-08",
+          "chunk_index": 7,
+          "kind": "section",
+          "text": "报销需提供发票原件或电子发票、行程单、出差审批单编号；单张发票金额超过 1,000 元的，须附消费明细。"
+        },
+        {
+          "chunk_id": "tx-09",
+          "chunk_index": 8,
+          "kind": "section",
+          "text": "业务招待须提前申请：人均不超过 150 元，单次总额不超过 3,000 元；白酒类费用不得报销。"
+        },
+        {
+          "chunk_id": "tx-10",
+          "chunk_index": 9,
+          "kind": "section",
+          "text": "出差借款须在归来后 10 个工作日内冲销；逾期未冲销的，从当月工资中扣回。"
+        },
+        {
+          "chunk_id": "tx-11",
+          "chunk_index": 10,
+          "kind": "section",
+          "text": "因客观原因超标的，须在报销单中注明原因并经分管副总裁批准，否则超标部分由个人自理。"
+        }
+      ]
+    },
+    {
+      "document_id": "gateway-manual",
+      "title": "DocQA 网关产品手册 v3.2",
+      "doc_type": "technical_manual",
+      "chunks": [
+        {
+          "chunk_id": "gw-01",
+          "chunk_index": 0,
+          "kind": "section",
+          "text": "网关基于 Spring Cloud Gateway MVC 实现，负责统一鉴权、限流、路由转发与审计；下游为 Python 推理服务与 Java 文档服务。"
+        },
+        {
+          "chunk_id": "gw-02",
+          "chunk_index": 1,
+          "kind": "section",
+          "text": "网关默认监听 8080 端口，管理端口为 9090；健康检查路径为管理端口下的 /actuator/health，业务接口统一使用 /api/v1 前缀。"
+        },
+        {
+          "chunk_id": "gw-03",
+          "chunk_index": 2,
+          "kind": "section",
+          "text": "默认按租户令牌桶限流 100 QPS，突发容量 200；触发限流返回 HTTP 429，并在响应头携带 Retry-After。"
+        },
+        {
+          "chunk_id": "gw-04",
+          "chunk_index": 3,
+          "kind": "section",
+          "text": "上游默认连接超时 2 秒，读超时 30 秒；文档解析接口单独配置读超时 120 秒。"
+        },
+        {
+          "chunk_id": "gw-05",
+          "chunk_index": 4,
+          "kind": "section",
+          "text": "仅对 GET 请求以及 502、503、504 响应重试，最多 2 次，指数退避从 200ms 起步；POST 请求不自动重试。"
+        },
+        {
+          "chunk_id": "gw-06",
+          "chunk_index": 5,
+          "kind": "section",
+          "text": "连续 20 次失败或错误率超过 50% 时触发熔断，熔断持续 30 秒后进入半开状态探测。"
+        },
+        {
+          "chunk_id": "gw-07",
+          "chunk_index": 6,
+          "kind": "table",
+          "text": "错误码 | 含义\n40001 | 参数错误\n40101 | 未认证\n40301 | 无权限\n42901 | 触发限流\n50001 | 上游异常\n50401 | 上游超时",
+          "is_table": true
+        },
+        {
+          "chunk_id": "gw-08",
+          "chunk_index": 7,
+          "kind": "section",
+          "text": "路由按 /api/v1 与 /api/v2 并行发布，旧版本在弃用公告 90 天后下线；灰度流量通过请求头 X-Canary: true 引流 5%。"
+        },
+        {
+          "chunk_id": "gw-09",
+          "chunk_index": 8,
+          "kind": "section",
+          "text": "访问日志保留 30 天，审计日志保留 180 天；请求头 X-Request-Id 贯穿全链路，客户端未携带时由网关生成 UUID。"
+        },
+        {
+          "chunk_id": "gw-10",
+          "chunk_index": 9,
+          "kind": "section",
+          "text": "生产环境至少部署 3 个副本，滚动更新使用 maxUnavailable=0、maxSurge=1；就绪探针连续失败 3 次后移除流量。"
+        },
+        {
+          "chunk_id": "gw-11",
+          "chunk_index": 10,
+          "kind": "section",
+          "text": "路由配置存放在配置中心，变更后 10 秒内生效，无需重启网关。"
+        },
+        {
+          "chunk_id": "gw-12",
+          "chunk_index": 11,
+          "kind": "section",
+          "text": "发布异常时执行回滚脚本，可在 2 分钟内切回上一稳定版本。"
+        }
+      ]
+    },
+    {
+      "document_id": "payment-incident",
+      "title": "2026-11-08 支付回调超时故障复盘报告",
+      "doc_type": "incident_report",
+      "chunks": [
+        {
+          "chunk_id": "pi-01",
+          "chunk_index": 0,
+          "kind": "section",
+          "text": "2026 年 11 月 8 日 14:05 至 14:47，支付回调服务出现超时故障，影响 12,300 笔回调，其中 860 笔延迟超过 5 分钟；未造成资金损失。"
+        },
+        {
+          "chunk_id": "pi-02",
+          "chunk_index": 1,
+          "kind": "section",
+          "text": "14:02 发布 v2.31.0；14:05 监控告警回调 P99 超过 8 秒；14:18 定位数据库连接池耗尽；14:32 执行回滚；14:47 指标恢复正常。"
+        },
+        {
+          "chunk_id": "pi-03",
+          "chunk_index": 2,
+          "kind": "section",
+          "text": "根因是新版本将数据库连接池最大连接数从 50 调整为 20，同时新增回调重试线程池（32 线程），高并发下连接等待队列堆积。"
+        },
+        {
+          "chunk_id": "pi-04",
+          "chunk_index": 3,
+          "kind": "section",
+          "text": "重试线程池与业务线程共用同一个数据库连接池，未做资源隔离。"
+        },
+        {
+          "chunk_id": "pi-05",
+          "chunk_index": 4,
+          "kind": "section",
+          "text": "影响范围为支付回调延迟与前端订单状态更新滞后；退款与对账任务未受影响。"
+        },
+        {
+          "chunk_id": "pi-06",
+          "chunk_index": 5,
+          "kind": "section",
+          "text": "处置措施：回滚至 v2.30.4；临时将连接池调回 50；对延迟回调按幂等键补发。"
+        },
+        {
+          "chunk_id": "pi-07",
+          "chunk_index": 6,
+          "kind": "section",
+          "text": "短期改进：增加连接池使用率超过 80% 的告警；回调线程池使用独立连接池；发布前压测必须覆盖回调峰值的 1.5 倍。"
+        },
+        {
+          "chunk_id": "pi-08",
+          "chunk_index": 7,
+          "kind": "section",
+          "text": "长期改进：建立容量评审机制，核心参数变更需 SRE 审批；每季度开展一次故障演练。"
+        },
+        {
+          "chunk_id": "pi-09",
+          "chunk_index": 8,
+          "kind": "section",
+          "text": "复盘会议于 2026-11-10 召开，责任团队为后端组；跟踪 Issue 为 PAY-2048，截止日期为 2026-12-15。"
+        },
+        {
+          "chunk_id": "pi-10",
+          "chunk_index": 9,
+          "kind": "section",
+          "text": "经验教训：不要在同一发布中同时调整连接池与新增线程池；变更单必须附容量评估。"
+        }
+      ]
+    },
+    {
+      "document_id": "annual-report-2025",
+      "title": "星河科技 2025 年度财务报告（节选）",
+      "doc_type": "financial_report",
+      "chunks": [
+        {
+          "chunk_id": "ar-01",
+          "chunk_index": 0,
+          "kind": "section",
+          "text": "2025 年度公司实现营业收入 18.6 亿元，同比增长 22.4%；其中云服务收入 11.2 亿元，占营业收入的 60.2%。"
+        },
+        {
+          "chunk_id": "ar-02",
+          "chunk_index": 1,
+          "kind": "section",
+          "text": "2025 年归属于母公司股东的净利润为 2.34 亿元，同比增长 18.7%；毛利率为 61.5%，较上年提升 2.1 个百分点。"
+        },
+        {
+          "chunk_id": "ar-03",
+          "chunk_index": 2,
+          "kind": "section",
+          "text": "研发费用 4.12 亿元，同比增长 31.5%，占营业收入的 22.2%；销售费用 2.05 亿元，管理费用 1.18 亿元。"
+        },
+        {
+          "chunk_id": "ar-04",
+          "chunk_index": 3,
+          "kind": "section",
+          "text": "经营活动产生的现金流量净额为 3.05 亿元，同比增长 12.0%；期末现金及现金等价物余额 7.8 亿元。"
+        },
+        {
+          "chunk_id": "ar-05",
+          "chunk_index": 4,
+          "kind": "section",
+          "text": "报告期末总资产 32.4 亿元，总负债 11.7 亿元，资产负债率为 36.1%。"
+        },
+        {
+          "chunk_id": "ar-06",
+          "chunk_index": 5,
+          "kind": "table",
+          "text": "季度 | 营业收入（亿元）\nQ1 | 3.8\nQ2 | 4.3\nQ3 | 4.9\nQ4 | 5.6\n合计 | 18.6",
+          "is_table": true
+        },
+        {
+          "chunk_id": "ar-07",
+          "chunk_index": 6,
+          "kind": "table",
+          "text": "季度 | 归母净利润（亿元）\nQ1 | 0.42\nQ2 | 0.51\nQ3 | 0.63\nQ4 | 0.78\n合计 | 2.34",
+          "is_table": true
+        },
+        {
+          "chunk_id": "ar-08",
+          "chunk_index": 7,
+          "kind": "section",
+          "text": "付费企业客户 12,800 家，同比增长 26.7%；净收入留存率（NRR）为 118%；年客单价（ARPU）为 8.75 万元。"
+        },
+        {
+          "chunk_id": "ar-09",
+          "chunk_index": 8,
+          "kind": "section",
+          "text": "研发人员 1,260 人，占总员工人数的 48%；全年新增发明专利 37 项，累计拥有发明专利 142 项。"
+        },
+        {
+          "chunk_id": "ar-10",
+          "chunk_index": 9,
+          "kind": "section",
+          "text": "前五大客户收入占比为 31%，存在客户集中风险；海外收入占比 9%，汇率波动可能对利润产生影响。"
+        },
+        {
+          "chunk_id": "ar-11",
+          "chunk_index": 10,
+          "kind": "section",
+          "text": "分业务看，云服务毛利率为 68.0%，行业解决方案毛利率为 46.5%。"
+        },
+        {
+          "chunk_id": "ar-12",
+          "chunk_index": 11,
+          "kind": "section",
+          "text": "公司预计 2026 年营业收入增长 18% 至 23%，研发费用率维持在 20% 至 24% 之间。"
+        }
+      ]
+    },
+    {
+      "document_id": "security-baseline",
+      "title": "信息安全基线规范 v2.0",
+      "doc_type": "security_baseline",
+      "chunks": [
+        {
+          "chunk_id": "sb-01",
+          "chunk_index": 0,
+          "kind": "section",
+          "text": "内部系统密码长度至少 12 位，须包含大小写字母、数字、特殊字符中的至少三类；每 90 天更换一次，且不得与最近 5 次使用过的密码重复。"
+        },
+        {
+          "chunk_id": "sb-02",
+          "chunk_index": 1,
+          "kind": "section",
+          "text": "所有生产环境管理后台与 VPN 必须启用多因素认证；远程访问生产数据库必须经过堡垒机并开启会话录制。"
+        },
+        {
+          "chunk_id": "sb-03",
+          "chunk_index": 2,
+          "kind": "section",
+          "text": "权限管理遵循最小权限与职责分离原则；权限申请需直属主管与资源所有者双审批；离职员工账号须在离职当日 18:00 前禁用。"
+        },
+        {
+          "chunk_id": "sb-04",
+          "chunk_index": 3,
+          "kind": "section",
+          "text": "安全审计日志须集中存储不少于 180 天并防篡改；特权操作日志保留 1 年。"
+        },
+        {
+          "chunk_id": "sb-05",
+          "chunk_index": 4,
+          "kind": "section",
+          "text": "漏洞修复时限：高危漏洞 7 天内修复，中危漏洞 30 天内修复，低危漏洞 90 天内修复；超期须走风险接受审批。"
+        },
+        {
+          "chunk_id": "sb-06",
+          "chunk_index": 5,
+          "kind": "section",
+          "text": "生产服务器操作系统补丁在每月第一个周末的维护窗口更新；紧急补丁须在 24 小时内完成评估、72 小时内完成修复。"
+        },
+        {
+          "chunk_id": "sb-07",
+          "chunk_index": 6,
+          "kind": "section",
+          "text": "数据分为公开、内部、秘密、机密四个级别；机密数据禁止存放在个人网盘或未加密的移动介质中。"
+        },
+        {
+          "chunk_id": "sb-08",
+          "chunk_index": 7,
+          "kind": "section",
+          "text": "传输层须使用 TLS 1.2 及以上版本；存储的敏感数据使用 AES-256 加密；密钥每 12 个月轮换一次。"
+        },
+        {
+          "chunk_id": "sb-09",
+          "chunk_index": 8,
+          "kind": "section",
+          "text": "第三方供应商接入前须完成安全评估；合同须包含数据保护条款与审计权；每年复评一次。"
+        },
+        {
+          "chunk_id": "sb-10",
+          "chunk_index": 9,
+          "kind": "section",
+          "text": "安全事件须在发现后 1 小时内上报安全团队；重大事件须在 4 小时内报告监管机构（如适用）。"
+        }
+      ]
+    },
+    {
+      "document_id": "privacy-compliance",
+      "title": "数据合规与隐私保护指南",
+      "doc_type": "compliance_guide",
+      "chunks": [
+        {
+          "chunk_id": "pc-01",
+          "chunk_index": 0,
+          "kind": "section",
+          "text": "本指南适用于公司收集、存储、使用、共享、删除个人信息与业务数据的全部活动，覆盖中国境内业务以及跨境传输场景。"
+        },
+        {
+          "chunk_id": "pc-02",
+          "chunk_index": 1,
+          "kind": "section",
+          "text": "处理个人信息应具备同意、履行合同所必需、履行法定义务、公共利益等合法性基础之一；处理敏感个人信息须取得单独同意并说明必要性。"
+        },
+        {
+          "chunk_id": "pc-03",
+          "chunk_index": 2,
+          "kind": "section",
+          "text": "收集个人信息应遵循最小必要原则，不得收集与业务无关的信息；App 不得因用户拒绝非必要权限而拒绝提供基本服务。"
+        },
+        {
+          "chunk_id": "pc-04",
+          "chunk_index": 3,
+          "kind": "section",
+          "text": "个人信息保存期限为实现处理目的所必要的最短时间；订单信息自交易完成之日起保存 3 年；账号注销后 15 个工作日内删除或匿名化。"
+        },
+        {
+          "chunk_id": "pc-05",
+          "chunk_index": 4,
+          "kind": "section",
+          "text": "向境外提供个人信息须开展安全评估或签订标准合同并备案；处理不足 10 万人个人信息的可订立标准合同；重要数据出境一律须申报安全评估。"
+        },
+        {
+          "chunk_id": "pc-06",
+          "chunk_index": 5,
+          "kind": "section",
+          "text": "发生或可能发生个人信息泄露、篡改、丢失的，应立即启动应急响应，并在 24 小时内向监管部门报告，同时通知受影响个人。"
+        },
+        {
+          "chunk_id": "pc-07",
+          "chunk_index": 6,
+          "kind": "section",
+          "text": "委托第三方处理个人信息须签订数据处理协议，明确处理目的、期限、方式、信息种类与安全措施；受托方不得转委托。"
+        },
+        {
+          "chunk_id": "pc-08",
+          "chunk_index": 7,
+          "kind": "section",
+          "text": "个人有权查阅、复制、更正、补充、删除其个人信息；公司应在收到请求后 15 个工作日内答复。"
+        },
+        {
+          "chunk_id": "pc-09",
+          "chunk_index": 8,
+          "kind": "section",
+          "text": "隐私政策须使用清晰易懂的语言；涉及处理目的、方式、信息种类变化的，应重新取得同意；隐私政策每年至少复核一次。"
+        },
+        {
+          "chunk_id": "pc-10",
+          "chunk_index": 9,
+          "kind": "section",
+          "text": "全体员工每年至少参加 1 次数据合规培训；合规部每半年开展一次数据安全审计，并形成整改清单。"
+        }
+      ]
+    },
+    {
+      "document_id": "onboarding-runbook",
+      "title": "新员工入职与账号开通 SOP",
+      "doc_type": "runbook",
+      "chunks": [
+        {
+          "chunk_id": "ob-01",
+          "chunk_index": 0,
+          "kind": "section",
+          "text": "入职流程分为五步：HR 建档、签订合同、IT 开通账号、部门导师分配、入职培训；全流程原则上在 3 个工作日内完成。"
+        },
+        {
+          "chunk_id": "ob-02",
+          "chunk_index": 1,
+          "kind": "section",
+          "text": "新员工须在报到当天提交身份证复印件、学历学位证书、离职证明、银行卡信息以及一寸照片 2 张。"
+        },
+        {
+          "chunk_id": "ob-03",
+          "chunk_index": 2,
+          "kind": "section",
+          "text": "账号在收到 HR 入职通知后 1 个工作日内开通；默认开通邮箱、OA 与代码仓库只读权限；生产权限需单独申请。"
+        },
+        {
+          "chunk_id": "ob-04",
+          "chunk_index": 3,
+          "kind": "section",
+          "text": "研发岗位默认配备 16GB 内存、512GB 硬盘的笔记本电脑；行政与销售岗位配备轻薄本；设备领用须在资产系统登记。"
+        },
+        {
+          "chunk_id": "ob-05",
+          "chunk_index": 4,
+          "kind": "section",
+          "text": "新员工须在入职首月完成 8 门必修课（含信息安全、数据合规），考核 80 分及以上为通过；未通过者须在 5 个工作日内补考。"
+        },
+        {
+          "chunk_id": "ob-06",
+          "chunk_index": 5,
+          "kind": "section",
+          "text": "每位新员工指定 1 名导师，导师每月至少进行 1 次一对一沟通；试用期评估分别在第 30 天、第 60 天、第 90 天进行。"
+        },
+        {
+          "chunk_id": "ob-07",
+          "chunk_index": 6,
+          "kind": "section",
+          "text": "工牌在报到当天办理；门禁权限按工位所在楼层开通，访客区域默认不开通。"
+        },
+        {
+          "chunk_id": "ob-08",
+          "chunk_index": 7,
+          "kind": "section",
+          "text": "试用期转正申请须在试用期结束前 10 个工作日提交，经导师、直属主管、HR 三方评估通过后生效。"
+        }
+      ]
+    }
+  ],
+  "queries": [
+    {
+      "query_id": "q-lcl19-1",
+      "question": "劳动合同期限一年半，试用期最长能约定多久？",
+      "question_type": "single_hop",
+      "relevant": [
+        "lcl-19"
+      ],
+      "gold_answer": "二个月（一年以上不满三年的，试用期不得超过二个月）",
+      "allowed_evidence": [
+        "lcl-19"
+      ],
+      "unanswerable": false,
+      "source": [
+        "劳动合同法第十九条"
+      ],
+      "human_label": true,
+      "label_status": "human_verified"
+    },
+    {
+      "query_id": "q-lcl19-2",
+      "question": "三年以上固定期限劳动合同，试用期上限是几个月？",
+      "question_type": "single_hop",
+      "relevant": [
+        "lcl-19"
+      ],
+      "gold_answer": "六个月",
+      "allowed_evidence": [
+        "lcl-19"
+      ],
+      "unanswerable": false,
+      "source": [
+        "劳动合同法第十九条"
+      ],
+      "human_label": true,
+      "label_status": "human_verified"
+    },
+    {
+      "query_id": "q-lcl19-3",
+      "question": "同一家用人单位可以给同一个劳动者约定几次试用期？",
+      "question_type": "single_hop",
+      "relevant": [
+        "lcl-19"
+      ],
+      "gold_answer": "只能约定一次",
+      "allowed_evidence": [
+        "lcl-19"
+      ],
+      "unanswerable": false,
+      "source": [
+        "劳动合同法第十九条"
+      ],
+      "human_label": true,
+      "label_status": "human_verified"
+    },
+    {
+      "query_id": "q-lcl19-4",
+      "question": "劳动合同期限不满三个月，可以约定试用期吗？",
+      "question_type": "single_hop",
+      "relevant": [
+        "lcl-19"
+      ],
+      "gold_answer": "不得约定试用期",
+      "allowed_evidence": [
+        "lcl-19"
+      ],
+      "unanswerable": false,
+      "source": [
+        "劳动合同法第十九条"
+      ],
+      "human_label": true,
+      "label_status": "human_verified"
+    },
+    {
+      "query_id": "q-lcl19-5",
+      "question": "以完成一定工作任务为期限的劳动合同，能约定试用期吗？",
+      "question_type": "single_hop",
+      "relevant": [
+        "lcl-19"
+      ],
+      "gold_answer": "不得约定试用期",
+      "allowed_evidence": [
+        "lcl-19"
+      ],
+      "unanswerable": false,
+      "source": [
+        "劳动合同法第十九条"
+      ],
+      "human_label": true,
+      "label_status": "human_verified"
+    },
+    {
+      "query_id": "q-lcl20-1",
+      "question": "试用期工资最低不能低于约定工资的百分之多少？",
+      "question_type": "single_hop",
+      "relevant": [
+        "lcl-20"
+      ],
+      "gold_answer": "不得低于本单位相同岗位最低档工资或者劳动合同约定工资的百分之八十，并不得低于用人单位所在地的最低工资标准",
+      "allowed_evidence": [
+        "lcl-20"
+      ],
+      "unanswerable": false,
+      "source": [
+        "劳动合同法第二十条"
+      ],
+      "human_label": true,
+      "label_status": "human_verified"
+    },
+    {
+      "query_id": "q-lcl21-1",
+      "question": "用人单位在试用期解除劳动合同，需要向劳动者说明理由吗？",
+      "question_type": "single_hop",
+      "relevant": [
+        "lcl-21"
+      ],
+      "gold_answer": "用人单位在试用期解除劳动合同的，应当向劳动者说明理由",
+      "allowed_evidence": [
+        "lcl-21"
+      ],
+      "unanswerable": false,
+      "source": [
+        "劳动合同法第二十一条"
+      ],
+      "human_label": true,
+      "label_status": "human_verified"
+    },
+    {
+      "query_id": "q-lcl39-1",
+      "question": "劳动者严重违反用人单位的规章制度，用人单位可以解除劳动合同吗？",
+      "question_type": "single_hop",
+      "relevant": [
+        "lcl-39"
+      ],
+      "gold_answer": "可以解除",
+      "allowed_evidence": [
+        "lcl-39"
+      ],
+      "unanswerable": false,
+      "source": [
+        "劳动合同法第三十九条"
+      ],
+      "human_label": true,
+      "label_status": "human_verified"
+    },
+    {
+      "query_id": "q-lcl39-2",
+      "question": "试用期间被证明不符合录用条件，用人单位可以解除劳动合同吗？",
+      "question_type": "single_hop",
+      "relevant": [
+        "lcl-39"
+      ],
+      "gold_answer": "可以解除",
+      "allowed_evidence": [
+        "lcl-39"
+      ],
+      "unanswerable": false,
+      "source": [
+        "劳动合同法第三十九条"
+      ],
+      "human_label": true,
+      "label_status": "human_verified"
+    },
+    {
+      "query_id": "q-lcl40-1",
+      "question": "劳动者不能胜任工作，经过培训仍不能胜任，用人单位解除合同要履行什么程序？",
+      "question_type": "single_hop",
+      "relevant": [
+        "lcl-40"
+      ],
+      "gold_answer": "提前三十日以书面形式通知劳动者本人，或者额外支付劳动者一个月工资",
+      "allowed_evidence": [
+        "lcl-40"
+      ],
+      "unanswerable": false,
+      "source": [
+        "劳动合同法第四十条"
+      ],
+      "human_label": true,
+      "label_status": "human_verified"
+    },
+    {
+      "query_id": "q-lcl40-2",
+      "question": "订立合同时所依据的客观情况发生重大变化致合同无法履行，用人单位怎么解除？",
+      "question_type": "single_hop",
+      "relevant": [
+        "lcl-40"
+      ],
+      "gold_answer": "劳动合同订立时所依据的客观情况发生重大变化，致使劳动合同无法履行，经用人单位与劳动者协商，未能就变更劳动合同内容达成协议的；用人单位提前三十日以书面形式通知劳动者本人或者额外支付劳动者一个月工资后，可以解除劳动合同",
+      "allowed_evidence": [
+        "lcl-40"
+      ],
+      "unanswerable": false,
+      "source": [
+        "劳动合同法第四十条"
+      ],
+      "human_label": true,
+      "label_status": "human_verified"
+    },
+    {
+      "query_id": "q-lcl42-1",
+      "question": "女职工在孕期，用人单位可以依照第四十条解除劳动合同吗？",
+      "question_type": "single_hop",
+      "relevant": [
+        "lcl-42"
+      ],
+      "gold_answer": "用人单位不得依照本法第四十条、第四十一条的规定解除劳动合同",
+      "allowed_evidence": [
+        "lcl-42"
+      ],
+      "unanswerable": false,
+      "source": [
+        "劳动合同法第四十二条"
+      ],
+      "human_label": true,
+      "label_status": "human_verified"
+    },
+    {
+      "query_id": "q-lcl42-2",
+      "question": "劳动者在本单位患职业病并被确认部分丧失劳动能力，用人单位能裁减吗？",
+      "question_type": "single_hop",
+      "relevant": [
+        "lcl-42"
+      ],
+      "gold_answer": "用人单位不得依照本法第四十条、第四十一条的规定解除劳动合同",
+      "allowed_evidence": [
+        "lcl-42"
+      ],
+      "unanswerable": false,
+      "source": [
+        "劳动合同法第四十二条"
+      ],
+      "human_label": true,
+      "label_status": "human_verified"
+    },
+    {
+      "query_id": "q-lcl46-1",
+      "question": "固定期限劳动合同期满终止，什么情况下用人单位要支付经济补偿？",
+      "question_type": "single_hop",
+      "relevant": [
+        "lcl-46"
+      ],
+      "gold_answer": "除用人单位维持或者提高劳动合同约定条件续订劳动合同，劳动者不同意续订的情形外，依照本法第四十四条第一项规定终止固定期限劳动合同的；用人单位应当向劳动者支付经济补偿",
+      "allowed_evidence": [
+        "lcl-46"
+      ],
+      "unanswerable": false,
+      "source": [
+        "劳动合同法第四十六条"
+      ],
+      "human_label": true,
+      "label_status": "human_verified"
+    },
+    {
+      "query_id": "q-lcl46-2",
+      "question": "协商一致解除劳动合同，用人单位要不要支付经济补偿？",
+      "question_type": "single_hop",
+      "relevant": [
+        "lcl-46"
+      ],
+      "gold_answer": "用人单位依照本法第三十六条规定向劳动者提出解除劳动合同并与劳动者协商一致解除劳动合同的；用人单位应当向劳动者支付经济补偿",
+      "allowed_evidence": [
+        "lcl-46"
+      ],
+      "unanswerable": false,
+      "source": [
+        "劳动合同法第四十六条"
+      ],
+      "human_label": true,
+      "label_status": "human_verified"
+    },
+    {
+      "query_id": "q-lcl47-1",
+      "question": "劳动者工作满三年，经济补偿按什么标准计算？",
+      "question_type": "single_hop",
+      "relevant": [
+        "lcl-47"
+      ],
+      "gold_answer": "经济补偿按劳动者在本单位工作的年限，每满一年支付一个月工资的标准向劳动者支付",
+      "allowed_evidence": [
+        "lcl-47"
+      ],
+      "unanswerable": false,
+      "source": [
+        "劳动合同法第四十七条"
+      ],
+      "human_label": true,
+      "label_status": "human_verified"
+    },
+    {
+      "query_id": "q-lcl47-2",
+      "question": "劳动者月工资高于当地上年度职工月平均工资三倍，经济补偿怎么封顶？",
+      "question_type": "single_hop",
+      "relevant": [
+        "lcl-47"
+      ],
+      "gold_answer": "向其支付经济补偿的标准按职工月平均工资三倍的数额支付，向其支付经济补偿的年限最高不超过十二年",
+      "allowed_evidence": [
+        "lcl-47"
+      ],
+      "unanswerable": false,
+      "source": [
+        "劳动合同法第四十七条"
+      ],
+      "human_label": true,
+      "label_status": "human_verified"
+    },
+    {
+      "query_id": "q-lcl47-3",
+      "question": "计算经济补偿时的月工资指哪段时间的平均工资？",
+      "question_type": "single_hop",
+      "relevant": [
+        "lcl-47"
+      ],
+      "gold_answer": "劳动合同解除或者终止前十二个月的平均工资",
+      "allowed_evidence": [
+        "lcl-47"
+      ],
+      "unanswerable": false,
+      "source": [
+        "劳动合同法第四十七条"
+      ],
+      "human_label": true,
+      "label_status": "human_verified"
+    },
+    {
+      "query_id": "q-lcl48-1",
+      "question": "用人单位违法解除劳动合同，劳动者要求继续履行，用人单位必须继续履行吗？",
+      "question_type": "single_hop",
+      "relevant": [
+        "lcl-48"
+      ],
+      "gold_answer": "劳动者要求继续履行劳动合同的，用人单位应当继续履行；劳动者不要求继续履行劳动合同或者劳动合同已经不能继续履行的，用人单位应当依照本法第八十七条规定支付赔偿金",
+      "allowed_evidence": [
+        "lcl-48"
+      ],
+      "unanswerable": false,
+      "source": [
+        "劳动合同法第四十八条"
+      ],
+      "human_label": true,
+      "label_status": "human_verified"
+    },
+    {
+      "query_id": "q-lcl82-1",
+      "question": "用人单位自用工之日起超过一个月不满一年未订立书面劳动合同，要承担什么责任？",
+      "question_type": "single_hop",
+      "relevant": [
+        "lcl-82"
+      ],
+      "gold_answer": "向劳动者每月支付二倍的工资",
+      "allowed_evidence": [
+        "lcl-82"
+      ],
+      "unanswerable": false,
+      "source": [
+        "劳动合同法第八十二条"
+      ],
+      "human_label": true,
+      "label_status": "human_verified"
+    },
+    {
+      "query_id": "q-lcl87-1",
+      "question": "用人单位违法解除劳动合同，赔偿金是经济补偿标准的几倍？",
+      "question_type": "single_hop",
+      "relevant": [
+        "lcl-87"
+      ],
+      "gold_answer": "二倍",
+      "allowed_evidence": [
+        "lcl-87"
+      ],
+      "unanswerable": false,
+      "source": [
+        "劳动合同法第八十七条"
+      ],
+      "human_label": true,
+      "label_status": "human_verified"
+    },
+    {
+      "query_id": "q-civ1064-1",
+      "question": "哪些债务属于夫妻共同债务？",
+      "question_type": "single_hop",
+      "relevant": [
+        "civ-1064"
+      ],
+      "gold_answer": "夫妻双方共同签名或者夫妻一方事后追认等共同意思表示所负的债务，以及夫妻一方在婚姻关系存续期间以个人名义为家庭日常生活需要所负的债务，属于夫妻共同债务",
+      "allowed_evidence": [
+        "civ-1064"
+      ],
+      "unanswerable": false,
+      "source": [
+        "民法典第一千零六十四条"
+      ],
+      "human_label": true,
+      "label_status": "human_verified"
+    },
+    {
+      "query_id": "q-civ1064-2",
+      "question": "夫妻一方以个人名义超出家庭日常生活需要所负的债务，是否属于共同债务？",
+      "question_type": "single_hop",
+      "relevant": [
+        "civ-1064"
+      ],
+      "gold_answer": "夫妻一方在婚姻关系存续期间以个人名义超出家庭日常生活需要所负的债务，不属于夫妻共同债务；但是，债权人能够证明该债务用于夫妻共同生活、共同生产经营或者基于夫妻双方共同意思表示的除外",
+      "allowed_evidence": [
+        "civ-1064"
+      ],
+      "unanswerable": false,
+      "source": [
+        "民法典第一千零六十四条"
+      ],
+      "human_label": true,
+      "label_status": "human_verified"
+    },
+    {
+      "query_id": "q-civ1064-3",
+      "question": "夫妻双方共同签名的债务属于夫妻共同债务吗？",
+      "question_type": "single_hop",
+      "relevant": [
+        "civ-1064"
+      ],
+      "gold_answer": "属于",
+      "allowed_evidence": [
+        "civ-1064"
+      ],
+      "unanswerable": false,
+      "source": [
+        "民法典第一千零六十四条"
+      ],
+      "human_label": true,
+      "label_status": "human_verified"
+    },
+    {
+      "query_id": "q-civ1089-1",
+      "question": "离婚时夫妻共同债务怎么偿还？",
+      "question_type": "single_hop",
+      "relevant": [
+        "civ-1089"
+      ],
+      "gold_answer": "应当共同偿还",
+      "allowed_evidence": [
+        "civ-1089"
+      ],
+      "unanswerable": false,
+      "source": [
+        "民法典第一千零八十九条"
+      ],
+      "human_label": true,
+      "label_status": "human_verified"
+    },
+    {
+      "query_id": "q-civ1089-2",
+      "question": "共同财产不足清偿共同债务时怎么处理？",
+      "question_type": "single_hop",
+      "relevant": [
+        "civ-1089"
+      ],
+      "gold_answer": "由双方协议清偿；协议不成的，由人民法院判决",
+      "allowed_evidence": [
+        "civ-1089"
+      ],
+      "unanswerable": false,
+      "source": [
+        "民法典第一千零八十九条"
+      ],
+      "human_label": true,
+      "label_status": "human_verified"
+    },
+    {
+      "query_id": "q-traf91-1",
+      "question": "饮酒后驾驶机动车怎么处罚？",
+      "question_type": "single_hop",
+      "relevant": [
+        "traf-91"
+      ],
+      "gold_answer": "处暂扣六个月机动车驾驶证，并处一千元以上二千元以下罚款",
+      "allowed_evidence": [
+        "traf-91"
+      ],
+      "unanswerable": false,
+      "source": [
+        "道路交通安全法第九十一条"
+      ],
+      "human_label": true,
+      "label_status": "human_verified"
+    },
+    {
+      "query_id": "q-traf91-2",
+      "question": "醉酒驾驶机动车，几年内不得重新取得机动车驾驶证？",
+      "question_type": "single_hop",
+      "relevant": [
+        "traf-91"
+      ],
+      "gold_answer": "五年内",
+      "allowed_evidence": [
+        "traf-91"
+      ],
+      "unanswerable": false,
+      "source": [
+        "道路交通安全法第九十一条"
+      ],
+      "human_label": true,
+      "label_status": "human_verified"
+    },
+    {
+      "query_id": "q-traf91-3",
+      "question": "醉酒驾驶机动车会被吊销机动车驾驶证吗？",
+      "question_type": "single_hop",
+      "relevant": [
+        "traf-91"
+      ],
+      "gold_answer": "醉酒驾驶机动车的，由公安机关交通管理部门约束至酒醒，吊销机动车驾驶证，依法追究刑事责任",
+      "allowed_evidence": [
+        "traf-91"
+      ],
+      "unanswerable": false,
+      "source": [
+        "道路交通安全法第九十一条"
+      ],
+      "human_label": true,
+      "label_status": "human_verified"
+    },
+    {
+      "query_id": "q-traf91-4",
+      "question": "饮酒后驾驶机动车，驾驶证会被暂扣多久？",
+      "question_type": "single_hop",
+      "relevant": [
+        "traf-91"
+      ],
+      "gold_answer": "六个月",
+      "allowed_evidence": [
+        "traf-91"
+      ],
+      "unanswerable": false,
+      "source": [
+        "道路交通安全法第九十一条"
+      ],
+      "human_label": true,
+      "label_status": "human_verified"
+    },
+    {
+      "query_id": "q-pit3-1",
+      "question": "综合所得适用什么税率？",
+      "question_type": "single_hop",
+      "relevant": [
+        "pit-3"
+      ],
+      "gold_answer": "百分之三至百分之四十五的超额累进税率",
+      "allowed_evidence": [
+        "pit-3"
+      ],
+      "unanswerable": false,
+      "source": [
+        "个人所得税法第三条"
+      ],
+      "human_label": true,
+      "label_status": "human_verified"
+    },
+    {
+      "query_id": "q-pit3-2",
+      "question": "经营所得适用什么税率？",
+      "question_type": "single_hop",
+      "relevant": [
+        "pit-3"
+      ],
+      "gold_answer": "百分之五至百分之三十五的超额累进税率",
+      "allowed_evidence": [
+        "pit-3"
+      ],
+      "unanswerable": false,
+      "source": [
+        "个人所得税法第三条"
+      ],
+      "human_label": true,
+      "label_status": "human_verified"
+    },
+    {
+      "query_id": "q-pit6-1",
+      "question": "居民个人综合所得每年的基本减除费用是多少？",
+      "question_type": "single_hop",
+      "relevant": [
+        "pit-6"
+      ],
+      "gold_answer": "六万元",
+      "allowed_evidence": [
+        "pit-6"
+      ],
+      "unanswerable": false,
+      "source": [
+        "个人所得税法第六条"
+      ],
+      "human_label": true,
+      "label_status": "human_verified"
+    },
+    {
+      "query_id": "q-pit6-2",
+      "question": "计算综合所得应纳税所得额时可以减除专项附加扣除吗？",
+      "question_type": "single_hop",
+      "relevant": [
+        "pit-6"
+      ],
+      "gold_answer": "以每一纳税年度的收入额减除费用六万元以及专项扣除、专项附加扣除和依法确定的其他扣除后的余额，为应纳税所得额",
+      "allowed_evidence": [
+        "pit-6"
+      ],
+      "unanswerable": false,
+      "source": [
+        "个人所得税法第六条"
+      ],
+      "human_label": true,
+      "label_status": "human_verified"
+    },
+    {
+      "query_id": "q-pittab1-1",
+      "question": "综合所得全年应纳税所得额30万元，适用哪一档税率和速算扣除数？",
+      "question_type": "table",
+      "relevant": [
+        "pit-rate-table-1"
+      ],
+      "gold_answer": "超过300000元至420000元的部分 | 25 | 31920",
+      "allowed_evidence": [
+        "pit-rate-table-1"
+      ],
+      "unanswerable": false,
+      "source": [
+        "个人所得税税率表一"
+      ],
+      "human_label": true,
+      "label_status": "human_verified"
+    },
+    {
+      "query_id": "q-pittab1-2",
+      "question": "综合所得最高一档税率是多少？",
+      "question_type": "table",
+      "relevant": [
+        "pit-rate-table-1"
+      ],
+      "gold_answer": "超过960000元的部分 | 45 | 181920",
+      "allowed_evidence": [
+        "pit-rate-table-1"
+      ],
+      "unanswerable": false,
+      "source": [
+        "个人所得税税率表一"
+      ],
+      "human_label": true,
+      "label_status": "human_verified"
+    },
+    {
+      "query_id": "q-pittab1-3",
+      "question": "综合所得全年应纳税所得额不超过36000元的部分，税率是多少？",
+      "question_type": "table",
+      "relevant": [
+        "pit-rate-table-1"
+      ],
+      "gold_answer": "不超过36000元的 | 3 | 0",
+      "allowed_evidence": [
+        "pit-rate-table-1"
+      ],
+      "unanswerable": false,
+      "source": [
+        "个人所得税税率表一"
+      ],
+      "human_label": true,
+      "label_status": "human_verified"
+    },
+    {
+      "query_id": "q-pittab1-4",
+      "question": "综合所得全年应纳税所得额70万元，速算扣除数是多少？",
+      "question_type": "table",
+      "relevant": [
+        "pit-rate-table-1"
+      ],
+      "gold_answer": "超过660000元至960000元的部分 | 35 | 85920",
+      "allowed_evidence": [
+        "pit-rate-table-1"
+      ],
+      "unanswerable": false,
+      "source": [
+        "个人所得税税率表一"
+      ],
+      "human_label": true,
+      "label_status": "human_verified"
+    },
+    {
+      "query_id": "q-pittab2-1",
+      "question": "经营所得全年应纳税所得额20万元，适用哪一档税率和速算扣除数？",
+      "question_type": "table",
+      "relevant": [
+        "pit-rate-table-2"
+      ],
+      "gold_answer": "超过90000元至300000元的部分 | 20 | 10500",
+      "allowed_evidence": [
+        "pit-rate-table-2"
+      ],
+      "unanswerable": false,
+      "source": [
+        "个人所得税税率表二"
+      ],
+      "human_label": true,
+      "label_status": "human_verified"
+    },
+    {
+      "query_id": "q-pittab2-2",
+      "question": "经营所得最高一档税率是多少？",
+      "question_type": "table",
+      "relevant": [
+        "pit-rate-table-2"
+      ],
+      "gold_answer": "超过500000元的部分 | 35 | 65500",
+      "allowed_evidence": [
+        "pit-rate-table-2"
+      ],
+      "unanswerable": false,
+      "source": [
+        "个人所得税税率表二"
+      ],
+      "human_label": true,
+      "label_status": "human_verified"
+    },
+    {
+      "query_id": "q-mh-1",
+      "question": "用人单位违法解除劳动合同，劳动者不要求继续履行，赔偿金怎么计算？",
+      "question_type": "multi_hop",
+      "relevant": [
+        "lcl-87",
+        "lcl-47"
+      ],
+      "gold_answer": "应当依照本法第四十七条规定的经济补偿标准的二倍向劳动者支付赔偿金；每满一年支付一个月工资的标准向劳动者支付",
+      "allowed_evidence": [
+        "lcl-87",
+        "lcl-47"
+      ],
+      "unanswerable": false,
+      "source": [
+        "劳动合同法第八十七条",
+        "劳动合同法第四十七条"
+      ],
+      "human_label": true,
+      "label_status": "human_verified"
+    },
+    {
+      "query_id": "q-mh-2",
+      "question": "劳动合同到期终止，哪些情形用人单位要支付经济补偿？",
+      "question_type": "multi_hop",
+      "relevant": [
+        "lcl-46",
+        "lcl-44"
+      ],
+      "gold_answer": "依照本法第四十四条第一项规定终止固定期限劳动合同的；劳动合同期满的；用人单位应当向劳动者支付经济补偿",
+      "allowed_evidence": [
+        "lcl-46",
+        "lcl-44"
+      ],
+      "unanswerable": false,
+      "source": [
+        "劳动合同法第四十六条",
+        "劳动合同法第四十四条"
+      ],
+      "human_label": true,
+      "label_status": "human_verified"
+    },
+    {
+      "query_id": "q-mh-3",
+      "question": "劳动者在医疗期内，用人单位能否以不能胜任工作为由解除劳动合同？",
+      "question_type": "multi_hop",
+      "relevant": [
+        "lcl-42",
+        "lcl-40"
+      ],
+      "gold_answer": "用人单位不得依照本法第四十条、第四十一条的规定解除劳动合同；劳动者患病或者非因工负伤，在规定的医疗期满后不能从事原工作，也不能从事由用人单位另行安排的工作的",
+      "allowed_evidence": [
+        "lcl-42",
+        "lcl-40"
+      ],
+      "unanswerable": false,
+      "source": [
+        "劳动合同法第四十二条",
+        "劳动合同法第四十条"
+      ],
+      "human_label": true,
+      "label_status": "human_verified"
+    },
+    {
+      "query_id": "q-mh-4",
+      "question": "试用期解除劳动合同，用人单位除了说明理由还要提前通知吗？",
+      "question_type": "multi_hop",
+      "relevant": [
+        "lcl-21",
+        "lcl-39"
+      ],
+      "gold_answer": "用人单位在试用期解除劳动合同的，应当向劳动者说明理由；在试用期间被证明不符合录用条件的",
+      "allowed_evidence": [
+        "lcl-21",
+        "lcl-39"
+      ],
+      "unanswerable": false,
+      "source": [
+        "劳动合同法第二十一条",
+        "劳动合同法第三十九条"
+      ],
+      "human_label": true,
+      "label_status": "human_verified"
+    },
+    {
+      "query_id": "q-mh-5",
+      "question": "用人单位未订立书面劳动合同又违法解除，劳动者可以主张哪些款项？",
+      "question_type": "multi_hop",
+      "relevant": [
+        "lcl-82",
+        "lcl-87"
+      ],
+      "gold_answer": "应当向劳动者每月支付二倍的工资；应当依照本法第四十七条规定的经济补偿标准的二倍向劳动者支付赔偿金",
+      "allowed_evidence": [
+        "lcl-82",
+        "lcl-87"
+      ],
+      "unanswerable": false,
+      "source": [
+        "劳动合同法第八十二条",
+        "劳动合同法第八十七条"
+      ],
+      "human_label": true,
+      "label_status": "human_verified"
+    },
+    {
+      "query_id": "q-mh-6",
+      "question": "离婚时一方以个人名义所负债务，什么情况下要用共同财产偿还？",
+      "question_type": "multi_hop",
+      "relevant": [
+        "civ-1064",
+        "civ-1089"
+      ],
+      "gold_answer": "属于夫妻共同债务；离婚时，夫妻共同债务应当共同偿还",
+      "allowed_evidence": [
+        "civ-1064",
+        "civ-1089"
+      ],
+      "unanswerable": false,
+      "source": [
+        "民法典第一千零六十四条",
+        "民法典第一千零八十九条"
+      ],
+      "human_label": true,
+      "label_status": "human_verified"
+    },
+    {
+      "query_id": "q-hn-1",
+      "question": "劳动者主动辞职，用人单位还要给经济补偿吗？",
+      "question_type": "hard_negative",
+      "relevant": [
+        "lcl-46",
+        "lcl-38"
+      ],
+      "gold_answer": "一般无需支付；但劳动者依第三十八条（如未足额支付报酬、未依法缴纳社保等）解除的，用人单位应付经济补偿",
+      "allowed_evidence": [
+        "lcl-46",
+        "lcl-38"
+      ],
+      "unanswerable": false,
+      "source": [
+        "劳动合同法第四十六条",
+        "劳动合同法第三十八条"
+      ],
+      "human_label": true,
+      "label_status": "human_verified",
+      "citation_check": false,
+      "citation_check_note": "答案需反向推理（主动辞职一般无补偿）并辨析干扰块，语料无单块逐字支持"
+    },
+    {
+      "query_id": "q-hn-2",
+      "question": "用人单位违法解除劳动合同，要支付赔偿金还是补偿金？",
+      "question_type": "hard_negative",
+      "relevant": [
+        "lcl-87"
+      ],
+      "gold_answer": "应当依照本法第四十七条规定的经济补偿标准的二倍向劳动者支付赔偿金",
+      "allowed_evidence": [
+        "lcl-87"
+      ],
+      "unanswerable": false,
+      "source": [
+        "劳动合同法第八十七条"
+      ],
+      "human_label": true,
+      "label_status": "human_verified"
+    },
+    {
+      "query_id": "emp-q01",
+      "question": "入职满 1 年不满 10 年的员工年假有几天？",
+      "question_type": "single_hop",
+      "relevant": [
+        "eh-04"
+      ],
+      "gold_answer": "每年 5 天。",
+      "allowed_evidence": [
+        "eh-04"
+      ],
+      "unanswerable": false,
+      "source": [
+        "员工手册（2026 版）"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "emp-q02",
+      "question": "入职满 10 年不满 20 年每年有几天年假？",
+      "question_type": "single_hop",
+      "relevant": [
+        "eh-04"
+      ],
+      "gold_answer": "每年 10 天。",
+      "allowed_evidence": [
+        "eh-04"
+      ],
+      "unanswerable": false,
+      "source": [
+        "员工手册（2026 版）"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "emp-q03",
+      "question": "未休年假最晚可以顺延到什么时候？",
+      "question_type": "single_hop",
+      "relevant": [
+        "eh-04"
+      ],
+      "gold_answer": "次年 3 月 31 日，逾期作废。",
+      "allowed_evidence": [
+        "eh-04"
+      ],
+      "unanswerable": false,
+      "source": [
+        "员工手册（2026 版）"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "emp-q04",
+      "question": "远程办公每月最多几个工作日？",
+      "question_type": "single_hop",
+      "relevant": [
+        "eh-03"
+      ],
+      "gold_answer": "每月最多 4 个工作日。",
+      "allowed_evidence": [
+        "eh-03"
+      ],
+      "unanswerable": false,
+      "source": [
+        "员工手册（2026 版）"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "emp-q05",
+      "question": "申请远程办公需要提前多久在 OA 提交申请？",
+      "question_type": "single_hop",
+      "relevant": [
+        "eh-03"
+      ],
+      "gold_answer": "提前 1 个工作日。",
+      "allowed_evidence": [
+        "eh-03"
+      ],
+      "unanswerable": false,
+      "source": [
+        "员工手册（2026 版）"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "emp-q06",
+      "question": "连续远程办公不得超过几个工作日？",
+      "question_type": "single_hop",
+      "relevant": [
+        "eh-03"
+      ],
+      "gold_answer": "不得超过 3 个工作日。",
+      "allowed_evidence": [
+        "eh-03"
+      ],
+      "unanswerable": false,
+      "source": [
+        "员工手册（2026 版）"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "emp-q07",
+      "question": "公司标准工时制下每日和每周的有效工时是多少？",
+      "question_type": "numerical",
+      "relevant": [
+        "eh-02"
+      ],
+      "gold_answer": "每日 8 小时，每周 40 小时。",
+      "allowed_evidence": [
+        "eh-02"
+      ],
+      "unanswerable": false,
+      "source": [
+        "员工手册（2026 版）"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "emp-q08",
+      "question": "弹性打卡的时间范围是几点到几点？",
+      "question_type": "single_hop",
+      "relevant": [
+        "eh-02"
+      ],
+      "gold_answer": "8:30 至 10:00。",
+      "allowed_evidence": [
+        "eh-02"
+      ],
+      "unanswerable": false,
+      "source": [
+        "员工手册（2026 版）"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "emp-q09",
+      "question": "午休时间是几点到几点？",
+      "question_type": "single_hop",
+      "relevant": [
+        "eh-02"
+      ],
+      "gold_answer": "12:00 至 13:00。",
+      "allowed_evidence": [
+        "eh-02"
+      ],
+      "unanswerable": false,
+      "source": [
+        "员工手册（2026 版）"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "emp-q10",
+      "question": "连续病假几天以上需要提供二级及以上医院证明？",
+      "question_type": "single_hop",
+      "relevant": [
+        "eh-05"
+      ],
+      "gold_answer": "3 天以上。",
+      "allowed_evidence": [
+        "eh-05"
+      ],
+      "unanswerable": false,
+      "source": [
+        "员工手册（2026 版）"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "emp-q11",
+      "question": "病假工资按基本工资的多少计发？",
+      "question_type": "numerical",
+      "relevant": [
+        "eh-05"
+      ],
+      "gold_answer": "按基本工资的 80% 计发。",
+      "allowed_evidence": [
+        "eh-05"
+      ],
+      "unanswerable": false,
+      "source": [
+        "员工手册（2026 版）"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "emp-q12",
+      "question": "事假全年累计不超过多少个工作日？",
+      "question_type": "single_hop",
+      "relevant": [
+        "eh-06"
+      ],
+      "gold_answer": "不超过 10 个工作日。",
+      "allowed_evidence": [
+        "eh-06"
+      ],
+      "unanswerable": false,
+      "source": [
+        "员工手册（2026 版）"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "emp-q13",
+      "question": "工作日延时加班的加班费倍数是多少？",
+      "question_type": "numerical",
+      "relevant": [
+        "eh-07"
+      ],
+      "gold_answer": "1.5 倍。",
+      "allowed_evidence": [
+        "eh-07"
+      ],
+      "unanswerable": false,
+      "source": [
+        "员工手册（2026 版）"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "emp-q14",
+      "question": "休息日加班的加班费倍数是多少？",
+      "question_type": "numerical",
+      "relevant": [
+        "eh-07"
+      ],
+      "gold_answer": "2 倍。",
+      "allowed_evidence": [
+        "eh-07"
+      ],
+      "unanswerable": false,
+      "source": [
+        "员工手册（2026 版）"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "emp-q15",
+      "question": "法定节假日加班的加班费倍数是多少？",
+      "question_type": "numerical",
+      "relevant": [
+        "eh-07"
+      ],
+      "gold_answer": "3 倍。",
+      "allowed_evidence": [
+        "eh-07"
+      ],
+      "unanswerable": false,
+      "source": [
+        "员工手册（2026 版）"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "emp-q16",
+      "question": "调休必须在多长时间内使用？",
+      "question_type": "single_hop",
+      "relevant": [
+        "eh-07"
+      ],
+      "gold_answer": "6 个月内。",
+      "allowed_evidence": [
+        "eh-07"
+      ],
+      "unanswerable": false,
+      "source": [
+        "员工手册（2026 版）"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "emp-q17",
+      "question": "迟到或早退 30 分钟以内每次扣减当月绩效多少分？",
+      "question_type": "numerical",
+      "relevant": [
+        "eh-08"
+      ],
+      "gold_answer": "0.5 分。",
+      "allowed_evidence": [
+        "eh-08"
+      ],
+      "unanswerable": false,
+      "source": [
+        "员工手册（2026 版）"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "emp-q18",
+      "question": "旷工 1 天扣发几天工资？",
+      "question_type": "single_hop",
+      "relevant": [
+        "eh-08"
+      ],
+      "gold_answer": "扣发 3 天工资。",
+      "allowed_evidence": [
+        "eh-08"
+      ],
+      "unanswerable": false,
+      "source": [
+        "员工手册（2026 版）"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "emp-q19",
+      "question": "连续旷工多少天视为严重违纪？",
+      "question_type": "single_hop",
+      "relevant": [
+        "eh-08"
+      ],
+      "gold_answer": "连续旷工 3 天。",
+      "allowed_evidence": [
+        "eh-08"
+      ],
+      "unanswerable": false,
+      "source": [
+        "员工手册（2026 版）"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "emp-q20",
+      "question": "三年以上固定期限劳动合同的试用期上限是多久？",
+      "question_type": "single_hop",
+      "relevant": [
+        "eh-09"
+      ],
+      "gold_answer": "不超过 6 个月。",
+      "allowed_evidence": [
+        "eh-09"
+      ],
+      "unanswerable": false,
+      "source": [
+        "员工手册（2026 版）"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "emp-q21",
+      "question": "一年以上不满三年的劳动合同试用期上限是多久？",
+      "question_type": "single_hop",
+      "relevant": [
+        "eh-09"
+      ],
+      "gold_answer": "不超过 2 个月。",
+      "allowed_evidence": [
+        "eh-09"
+      ],
+      "unanswerable": false,
+      "source": [
+        "员工手册（2026 版）"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "emp-q22",
+      "question": "试用期工资不得低于转正工资的多少？",
+      "question_type": "numerical",
+      "relevant": [
+        "eh-09"
+      ],
+      "gold_answer": "不低于转正工资的 80%。",
+      "allowed_evidence": [
+        "eh-09"
+      ],
+      "unanswerable": false,
+      "source": [
+        "员工手册（2026 版）"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "emp-q23",
+      "question": "单笔 5,000 元以下的费用由谁审批？",
+      "question_type": "single_hop",
+      "relevant": [
+        "eh-10"
+      ],
+      "gold_answer": "由部门负责人审批。",
+      "allowed_evidence": [
+        "eh-10"
+      ],
+      "unanswerable": false,
+      "source": [
+        "员工手册（2026 版）"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "emp-q24",
+      "question": "单笔 5,000 元（含）至 20,000 元由谁审批？",
+      "question_type": "single_hop",
+      "relevant": [
+        "eh-10"
+      ],
+      "gold_answer": "由分管副总裁审批。",
+      "allowed_evidence": [
+        "eh-10"
+      ],
+      "unanswerable": false,
+      "source": [
+        "员工手册（2026 版）"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "emp-q25",
+      "question": "单笔 20,000 元（含）以上的费用由谁审批？",
+      "question_type": "single_hop",
+      "relevant": [
+        "eh-10"
+      ],
+      "gold_answer": "由总裁审批。",
+      "allowed_evidence": [
+        "eh-10"
+      ],
+      "unanswerable": false,
+      "source": [
+        "员工手册（2026 版）"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "emp-q26",
+      "question": "收到价值超过多少元的礼品需要向合规部申报？",
+      "question_type": "numerical",
+      "relevant": [
+        "eh-11"
+      ],
+      "gold_answer": "超过 200 元。",
+      "allowed_evidence": [
+        "eh-11"
+      ],
+      "unanswerable": false,
+      "source": [
+        "员工手册（2026 版）"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "emp-q27",
+      "question": "请假 7 天（含）以上由谁审批？",
+      "question_type": "single_hop",
+      "relevant": [
+        "eh-12"
+      ],
+      "gold_answer": "由分管副总裁审批。",
+      "allowed_evidence": [
+        "eh-12"
+      ],
+      "unanswerable": false,
+      "source": [
+        "员工手册（2026 版）"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "emp-q28",
+      "question": "请假 3 天以内由谁审批？",
+      "question_type": "single_hop",
+      "relevant": [
+        "eh-12"
+      ],
+      "gold_answer": "由直属主管审批。",
+      "allowed_evidence": [
+        "eh-12"
+      ],
+      "unanswerable": false,
+      "source": [
+        "员工手册（2026 版）"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "tx-q01",
+      "question": "一线城市住宿费每人每晚上限是多少？",
+      "question_type": "numerical",
+      "relevant": [
+        "tx-02"
+      ],
+      "gold_answer": "600 元。",
+      "allowed_evidence": [
+        "tx-02"
+      ],
+      "unanswerable": false,
+      "source": [
+        "差旅与费用报销制度（2026 版）"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "tx-q02",
+      "question": "省会城市及计划单列市住宿费上限是多少？",
+      "question_type": "numerical",
+      "relevant": [
+        "tx-02"
+      ],
+      "gold_answer": "450 元。",
+      "allowed_evidence": [
+        "tx-02"
+      ],
+      "unanswerable": false,
+      "source": [
+        "差旅与费用报销制度（2026 版）"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "tx-q03",
+      "question": "其他城市住宿费上限是多少？",
+      "question_type": "numerical",
+      "relevant": [
+        "tx-02"
+      ],
+      "gold_answer": "350 元。",
+      "allowed_evidence": [
+        "tx-02"
+      ],
+      "unanswerable": false,
+      "source": [
+        "差旅与费用报销制度（2026 版）"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "tx-q04",
+      "question": "乘坐飞机公务舱需要满足什么条件？",
+      "question_type": "multi_hop",
+      "relevant": [
+        "tx-03"
+      ],
+      "gold_answer": "单程飞行时间超过 4 小时，或职级为总监及以上。",
+      "allowed_evidence": [
+        "tx-03"
+      ],
+      "unanswerable": false,
+      "source": [
+        "差旅与费用报销制度（2026 版）"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "tx-q05",
+      "question": "乘坐高铁/动车原则上是什么座位？",
+      "question_type": "single_hop",
+      "relevant": [
+        "tx-04"
+      ],
+      "gold_answer": "二等座。",
+      "allowed_evidence": [
+        "tx-04"
+      ],
+      "unanswerable": false,
+      "source": [
+        "差旅与费用报销制度（2026 版）"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "tx-q06",
+      "question": "夜间乘车超过 6 小时可以乘坐什么座位？",
+      "question_type": "single_hop",
+      "relevant": [
+        "tx-04"
+      ],
+      "gold_answer": "可乘坐一等座。",
+      "allowed_evidence": [
+        "tx-04"
+      ],
+      "unanswerable": false,
+      "source": [
+        "差旅与费用报销制度（2026 版）"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "tx-q07",
+      "question": "出差期间市内交通单日报销上限是多少？",
+      "question_type": "numerical",
+      "relevant": [
+        "tx-05"
+      ],
+      "gold_answer": "单日不超过 100 元。",
+      "allowed_evidence": [
+        "tx-05"
+      ],
+      "unanswerable": false,
+      "source": [
+        "差旅与费用报销制度（2026 版）"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "tx-q08",
+      "question": "出差期间什么时段可以乘坐出租车？",
+      "question_type": "single_hop",
+      "relevant": [
+        "tx-05"
+      ],
+      "gold_answer": "22:00 至次日 6:00。",
+      "allowed_evidence": [
+        "tx-05"
+      ],
+      "unanswerable": false,
+      "source": [
+        "差旅与费用报销制度（2026 版）"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "tx-q09",
+      "question": "出差餐补标准是每人每天多少元？",
+      "question_type": "numerical",
+      "relevant": [
+        "tx-06"
+      ],
+      "gold_answer": "每人每天 120 元。",
+      "allowed_evidence": [
+        "tx-06"
+      ],
+      "unanswerable": false,
+      "source": [
+        "差旅与费用报销制度（2026 版）"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "tx-q10",
+      "question": "已享受招待餐的餐次还能重复领取餐补吗？",
+      "question_type": "single_hop",
+      "relevant": [
+        "tx-06"
+      ],
+      "gold_answer": "不能重复享受。",
+      "allowed_evidence": [
+        "tx-06"
+      ],
+      "unanswerable": false,
+      "source": [
+        "差旅与费用报销制度（2026 版）"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "tx-q11",
+      "question": "出差结束后多少个工作日内须提交报销？",
+      "question_type": "single_hop",
+      "relevant": [
+        "tx-07"
+      ],
+      "gold_answer": "15 个工作日内。",
+      "allowed_evidence": [
+        "tx-07"
+      ],
+      "unanswerable": false,
+      "source": [
+        "差旅与费用报销制度（2026 版）"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "tx-q12",
+      "question": "超过 30 天的报销单由谁特批？",
+      "question_type": "single_hop",
+      "relevant": [
+        "tx-07"
+      ],
+      "gold_answer": "财务总监。",
+      "allowed_evidence": [
+        "tx-07"
+      ],
+      "unanswerable": false,
+      "source": [
+        "差旅与费用报销制度（2026 版）"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "tx-q13",
+      "question": "单张发票超过多少元须附消费明细？",
+      "question_type": "single_hop",
+      "relevant": [
+        "tx-08"
+      ],
+      "gold_answer": "超过 1,000 元。",
+      "allowed_evidence": [
+        "tx-08"
+      ],
+      "unanswerable": false,
+      "source": [
+        "差旅与费用报销制度（2026 版）"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "tx-q14",
+      "question": "业务招待人均标准是多少？",
+      "question_type": "numerical",
+      "relevant": [
+        "tx-09"
+      ],
+      "gold_answer": "人均不超过 150 元。",
+      "allowed_evidence": [
+        "tx-09"
+      ],
+      "unanswerable": false,
+      "source": [
+        "差旅与费用报销制度（2026 版）"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "tx-q15",
+      "question": "业务招待单次总额上限是多少？",
+      "question_type": "numerical",
+      "relevant": [
+        "tx-09"
+      ],
+      "gold_answer": "单次不超过 3,000 元。",
+      "allowed_evidence": [
+        "tx-09"
+      ],
+      "unanswerable": false,
+      "source": [
+        "差旅与费用报销制度（2026 版）"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "tx-q16",
+      "question": "业务招待中的白酒费用能否报销？",
+      "question_type": "single_hop",
+      "relevant": [
+        "tx-09"
+      ],
+      "gold_answer": "不得报销。",
+      "allowed_evidence": [
+        "tx-09"
+      ],
+      "unanswerable": false,
+      "source": [
+        "差旅与费用报销制度（2026 版）"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "tx-q17",
+      "question": "出差借款须在归来后多少个工作日内冲销？",
+      "question_type": "single_hop",
+      "relevant": [
+        "tx-10"
+      ],
+      "gold_answer": "10 个工作日内。",
+      "allowed_evidence": [
+        "tx-10"
+      ],
+      "unanswerable": false,
+      "source": [
+        "差旅与费用报销制度（2026 版）"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "tx-q18",
+      "question": "出差借款逾期未冲销如何处理？",
+      "question_type": "single_hop",
+      "relevant": [
+        "tx-10"
+      ],
+      "gold_answer": "从当月工资中扣回。",
+      "allowed_evidence": [
+        "tx-10"
+      ],
+      "unanswerable": false,
+      "source": [
+        "差旅与费用报销制度（2026 版）"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "tx-q19",
+      "question": "超标费用因客观原因需要由谁批准？",
+      "question_type": "single_hop",
+      "relevant": [
+        "tx-11"
+      ],
+      "gold_answer": "分管副总裁。",
+      "allowed_evidence": [
+        "tx-11"
+      ],
+      "unanswerable": false,
+      "source": [
+        "差旅与费用报销制度（2026 版）"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "tx-q20",
+      "question": "出差申请在哪里提交？",
+      "question_type": "single_hop",
+      "relevant": [
+        "tx-01"
+      ],
+      "gold_answer": "在 OA 提交。",
+      "allowed_evidence": [
+        "tx-01"
+      ],
+      "unanswerable": false,
+      "source": [
+        "差旅与费用报销制度（2026 版）"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "tx-q21",
+      "question": "住宿 600 元上限适用于哪些城市？",
+      "question_type": "single_hop",
+      "relevant": [
+        "tx-02"
+      ],
+      "gold_answer": "北京、上海、广州、深圳。",
+      "allowed_evidence": [
+        "tx-02"
+      ],
+      "unanswerable": false,
+      "source": [
+        "差旅与费用报销制度（2026 版）"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "tx-q22",
+      "question": "机票必须通过什么渠道预订？",
+      "question_type": "single_hop",
+      "relevant": [
+        "tx-03"
+      ],
+      "gold_answer": "公司商旅平台。",
+      "allowed_evidence": [
+        "tx-03"
+      ],
+      "unanswerable": false,
+      "source": [
+        "差旅与费用报销制度（2026 版）"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "tx-q23",
+      "question": "报销需要提供哪些凭证？",
+      "question_type": "single_hop",
+      "relevant": [
+        "tx-08"
+      ],
+      "gold_answer": "发票原件或电子发票、行程单、出差审批单编号。",
+      "allowed_evidence": [
+        "tx-08"
+      ],
+      "unanswerable": false,
+      "source": [
+        "差旅与费用报销制度（2026 版）"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "tx-q24",
+      "question": "乘坐普通列车的标准是什么？",
+      "question_type": "single_hop",
+      "relevant": [
+        "tx-04"
+      ],
+      "gold_answer": "硬卧。",
+      "allowed_evidence": [
+        "tx-04"
+      ],
+      "unanswerable": false,
+      "source": [
+        "差旅与费用报销制度（2026 版）"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "gw-q01",
+      "question": "网关基于什么框架实现？",
+      "question_type": "single_hop",
+      "relevant": [
+        "gw-01"
+      ],
+      "gold_answer": "Spring Cloud Gateway MVC。",
+      "allowed_evidence": [
+        "gw-01"
+      ],
+      "unanswerable": false,
+      "source": [
+        "DocQA 网关产品手册 v3.2"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "gw-q02",
+      "question": "网关默认监听哪个端口？",
+      "question_type": "single_hop",
+      "relevant": [
+        "gw-02"
+      ],
+      "gold_answer": "8080 端口。",
+      "allowed_evidence": [
+        "gw-02"
+      ],
+      "unanswerable": false,
+      "source": [
+        "DocQA 网关产品手册 v3.2"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "gw-q03",
+      "question": "网关管理端口是多少？",
+      "question_type": "single_hop",
+      "relevant": [
+        "gw-02"
+      ],
+      "gold_answer": "9090。",
+      "allowed_evidence": [
+        "gw-02"
+      ],
+      "unanswerable": false,
+      "source": [
+        "DocQA 网关产品手册 v3.2"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "gw-q04",
+      "question": "健康检查路径是什么？",
+      "question_type": "single_hop",
+      "relevant": [
+        "gw-02"
+      ],
+      "gold_answer": "管理端口下的 /actuator/health。",
+      "allowed_evidence": [
+        "gw-02"
+      ],
+      "unanswerable": false,
+      "source": [
+        "DocQA 网关产品手册 v3.2"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "gw-q05",
+      "question": "业务接口统一前缀是什么？",
+      "question_type": "single_hop",
+      "relevant": [
+        "gw-02"
+      ],
+      "gold_answer": "/api/v1。",
+      "allowed_evidence": [
+        "gw-02"
+      ],
+      "unanswerable": false,
+      "source": [
+        "DocQA 网关产品手册 v3.2"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "gw-q06",
+      "question": "默认按租户限流的 QPS 和突发容量是多少？",
+      "question_type": "numerical",
+      "relevant": [
+        "gw-03"
+      ],
+      "gold_answer": "100 QPS，突发 200。",
+      "allowed_evidence": [
+        "gw-03"
+      ],
+      "unanswerable": false,
+      "source": [
+        "DocQA 网关产品手册 v3.2"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "gw-q07",
+      "question": "触发限流返回什么 HTTP 状态码？",
+      "question_type": "single_hop",
+      "relevant": [
+        "gw-03"
+      ],
+      "gold_answer": "HTTP 429，并携带 Retry-After 响应头。",
+      "allowed_evidence": [
+        "gw-03"
+      ],
+      "unanswerable": false,
+      "source": [
+        "DocQA 网关产品手册 v3.2"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "gw-q08",
+      "question": "上游默认连接超时是多少？",
+      "question_type": "numerical",
+      "relevant": [
+        "gw-04"
+      ],
+      "gold_answer": "2 秒。",
+      "allowed_evidence": [
+        "gw-04"
+      ],
+      "unanswerable": false,
+      "source": [
+        "DocQA 网关产品手册 v3.2"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "gw-q09",
+      "question": "上游默认读超时是多少？",
+      "question_type": "numerical",
+      "relevant": [
+        "gw-04"
+      ],
+      "gold_answer": "30 秒。",
+      "allowed_evidence": [
+        "gw-04"
+      ],
+      "unanswerable": false,
+      "source": [
+        "DocQA 网关产品手册 v3.2"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "gw-q10",
+      "question": "文档解析接口的读超时是多少？",
+      "question_type": "numerical",
+      "relevant": [
+        "gw-04"
+      ],
+      "gold_answer": "120 秒。",
+      "allowed_evidence": [
+        "gw-04"
+      ],
+      "unanswerable": false,
+      "source": [
+        "DocQA 网关产品手册 v3.2"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "gw-q11",
+      "question": "哪些请求会被网关自动重试？",
+      "question_type": "multi_hop",
+      "relevant": [
+        "gw-05"
+      ],
+      "gold_answer": "仅 GET 请求且响应为 502、503、504 时。",
+      "allowed_evidence": [
+        "gw-05"
+      ],
+      "unanswerable": false,
+      "source": [
+        "DocQA 网关产品手册 v3.2"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "gw-q12",
+      "question": "网关重试最多几次？",
+      "question_type": "numerical",
+      "relevant": [
+        "gw-05"
+      ],
+      "gold_answer": "最多 2 次。",
+      "allowed_evidence": [
+        "gw-05"
+      ],
+      "unanswerable": false,
+      "source": [
+        "DocQA 网关产品手册 v3.2"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "gw-q13",
+      "question": "重试的指数退避从多少毫秒起步？",
+      "question_type": "numerical",
+      "relevant": [
+        "gw-05"
+      ],
+      "gold_answer": "从 200ms 起步。",
+      "allowed_evidence": [
+        "gw-05"
+      ],
+      "unanswerable": false,
+      "source": [
+        "DocQA 网关产品手册 v3.2"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "gw-q14",
+      "question": "POST 请求会自动重试吗？",
+      "question_type": "single_hop",
+      "relevant": [
+        "gw-05"
+      ],
+      "gold_answer": "不会自动重试。",
+      "allowed_evidence": [
+        "gw-05"
+      ],
+      "unanswerable": false,
+      "source": [
+        "DocQA 网关产品手册 v3.2"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "gw-q15",
+      "question": "什么条件下会触发熔断？",
+      "question_type": "multi_hop",
+      "relevant": [
+        "gw-06"
+      ],
+      "gold_answer": "连续 20 次失败或错误率超过 50%。",
+      "allowed_evidence": [
+        "gw-06"
+      ],
+      "unanswerable": false,
+      "source": [
+        "DocQA 网关产品手册 v3.2"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "gw-q16",
+      "question": "熔断持续多长时间？",
+      "question_type": "numerical",
+      "relevant": [
+        "gw-06"
+      ],
+      "gold_answer": "30 秒。",
+      "allowed_evidence": [
+        "gw-06"
+      ],
+      "unanswerable": false,
+      "source": [
+        "DocQA 网关产品手册 v3.2"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "gw-q17",
+      "question": "错误码 42901 表示什么？",
+      "question_type": "table_lookup",
+      "relevant": [
+        "gw-07"
+      ],
+      "gold_answer": "触发限流。",
+      "allowed_evidence": [
+        "gw-07"
+      ],
+      "unanswerable": false,
+      "source": [
+        "DocQA 网关产品手册 v3.2"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "gw-q18",
+      "question": "错误码 50401 表示什么？",
+      "question_type": "table_lookup",
+      "relevant": [
+        "gw-07"
+      ],
+      "gold_answer": "上游超时。",
+      "allowed_evidence": [
+        "gw-07"
+      ],
+      "unanswerable": false,
+      "source": [
+        "DocQA 网关产品手册 v3.2"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "gw-q19",
+      "question": "错误码 40101 表示什么？",
+      "question_type": "table_lookup",
+      "relevant": [
+        "gw-07"
+      ],
+      "gold_answer": "未认证。",
+      "allowed_evidence": [
+        "gw-07"
+      ],
+      "unanswerable": false,
+      "source": [
+        "DocQA 网关产品手册 v3.2"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "gw-q20",
+      "question": "旧版本 API 在弃用公告后多久下线？",
+      "question_type": "single_hop",
+      "relevant": [
+        "gw-08"
+      ],
+      "gold_answer": "90 天后下线。",
+      "allowed_evidence": [
+        "gw-08"
+      ],
+      "unanswerable": false,
+      "source": [
+        "DocQA 网关产品手册 v3.2"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "gw-q21",
+      "question": "灰度流量通过哪个请求头引流，比例是多少？",
+      "question_type": "single_hop",
+      "relevant": [
+        "gw-08"
+      ],
+      "gold_answer": "X-Canary: true，引流 5%。",
+      "allowed_evidence": [
+        "gw-08"
+      ],
+      "unanswerable": false,
+      "source": [
+        "DocQA 网关产品手册 v3.2"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "gw-q22",
+      "question": "访问日志保留多少天？",
+      "question_type": "single_hop",
+      "relevant": [
+        "gw-09"
+      ],
+      "gold_answer": "30 天。",
+      "allowed_evidence": [
+        "gw-09"
+      ],
+      "unanswerable": false,
+      "source": [
+        "DocQA 网关产品手册 v3.2"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "gw-q23",
+      "question": "审计日志保留多少天？",
+      "question_type": "single_hop",
+      "relevant": [
+        "gw-09"
+      ],
+      "gold_answer": "180 天。",
+      "allowed_evidence": [
+        "gw-09"
+      ],
+      "unanswerable": false,
+      "source": [
+        "DocQA 网关产品手册 v3.2"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "gw-q24",
+      "question": "客户端未携带 X-Request-Id 时由谁生成？",
+      "question_type": "single_hop",
+      "relevant": [
+        "gw-09"
+      ],
+      "gold_answer": "由网关生成 UUID。",
+      "allowed_evidence": [
+        "gw-09"
+      ],
+      "unanswerable": false,
+      "source": [
+        "DocQA 网关产品手册 v3.2"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "gw-q25",
+      "question": "生产环境滚动更新策略是什么？",
+      "question_type": "multi_hop",
+      "relevant": [
+        "gw-10"
+      ],
+      "gold_answer": "maxUnavailable=0、maxSurge=1。",
+      "allowed_evidence": [
+        "gw-10"
+      ],
+      "unanswerable": false,
+      "source": [
+        "DocQA 网关产品手册 v3.2"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "gw-q26",
+      "question": "路由配置变更后多久生效？",
+      "question_type": "numerical",
+      "relevant": [
+        "gw-11"
+      ],
+      "gold_answer": "10 秒内生效。",
+      "allowed_evidence": [
+        "gw-11"
+      ],
+      "unanswerable": false,
+      "source": [
+        "DocQA 网关产品手册 v3.2"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "gw-q27",
+      "question": "异常时回滚脚本可以在多长时间内切回上一版本？",
+      "question_type": "numerical",
+      "relevant": [
+        "gw-12"
+      ],
+      "gold_answer": "2 分钟内。",
+      "allowed_evidence": [
+        "gw-12"
+      ],
+      "unanswerable": false,
+      "source": [
+        "DocQA 网关产品手册 v3.2"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "gw-q28",
+      "question": "生产环境至少部署多少个网关副本？",
+      "question_type": "single_hop",
+      "relevant": [
+        "gw-10"
+      ],
+      "gold_answer": "至少 3 个副本。",
+      "allowed_evidence": [
+        "gw-10"
+      ],
+      "unanswerable": false,
+      "source": [
+        "DocQA 网关产品手册 v3.2"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "pi-q01",
+      "question": "本次故障发生在什么时间段？",
+      "question_type": "single_hop",
+      "relevant": [
+        "pi-01"
+      ],
+      "gold_answer": "2026 年 11 月 8 日 14:05 至 14:47。",
+      "allowed_evidence": [
+        "pi-01"
+      ],
+      "unanswerable": false,
+      "source": [
+        "2026-11-08 支付回调超时故障复盘报告"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "pi-q02",
+      "question": "本次故障影响了多少笔回调？",
+      "question_type": "numerical",
+      "relevant": [
+        "pi-01"
+      ],
+      "gold_answer": "12,300 笔。",
+      "allowed_evidence": [
+        "pi-01"
+      ],
+      "unanswerable": false,
+      "source": [
+        "2026-11-08 支付回调超时故障复盘报告"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "pi-q03",
+      "question": "有多少笔回调延迟超过 5 分钟？",
+      "question_type": "numerical",
+      "relevant": [
+        "pi-01"
+      ],
+      "gold_answer": "860 笔。",
+      "allowed_evidence": [
+        "pi-01"
+      ],
+      "unanswerable": false,
+      "source": [
+        "2026-11-08 支付回调超时故障复盘报告"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "pi-q04",
+      "question": "本次故障是否造成资金损失？",
+      "question_type": "single_hop",
+      "relevant": [
+        "pi-01"
+      ],
+      "gold_answer": "未造成资金损失。",
+      "allowed_evidence": [
+        "pi-01"
+      ],
+      "unanswerable": false,
+      "source": [
+        "2026-11-08 支付回调超时故障复盘报告"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "pi-q05",
+      "question": "故障是由哪个版本发布引发的？",
+      "question_type": "single_hop",
+      "relevant": [
+        "pi-02"
+      ],
+      "gold_answer": "v2.31.0。",
+      "allowed_evidence": [
+        "pi-02"
+      ],
+      "unanswerable": false,
+      "source": [
+        "2026-11-08 支付回调超时故障复盘报告"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "pi-q06",
+      "question": "最终回滚到了哪个版本？",
+      "question_type": "single_hop",
+      "relevant": [
+        "pi-06"
+      ],
+      "gold_answer": "v2.30.4。",
+      "allowed_evidence": [
+        "pi-06"
+      ],
+      "unanswerable": false,
+      "source": [
+        "2026-11-08 支付回调超时故障复盘报告"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "pi-q07",
+      "question": "新版本把数据库连接池最大连接数从多少改成了多少？",
+      "question_type": "numerical",
+      "relevant": [
+        "pi-03"
+      ],
+      "gold_answer": "从 50 调整为 20。",
+      "allowed_evidence": [
+        "pi-03"
+      ],
+      "unanswerable": false,
+      "source": [
+        "2026-11-08 支付回调超时故障复盘报告"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "pi-q08",
+      "question": "新增的回调重试线程池有多少线程？",
+      "question_type": "numerical",
+      "relevant": [
+        "pi-03"
+      ],
+      "gold_answer": "32 线程。",
+      "allowed_evidence": [
+        "pi-03"
+      ],
+      "unanswerable": false,
+      "source": [
+        "2026-11-08 支付回调超时故障复盘报告"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "pi-q09",
+      "question": "本次故障的根因是什么？",
+      "question_type": "multi_hop",
+      "relevant": [
+        "pi-03"
+      ],
+      "gold_answer": "连接池最大连接数从 50 改为 20，同时新增 32 线程重试线程池，高并发下连接等待队列堆积。",
+      "allowed_evidence": [
+        "pi-03"
+      ],
+      "unanswerable": false,
+      "source": [
+        "2026-11-08 支付回调超时故障复盘报告"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "pi-q10",
+      "question": "回调线程池是否使用了独立连接池？",
+      "question_type": "single_hop",
+      "relevant": [
+        "pi-04"
+      ],
+      "gold_answer": "没有，与业务线程共用同一连接池。",
+      "allowed_evidence": [
+        "pi-04"
+      ],
+      "unanswerable": false,
+      "source": [
+        "2026-11-08 支付回调超时故障复盘报告"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "pi-q11",
+      "question": "哪些业务受到本次故障影响？",
+      "question_type": "single_hop",
+      "relevant": [
+        "pi-05"
+      ],
+      "gold_answer": "支付回调延迟、前端订单状态更新滞后。",
+      "allowed_evidence": [
+        "pi-05"
+      ],
+      "unanswerable": false,
+      "source": [
+        "2026-11-08 支付回调超时故障复盘报告"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "pi-q12",
+      "question": "退款与对账任务是否受影响？",
+      "question_type": "single_hop",
+      "relevant": [
+        "pi-05"
+      ],
+      "gold_answer": "未受影响。",
+      "allowed_evidence": [
+        "pi-05"
+      ],
+      "unanswerable": false,
+      "source": [
+        "2026-11-08 支付回调超时故障复盘报告"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "pi-q13",
+      "question": "故障处置时采取了哪些临时措施？",
+      "question_type": "multi_hop",
+      "relevant": [
+        "pi-06"
+      ],
+      "gold_answer": "回滚至 v2.30.4、将连接池调回 50、按幂等键补发延迟回调。",
+      "allowed_evidence": [
+        "pi-06"
+      ],
+      "unanswerable": false,
+      "source": [
+        "2026-11-08 支付回调超时故障复盘报告"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "pi-q14",
+      "question": "短期改进中新增了什么使用率告警？",
+      "question_type": "single_hop",
+      "relevant": [
+        "pi-07"
+      ],
+      "gold_answer": "连接池使用率超过 80% 的告警。",
+      "allowed_evidence": [
+        "pi-07"
+      ],
+      "unanswerable": false,
+      "source": [
+        "2026-11-08 支付回调超时故障复盘报告"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "pi-q15",
+      "question": "发布前压测必须覆盖回调峰值的多少倍？",
+      "question_type": "numerical",
+      "relevant": [
+        "pi-07"
+      ],
+      "gold_answer": "1.5 倍。",
+      "allowed_evidence": [
+        "pi-07"
+      ],
+      "unanswerable": false,
+      "source": [
+        "2026-11-08 支付回调超时故障复盘报告"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "pi-q16",
+      "question": "核心参数变更需要哪个团队审批？",
+      "question_type": "single_hop",
+      "relevant": [
+        "pi-08"
+      ],
+      "gold_answer": "SRE 审批。",
+      "allowed_evidence": [
+        "pi-08"
+      ],
+      "unanswerable": false,
+      "source": [
+        "2026-11-08 支付回调超时故障复盘报告"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "pi-q17",
+      "question": "故障演练的频率是多少？",
+      "question_type": "single_hop",
+      "relevant": [
+        "pi-08"
+      ],
+      "gold_answer": "每季度一次。",
+      "allowed_evidence": [
+        "pi-08"
+      ],
+      "unanswerable": false,
+      "source": [
+        "2026-11-08 支付回调超时故障复盘报告"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "pi-q18",
+      "question": "复盘会议在哪一天召开？",
+      "question_type": "single_hop",
+      "relevant": [
+        "pi-09"
+      ],
+      "gold_answer": "2026-11-10。",
+      "allowed_evidence": [
+        "pi-09"
+      ],
+      "unanswerable": false,
+      "source": [
+        "2026-11-08 支付回调超时故障复盘报告"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "pi-q19",
+      "question": "本次故障跟踪的 Issue 编号是什么？",
+      "question_type": "single_hop",
+      "relevant": [
+        "pi-09"
+      ],
+      "gold_answer": "PAY-2048。",
+      "allowed_evidence": [
+        "pi-09"
+      ],
+      "unanswerable": false,
+      "source": [
+        "2026-11-08 支付回调超时故障复盘报告"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "pi-q20",
+      "question": "PAY-2048 的截止日期是哪天？",
+      "question_type": "single_hop",
+      "relevant": [
+        "pi-09"
+      ],
+      "gold_answer": "2026-12-15。",
+      "allowed_evidence": [
+        "pi-09"
+      ],
+      "unanswerable": false,
+      "source": [
+        "2026-11-08 支付回调超时故障复盘报告"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "pi-q21",
+      "question": "本次复盘总结的主要经验教训是什么？",
+      "question_type": "multi_hop",
+      "relevant": [
+        "pi-10"
+      ],
+      "gold_answer": "不要在同一发布中同时调整连接池与新增线程池；变更单必须附容量评估。",
+      "allowed_evidence": [
+        "pi-10"
+      ],
+      "unanswerable": false,
+      "source": [
+        "2026-11-08 支付回调超时故障复盘报告"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "pi-q22",
+      "question": "变更单必须附带什么？",
+      "question_type": "single_hop",
+      "relevant": [
+        "pi-10"
+      ],
+      "gold_answer": "容量评估。",
+      "allowed_evidence": [
+        "pi-10"
+      ],
+      "unanswerable": false,
+      "source": [
+        "2026-11-08 支付回调超时故障复盘报告"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "ar-q01",
+      "question": "2025 年度营业收入是多少？",
+      "question_type": "numerical",
+      "relevant": [
+        "ar-01"
+      ],
+      "gold_answer": "18.6 亿元。",
+      "allowed_evidence": [
+        "ar-01"
+      ],
+      "unanswerable": false,
+      "source": [
+        "星河科技 2025 年度财务报告（节选）"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "ar-q02",
+      "question": "2025 年营业收入同比增长多少？",
+      "question_type": "numerical",
+      "relevant": [
+        "ar-01"
+      ],
+      "gold_answer": "22.4%。",
+      "allowed_evidence": [
+        "ar-01"
+      ],
+      "unanswerable": false,
+      "source": [
+        "星河科技 2025 年度财务报告（节选）"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "ar-q03",
+      "question": "2025 年云服务收入是多少？",
+      "question_type": "numerical",
+      "relevant": [
+        "ar-01"
+      ],
+      "gold_answer": "11.2 亿元。",
+      "allowed_evidence": [
+        "ar-01"
+      ],
+      "unanswerable": false,
+      "source": [
+        "星河科技 2025 年度财务报告（节选）"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "ar-q04",
+      "question": "云服务收入占营业收入的比重是多少？",
+      "question_type": "numerical",
+      "relevant": [
+        "ar-01"
+      ],
+      "gold_answer": "60.2%。",
+      "allowed_evidence": [
+        "ar-01"
+      ],
+      "unanswerable": false,
+      "source": [
+        "星河科技 2025 年度财务报告（节选）"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "ar-q05",
+      "question": "2025 年归母净利润是多少？",
+      "question_type": "numerical",
+      "relevant": [
+        "ar-02"
+      ],
+      "gold_answer": "2.34 亿元。",
+      "allowed_evidence": [
+        "ar-02"
+      ],
+      "unanswerable": false,
+      "source": [
+        "星河科技 2025 年度财务报告（节选）"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "ar-q06",
+      "question": "归母净利润同比增长多少？",
+      "question_type": "numerical",
+      "relevant": [
+        "ar-02"
+      ],
+      "gold_answer": "18.7%。",
+      "allowed_evidence": [
+        "ar-02"
+      ],
+      "unanswerable": false,
+      "source": [
+        "星河科技 2025 年度财务报告（节选）"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "ar-q07",
+      "question": "2025 年毛利率是多少，较上年提升多少？",
+      "question_type": "numerical",
+      "relevant": [
+        "ar-02"
+      ],
+      "gold_answer": "61.5%，提升 2.1 个百分点。",
+      "allowed_evidence": [
+        "ar-02"
+      ],
+      "unanswerable": false,
+      "source": [
+        "星河科技 2025 年度财务报告（节选）"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "ar-q08",
+      "question": "2025 年研发费用是多少？",
+      "question_type": "numerical",
+      "relevant": [
+        "ar-03"
+      ],
+      "gold_answer": "4.12 亿元。",
+      "allowed_evidence": [
+        "ar-03"
+      ],
+      "unanswerable": false,
+      "source": [
+        "星河科技 2025 年度财务报告（节选）"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "ar-q09",
+      "question": "研发费用同比增长多少？",
+      "question_type": "numerical",
+      "relevant": [
+        "ar-03"
+      ],
+      "gold_answer": "31.5%。",
+      "allowed_evidence": [
+        "ar-03"
+      ],
+      "unanswerable": false,
+      "source": [
+        "星河科技 2025 年度财务报告（节选）"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "ar-q10",
+      "question": "研发费用占营业收入的比重是多少？",
+      "question_type": "numerical",
+      "relevant": [
+        "ar-03"
+      ],
+      "gold_answer": "22.2%。",
+      "allowed_evidence": [
+        "ar-03"
+      ],
+      "unanswerable": false,
+      "source": [
+        "星河科技 2025 年度财务报告（节选）"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "ar-q11",
+      "question": "2025 年销售费用是多少？",
+      "question_type": "numerical",
+      "relevant": [
+        "ar-03"
+      ],
+      "gold_answer": "2.05 亿元。",
+      "allowed_evidence": [
+        "ar-03"
+      ],
+      "unanswerable": false,
+      "source": [
+        "星河科技 2025 年度财务报告（节选）"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "ar-q12",
+      "question": "2025 年管理费用是多少？",
+      "question_type": "numerical",
+      "relevant": [
+        "ar-03"
+      ],
+      "gold_answer": "1.18 亿元。",
+      "allowed_evidence": [
+        "ar-03"
+      ],
+      "unanswerable": false,
+      "source": [
+        "星河科技 2025 年度财务报告（节选）"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "ar-q13",
+      "question": "经营活动现金流量净额是多少？",
+      "question_type": "numerical",
+      "relevant": [
+        "ar-04"
+      ],
+      "gold_answer": "3.05 亿元。",
+      "allowed_evidence": [
+        "ar-04"
+      ],
+      "unanswerable": false,
+      "source": [
+        "星河科技 2025 年度财务报告（节选）"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "ar-q14",
+      "question": "期末现金及现金等价物余额是多少？",
+      "question_type": "numerical",
+      "relevant": [
+        "ar-04"
+      ],
+      "gold_answer": "7.8 亿元。",
+      "allowed_evidence": [
+        "ar-04"
+      ],
+      "unanswerable": false,
+      "source": [
+        "星河科技 2025 年度财务报告（节选）"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "ar-q15",
+      "question": "报告期末总资产、总负债和资产负债率分别是多少？",
+      "question_type": "multi_hop",
+      "relevant": [
+        "ar-05"
+      ],
+      "gold_answer": "总资产 32.4 亿元，总负债 11.7 亿元，资产负债率 36.1%。",
+      "allowed_evidence": [
+        "ar-05"
+      ],
+      "unanswerable": false,
+      "source": [
+        "星河科技 2025 年度财务报告（节选）"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "ar-q16",
+      "question": "2025 年第三季度营业收入是多少？",
+      "question_type": "table_lookup",
+      "relevant": [
+        "ar-06"
+      ],
+      "gold_answer": "4.9 亿元。",
+      "allowed_evidence": [
+        "ar-06"
+      ],
+      "unanswerable": false,
+      "source": [
+        "星河科技 2025 年度财务报告（节选）"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "ar-q17",
+      "question": "2025 年第四季度归母净利润是多少？",
+      "question_type": "table_lookup",
+      "relevant": [
+        "ar-07"
+      ],
+      "gold_answer": "0.78 亿元。",
+      "allowed_evidence": [
+        "ar-07"
+      ],
+      "unanswerable": false,
+      "source": [
+        "星河科技 2025 年度财务报告（节选）"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "ar-q18",
+      "question": "2025 年第二季度营业收入是多少？",
+      "question_type": "table_lookup",
+      "relevant": [
+        "ar-06"
+      ],
+      "gold_answer": "4.3 亿元。",
+      "allowed_evidence": [
+        "ar-06"
+      ],
+      "unanswerable": false,
+      "source": [
+        "星河科技 2025 年度财务报告（节选）"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "ar-q19",
+      "question": "付费企业客户有多少家？",
+      "question_type": "numerical",
+      "relevant": [
+        "ar-08"
+      ],
+      "gold_answer": "12,800 家。",
+      "allowed_evidence": [
+        "ar-08"
+      ],
+      "unanswerable": false,
+      "source": [
+        "星河科技 2025 年度财务报告（节选）"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "ar-q20",
+      "question": "付费企业客户同比增长多少？",
+      "question_type": "numerical",
+      "relevant": [
+        "ar-08"
+      ],
+      "gold_answer": "26.7%。",
+      "allowed_evidence": [
+        "ar-08"
+      ],
+      "unanswerable": false,
+      "source": [
+        "星河科技 2025 年度财务报告（节选）"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "ar-q21",
+      "question": "2025 年净收入留存率 NRR 是多少？",
+      "question_type": "numerical",
+      "relevant": [
+        "ar-08"
+      ],
+      "gold_answer": "118%。",
+      "allowed_evidence": [
+        "ar-08"
+      ],
+      "unanswerable": false,
+      "source": [
+        "星河科技 2025 年度财务报告（节选）"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "ar-q22",
+      "question": "2025 年年客单价 ARPU 是多少？",
+      "question_type": "numerical",
+      "relevant": [
+        "ar-08"
+      ],
+      "gold_answer": "8.75 万元。",
+      "allowed_evidence": [
+        "ar-08"
+      ],
+      "unanswerable": false,
+      "source": [
+        "星河科技 2025 年度财务报告（节选）"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "ar-q23",
+      "question": "研发人员有多少人，占总员工比例是多少？",
+      "question_type": "multi_hop",
+      "relevant": [
+        "ar-09"
+      ],
+      "gold_answer": "1,260 人，占 48%。",
+      "allowed_evidence": [
+        "ar-09"
+      ],
+      "unanswerable": false,
+      "source": [
+        "星河科技 2025 年度财务报告（节选）"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "ar-q24",
+      "question": "公司累计拥有发明专利多少项？",
+      "question_type": "numerical",
+      "relevant": [
+        "ar-09"
+      ],
+      "gold_answer": "142 项。",
+      "allowed_evidence": [
+        "ar-09"
+      ],
+      "unanswerable": false,
+      "source": [
+        "星河科技 2025 年度财务报告（节选）"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "ar-q25",
+      "question": "前五大客户收入占比是多少？",
+      "question_type": "numerical",
+      "relevant": [
+        "ar-10"
+      ],
+      "gold_answer": "31%。",
+      "allowed_evidence": [
+        "ar-10"
+      ],
+      "unanswerable": false,
+      "source": [
+        "星河科技 2025 年度财务报告（节选）"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "ar-q26",
+      "question": "海外收入占比是多少？",
+      "question_type": "numerical",
+      "relevant": [
+        "ar-10"
+      ],
+      "gold_answer": "9%。",
+      "allowed_evidence": [
+        "ar-10"
+      ],
+      "unanswerable": false,
+      "source": [
+        "星河科技 2025 年度财务报告（节选）"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "ar-q27",
+      "question": "云服务毛利率是多少？",
+      "question_type": "numerical",
+      "relevant": [
+        "ar-11"
+      ],
+      "gold_answer": "68.0%。",
+      "allowed_evidence": [
+        "ar-11"
+      ],
+      "unanswerable": false,
+      "source": [
+        "星河科技 2025 年度财务报告（节选）"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "ar-q28",
+      "question": "公司对 2026 年营业收入增长和研发费用率的指引是什么？",
+      "question_type": "multi_hop",
+      "relevant": [
+        "ar-12"
+      ],
+      "gold_answer": "营收增长 18% 至 23%，研发费用率维持 20% 至 24%。",
+      "allowed_evidence": [
+        "ar-12"
+      ],
+      "unanswerable": false,
+      "source": [
+        "星河科技 2025 年度财务报告（节选）"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "sb-q01",
+      "question": "内部系统密码的最小长度是多少？",
+      "question_type": "numerical",
+      "relevant": [
+        "sb-01"
+      ],
+      "gold_answer": "至少 12 位。",
+      "allowed_evidence": [
+        "sb-01"
+      ],
+      "unanswerable": false,
+      "source": [
+        "信息安全基线规范 v2.0"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "sb-q02",
+      "question": "内部系统密码多久更换一次？",
+      "question_type": "single_hop",
+      "relevant": [
+        "sb-01"
+      ],
+      "gold_answer": "每 90 天更换一次。",
+      "allowed_evidence": [
+        "sb-01"
+      ],
+      "unanswerable": false,
+      "source": [
+        "信息安全基线规范 v2.0"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "sb-q03",
+      "question": "新密码不得与最近多少次使用过的密码重复？",
+      "question_type": "numerical",
+      "relevant": [
+        "sb-01"
+      ],
+      "gold_answer": "最近 5 次。",
+      "allowed_evidence": [
+        "sb-01"
+      ],
+      "unanswerable": false,
+      "source": [
+        "信息安全基线规范 v2.0"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "sb-q04",
+      "question": "哪些系统必须启用多因素认证？",
+      "question_type": "single_hop",
+      "relevant": [
+        "sb-02"
+      ],
+      "gold_answer": "所有生产环境管理后台与 VPN。",
+      "allowed_evidence": [
+        "sb-02"
+      ],
+      "unanswerable": false,
+      "source": [
+        "信息安全基线规范 v2.0"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "sb-q05",
+      "question": "远程访问生产数据库有哪些安全要求？",
+      "question_type": "multi_hop",
+      "relevant": [
+        "sb-02"
+      ],
+      "gold_answer": "必须经过堡垒机并开启会话录制。",
+      "allowed_evidence": [
+        "sb-02"
+      ],
+      "unanswerable": false,
+      "source": [
+        "信息安全基线规范 v2.0"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "sb-q06",
+      "question": "权限申请需要谁审批？",
+      "question_type": "single_hop",
+      "relevant": [
+        "sb-03"
+      ],
+      "gold_answer": "直属主管与资源所有者双审批。",
+      "allowed_evidence": [
+        "sb-03"
+      ],
+      "unanswerable": false,
+      "source": [
+        "信息安全基线规范 v2.0"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "sb-q07",
+      "question": "离职员工账号最晚什么时候禁用？",
+      "question_type": "single_hop",
+      "relevant": [
+        "sb-03"
+      ],
+      "gold_answer": "离职当日 18:00 前。",
+      "allowed_evidence": [
+        "sb-03"
+      ],
+      "unanswerable": false,
+      "source": [
+        "信息安全基线规范 v2.0"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "sb-q08",
+      "question": "安全审计日志集中存储不少于多少天？",
+      "question_type": "single_hop",
+      "relevant": [
+        "sb-04"
+      ],
+      "gold_answer": "不少于 180 天。",
+      "allowed_evidence": [
+        "sb-04"
+      ],
+      "unanswerable": false,
+      "source": [
+        "信息安全基线规范 v2.0"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "sb-q09",
+      "question": "特权操作日志保留多久？",
+      "question_type": "single_hop",
+      "relevant": [
+        "sb-04"
+      ],
+      "gold_answer": "1 年。",
+      "allowed_evidence": [
+        "sb-04"
+      ],
+      "unanswerable": false,
+      "source": [
+        "信息安全基线规范 v2.0"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "sb-q10",
+      "question": "高危漏洞必须在多少天内修复？",
+      "question_type": "single_hop",
+      "relevant": [
+        "sb-05"
+      ],
+      "gold_answer": "7 天内。",
+      "allowed_evidence": [
+        "sb-05"
+      ],
+      "unanswerable": false,
+      "source": [
+        "信息安全基线规范 v2.0"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "sb-q11",
+      "question": "中危漏洞必须在多少天内修复？",
+      "question_type": "single_hop",
+      "relevant": [
+        "sb-05"
+      ],
+      "gold_answer": "30 天内。",
+      "allowed_evidence": [
+        "sb-05"
+      ],
+      "unanswerable": false,
+      "source": [
+        "信息安全基线规范 v2.0"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "sb-q12",
+      "question": "低危漏洞必须在多少天内修复？",
+      "question_type": "single_hop",
+      "relevant": [
+        "sb-05"
+      ],
+      "gold_answer": "90 天内。",
+      "allowed_evidence": [
+        "sb-05"
+      ],
+      "unanswerable": false,
+      "source": [
+        "信息安全基线规范 v2.0"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "sb-q13",
+      "question": "生产服务器操作系统补丁在什么时间窗口更新？",
+      "question_type": "single_hop",
+      "relevant": [
+        "sb-06"
+      ],
+      "gold_answer": "每月第一个周末的维护窗口。",
+      "allowed_evidence": [
+        "sb-06"
+      ],
+      "unanswerable": false,
+      "source": [
+        "信息安全基线规范 v2.0"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "sb-q14",
+      "question": "紧急补丁的评估和修复时限分别是多久？",
+      "question_type": "multi_hop",
+      "relevant": [
+        "sb-06"
+      ],
+      "gold_answer": "24 小时内评估，72 小时内修复。",
+      "allowed_evidence": [
+        "sb-06"
+      ],
+      "unanswerable": false,
+      "source": [
+        "信息安全基线规范 v2.0"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "sb-q15",
+      "question": "数据分为几个级别？",
+      "question_type": "single_hop",
+      "relevant": [
+        "sb-07"
+      ],
+      "gold_answer": "公开、内部、秘密、机密四个级别。",
+      "allowed_evidence": [
+        "sb-07"
+      ],
+      "unanswerable": false,
+      "source": [
+        "信息安全基线规范 v2.0"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "sb-q16",
+      "question": "机密数据禁止存放在哪些地方？",
+      "question_type": "multi_hop",
+      "relevant": [
+        "sb-07"
+      ],
+      "gold_answer": "个人网盘与未加密的移动介质。",
+      "allowed_evidence": [
+        "sb-07"
+      ],
+      "unanswerable": false,
+      "source": [
+        "信息安全基线规范 v2.0"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "sb-q17",
+      "question": "传输层最低可以使用哪个 TLS 版本？",
+      "question_type": "single_hop",
+      "relevant": [
+        "sb-08"
+      ],
+      "gold_answer": "TLS 1.2 及以上。",
+      "allowed_evidence": [
+        "sb-08"
+      ],
+      "unanswerable": false,
+      "source": [
+        "信息安全基线规范 v2.0"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "sb-q18",
+      "question": "存储敏感数据使用什么加密算法？",
+      "question_type": "single_hop",
+      "relevant": [
+        "sb-08"
+      ],
+      "gold_answer": "AES-256。",
+      "allowed_evidence": [
+        "sb-08"
+      ],
+      "unanswerable": false,
+      "source": [
+        "信息安全基线规范 v2.0"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "sb-q19",
+      "question": "加密密钥多久轮换一次？",
+      "question_type": "single_hop",
+      "relevant": [
+        "sb-08"
+      ],
+      "gold_answer": "每 12 个月轮换一次。",
+      "allowed_evidence": [
+        "sb-08"
+      ],
+      "unanswerable": false,
+      "source": [
+        "信息安全基线规范 v2.0"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "sb-q20",
+      "question": "第三方供应商多久复评一次？",
+      "question_type": "single_hop",
+      "relevant": [
+        "sb-09"
+      ],
+      "gold_answer": "每年复评一次。",
+      "allowed_evidence": [
+        "sb-09"
+      ],
+      "unanswerable": false,
+      "source": [
+        "信息安全基线规范 v2.0"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "sb-q21",
+      "question": "安全事件须在发现后多久上报安全团队？",
+      "question_type": "single_hop",
+      "relevant": [
+        "sb-10"
+      ],
+      "gold_answer": "1 小时内。",
+      "allowed_evidence": [
+        "sb-10"
+      ],
+      "unanswerable": false,
+      "source": [
+        "信息安全基线规范 v2.0"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "sb-q22",
+      "question": "重大安全事件多久内报告监管机构？",
+      "question_type": "single_hop",
+      "relevant": [
+        "sb-10"
+      ],
+      "gold_answer": "4 小时内。",
+      "allowed_evidence": [
+        "sb-10"
+      ],
+      "unanswerable": false,
+      "source": [
+        "信息安全基线规范 v2.0"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "pc-q01",
+      "question": "本指南覆盖哪些数据处理活动？",
+      "question_type": "single_hop",
+      "relevant": [
+        "pc-01"
+      ],
+      "gold_answer": "收集、存储、使用、共享、删除个人信息与业务数据。",
+      "allowed_evidence": [
+        "pc-01"
+      ],
+      "unanswerable": false,
+      "source": [
+        "数据合规与隐私保护指南"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "pc-q02",
+      "question": "处理敏感个人信息需要满足什么要求？",
+      "question_type": "single_hop",
+      "relevant": [
+        "pc-02"
+      ],
+      "gold_answer": "取得单独同意并说明必要性。",
+      "allowed_evidence": [
+        "pc-02"
+      ],
+      "unanswerable": false,
+      "source": [
+        "数据合规与隐私保护指南"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "pc-q03",
+      "question": "App 能否因用户拒绝非必要权限而拒绝提供基本服务？",
+      "question_type": "single_hop",
+      "relevant": [
+        "pc-03"
+      ],
+      "gold_answer": "不得拒绝。",
+      "allowed_evidence": [
+        "pc-03"
+      ],
+      "unanswerable": false,
+      "source": [
+        "数据合规与隐私保护指南"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "pc-q04",
+      "question": "订单信息自交易完成起保存多久？",
+      "question_type": "single_hop",
+      "relevant": [
+        "pc-04"
+      ],
+      "gold_answer": "保存 3 年。",
+      "allowed_evidence": [
+        "pc-04"
+      ],
+      "unanswerable": false,
+      "source": [
+        "数据合规与隐私保护指南"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "pc-q05",
+      "question": "账号注销后多久删除或匿名化个人信息？",
+      "question_type": "single_hop",
+      "relevant": [
+        "pc-04"
+      ],
+      "gold_answer": "15 个工作日内。",
+      "allowed_evidence": [
+        "pc-04"
+      ],
+      "unanswerable": false,
+      "source": [
+        "数据合规与隐私保护指南"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "pc-q06",
+      "question": "处理不足 10 万人个人信息出境可以采用什么方式？",
+      "question_type": "multi_hop",
+      "relevant": [
+        "pc-05"
+      ],
+      "gold_answer": "可订立标准合同并备案。",
+      "allowed_evidence": [
+        "pc-05"
+      ],
+      "unanswerable": false,
+      "source": [
+        "数据合规与隐私保护指南"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "pc-q07",
+      "question": "重要数据出境必须做什么？",
+      "question_type": "single_hop",
+      "relevant": [
+        "pc-05"
+      ],
+      "gold_answer": "一律须申报安全评估。",
+      "allowed_evidence": [
+        "pc-05"
+      ],
+      "unanswerable": false,
+      "source": [
+        "数据合规与隐私保护指南"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "pc-q08",
+      "question": "发生个人信息泄露后多久向监管部门报告？",
+      "question_type": "single_hop",
+      "relevant": [
+        "pc-06"
+      ],
+      "gold_answer": "24 小时内。",
+      "allowed_evidence": [
+        "pc-06"
+      ],
+      "unanswerable": false,
+      "source": [
+        "数据合规与隐私保护指南"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "pc-q09",
+      "question": "数据泄露后是否需要通知受影响个人？",
+      "question_type": "single_hop",
+      "relevant": [
+        "pc-06"
+      ],
+      "gold_answer": "需要同时通知受影响个人。",
+      "allowed_evidence": [
+        "pc-06"
+      ],
+      "unanswerable": false,
+      "source": [
+        "数据合规与隐私保护指南"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "pc-q10",
+      "question": "委托第三方处理个人信息的数据处理协议应明确哪些内容？",
+      "question_type": "multi_hop",
+      "relevant": [
+        "pc-07"
+      ],
+      "gold_answer": "处理目的、期限、方式、信息种类与安全措施。",
+      "allowed_evidence": [
+        "pc-07"
+      ],
+      "unanswerable": false,
+      "source": [
+        "数据合规与隐私保护指南"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "pc-q11",
+      "question": "受托方可以把处理工作转委托给他人吗？",
+      "question_type": "single_hop",
+      "relevant": [
+        "pc-07"
+      ],
+      "gold_answer": "不得转委托。",
+      "allowed_evidence": [
+        "pc-07"
+      ],
+      "unanswerable": false,
+      "source": [
+        "数据合规与隐私保护指南"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "pc-q12",
+      "question": "个人行使查阅、复制等权利时公司多久内答复？",
+      "question_type": "single_hop",
+      "relevant": [
+        "pc-08"
+      ],
+      "gold_answer": "15 个工作日内。",
+      "allowed_evidence": [
+        "pc-08"
+      ],
+      "unanswerable": false,
+      "source": [
+        "数据合规与隐私保护指南"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "pc-q13",
+      "question": "隐私政策在什么情况下需要重新取得同意？",
+      "question_type": "multi_hop",
+      "relevant": [
+        "pc-09"
+      ],
+      "gold_answer": "处理目的、方式、信息种类发生变化时。",
+      "allowed_evidence": [
+        "pc-09"
+      ],
+      "unanswerable": false,
+      "source": [
+        "数据合规与隐私保护指南"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "pc-q14",
+      "question": "隐私政策至少多久复核一次？",
+      "question_type": "single_hop",
+      "relevant": [
+        "pc-09"
+      ],
+      "gold_answer": "每年至少复核一次。",
+      "allowed_evidence": [
+        "pc-09"
+      ],
+      "unanswerable": false,
+      "source": [
+        "数据合规与隐私保护指南"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "pc-q15",
+      "question": "员工每年至少参加几次数据合规培训？",
+      "question_type": "single_hop",
+      "relevant": [
+        "pc-10"
+      ],
+      "gold_answer": "每年至少 1 次。",
+      "allowed_evidence": [
+        "pc-10"
+      ],
+      "unanswerable": false,
+      "source": [
+        "数据合规与隐私保护指南"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "pc-q16",
+      "question": "合规部多久开展一次数据安全审计？",
+      "question_type": "single_hop",
+      "relevant": [
+        "pc-10"
+      ],
+      "gold_answer": "每半年一次。",
+      "allowed_evidence": [
+        "pc-10"
+      ],
+      "unanswerable": false,
+      "source": [
+        "数据合规与隐私保护指南"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "pc-q17",
+      "question": "处理个人信息的合法性基础包括哪些？",
+      "question_type": "multi_hop",
+      "relevant": [
+        "pc-02"
+      ],
+      "gold_answer": "同意、履行合同所必需、履行法定义务、公共利益等。",
+      "allowed_evidence": [
+        "pc-02"
+      ],
+      "unanswerable": false,
+      "source": [
+        "数据合规与隐私保护指南"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "pc-q18",
+      "question": "本指南是否覆盖数据跨境传输场景？",
+      "question_type": "multi_hop",
+      "relevant": [
+        "pc-01"
+      ],
+      "gold_answer": "覆盖，适用于中国境内业务以及跨境传输场景。",
+      "allowed_evidence": [
+        "pc-01"
+      ],
+      "unanswerable": false,
+      "source": [
+        "数据合规与隐私保护指南"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "pc-q19",
+      "question": "数据安全审计后需要形成什么？",
+      "question_type": "single_hop",
+      "relevant": [
+        "pc-10"
+      ],
+      "gold_answer": "整改清单。",
+      "allowed_evidence": [
+        "pc-10"
+      ],
+      "unanswerable": false,
+      "source": [
+        "数据合规与隐私保护指南"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "pc-q20",
+      "question": "个人信息保存期限的原则是什么？",
+      "question_type": "single_hop",
+      "relevant": [
+        "pc-04"
+      ],
+      "gold_answer": "为实现处理目的所必要的最短时间。",
+      "allowed_evidence": [
+        "pc-04"
+      ],
+      "unanswerable": false,
+      "source": [
+        "数据合规与隐私保护指南"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "pc-q21",
+      "question": "收集个人信息应遵循什么原则？",
+      "question_type": "single_hop",
+      "relevant": [
+        "pc-03"
+      ],
+      "gold_answer": "最小必要原则。",
+      "allowed_evidence": [
+        "pc-03"
+      ],
+      "unanswerable": false,
+      "source": [
+        "数据合规与隐私保护指南"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "pc-q22",
+      "question": "个人信息泄露应急响应应在什么时候启动？",
+      "question_type": "single_hop",
+      "relevant": [
+        "pc-06"
+      ],
+      "gold_answer": "发生或可能发生泄露、篡改、丢失时应立即启动。",
+      "allowed_evidence": [
+        "pc-06"
+      ],
+      "unanswerable": false,
+      "source": [
+        "数据合规与隐私保护指南"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "ob-q01",
+      "question": "入职全流程原则上在几个工作日内完成？",
+      "question_type": "numerical",
+      "relevant": [
+        "ob-01"
+      ],
+      "gold_answer": "3 个工作日内。",
+      "allowed_evidence": [
+        "ob-01"
+      ],
+      "unanswerable": false,
+      "source": [
+        "新员工入职与账号开通 SOP"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "ob-q02",
+      "question": "入职流程分为哪五步？",
+      "question_type": "single_hop",
+      "relevant": [
+        "ob-01"
+      ],
+      "gold_answer": "HR 建档、签订合同、IT 开通账号、部门导师分配、入职培训。",
+      "allowed_evidence": [
+        "ob-01"
+      ],
+      "unanswerable": false,
+      "source": [
+        "新员工入职与账号开通 SOP"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "ob-q03",
+      "question": "新员工报到当天需要提交哪些材料？",
+      "question_type": "single_hop",
+      "relevant": [
+        "ob-02"
+      ],
+      "gold_answer": "身份证复印件、学历学位证书、离职证明、银行卡信息、一寸照片 2 张。",
+      "allowed_evidence": [
+        "ob-02"
+      ],
+      "unanswerable": false,
+      "source": [
+        "新员工入职与账号开通 SOP"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "ob-q04",
+      "question": "账号在收到 HR 通知后多久内开通？",
+      "question_type": "single_hop",
+      "relevant": [
+        "ob-03"
+      ],
+      "gold_answer": "1 个工作日内。",
+      "allowed_evidence": [
+        "ob-03"
+      ],
+      "unanswerable": false,
+      "source": [
+        "新员工入职与账号开通 SOP"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "ob-q05",
+      "question": "新员工默认开通哪些系统权限？",
+      "question_type": "single_hop",
+      "relevant": [
+        "ob-03"
+      ],
+      "gold_answer": "邮箱、OA、代码仓库只读权限。",
+      "allowed_evidence": [
+        "ob-03"
+      ],
+      "unanswerable": false,
+      "source": [
+        "新员工入职与账号开通 SOP"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "ob-q06",
+      "question": "生产权限如何获得？",
+      "question_type": "single_hop",
+      "relevant": [
+        "ob-03"
+      ],
+      "gold_answer": "需单独申请。",
+      "allowed_evidence": [
+        "ob-03"
+      ],
+      "unanswerable": false,
+      "source": [
+        "新员工入职与账号开通 SOP"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "ob-q07",
+      "question": "研发岗位默认配备什么配置的笔记本电脑？",
+      "question_type": "multi_hop",
+      "relevant": [
+        "ob-04"
+      ],
+      "gold_answer": "16GB 内存、512GB 硬盘。",
+      "allowed_evidence": [
+        "ob-04"
+      ],
+      "unanswerable": false,
+      "source": [
+        "新员工入职与账号开通 SOP"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "ob-q08",
+      "question": "设备领用需要在哪个系统登记？",
+      "question_type": "single_hop",
+      "relevant": [
+        "ob-04"
+      ],
+      "gold_answer": "资产系统。",
+      "allowed_evidence": [
+        "ob-04"
+      ],
+      "unanswerable": false,
+      "source": [
+        "新员工入职与账号开通 SOP"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "ob-q09",
+      "question": "新员工入职首月须完成多少门必修课？",
+      "question_type": "numerical",
+      "relevant": [
+        "ob-05"
+      ],
+      "gold_answer": "8 门。",
+      "allowed_evidence": [
+        "ob-05"
+      ],
+      "unanswerable": false,
+      "source": [
+        "新员工入职与账号开通 SOP"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "ob-q10",
+      "question": "入职培训考核多少分及以上为通过？",
+      "question_type": "numerical",
+      "relevant": [
+        "ob-05"
+      ],
+      "gold_answer": "80 分。",
+      "allowed_evidence": [
+        "ob-05"
+      ],
+      "unanswerable": false,
+      "source": [
+        "新员工入职与账号开通 SOP"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "ob-q11",
+      "question": "培训未通过须在多久内补考？",
+      "question_type": "single_hop",
+      "relevant": [
+        "ob-05"
+      ],
+      "gold_answer": "5 个工作日内。",
+      "allowed_evidence": [
+        "ob-05"
+      ],
+      "unanswerable": false,
+      "source": [
+        "新员工入职与账号开通 SOP"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "ob-q12",
+      "question": "导师每月至少进行几次一对一沟通？",
+      "question_type": "single_hop",
+      "relevant": [
+        "ob-06"
+      ],
+      "gold_answer": "每月至少 1 次。",
+      "allowed_evidence": [
+        "ob-06"
+      ],
+      "unanswerable": false,
+      "source": [
+        "新员工入职与账号开通 SOP"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "ob-q13",
+      "question": "试用期评估分别在哪些时间点进行？",
+      "question_type": "multi_hop",
+      "relevant": [
+        "ob-06"
+      ],
+      "gold_answer": "第 30 天、第 60 天、第 90 天。",
+      "allowed_evidence": [
+        "ob-06"
+      ],
+      "unanswerable": false,
+      "source": [
+        "新员工入职与账号开通 SOP"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "ob-q14",
+      "question": "工牌什么时候办理？",
+      "question_type": "single_hop",
+      "relevant": [
+        "ob-07"
+      ],
+      "gold_answer": "报到当天。",
+      "allowed_evidence": [
+        "ob-07"
+      ],
+      "unanswerable": false,
+      "source": [
+        "新员工入职与账号开通 SOP"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "ob-q15",
+      "question": "转正申请须在试用期结束前多久提交？",
+      "question_type": "single_hop",
+      "relevant": [
+        "ob-08"
+      ],
+      "gold_answer": "10 个工作日。",
+      "allowed_evidence": [
+        "ob-08"
+      ],
+      "unanswerable": false,
+      "source": [
+        "新员工入职与账号开通 SOP"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "ob-q16",
+      "question": "转正需要哪三方评估通过？",
+      "question_type": "single_hop",
+      "relevant": [
+        "ob-08"
+      ],
+      "gold_answer": "导师、直属主管、HR。",
+      "allowed_evidence": [
+        "ob-08"
+      ],
+      "unanswerable": false,
+      "source": [
+        "新员工入职与账号开通 SOP"
+      ],
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    }
+  ],
+  "negative_queries": [
+    {
+      "query_id": "q-neg-1",
+      "question": "工伤认定的具体标准是什么？",
+      "question_type": "unanswerable",
+      "unanswerable": true,
+      "reason": "语料未收录《工伤保险条例》工伤认定条款",
+      "human_label": true,
+      "label_status": "human_verified"
+    },
+    {
+      "query_id": "q-neg-2",
+      "question": "如何申请发明专利？",
+      "question_type": "unanswerable",
+      "unanswerable": true,
+      "reason": "语料未收录专利法及申请流程",
+      "human_label": true,
+      "label_status": "human_verified"
+    },
+    {
+      "query_id": "q-neg-3",
+      "question": "住房公积金贷款额度怎么计算？",
+      "question_type": "unanswerable",
+      "unanswerable": true,
+      "reason": "语料未收录住房公积金管理条例",
+      "human_label": true,
+      "label_status": "human_verified"
+    },
+    {
+      "query_id": "q-neg-4",
+      "question": "醉酒驾驶的血液酒精含量标准是多少？",
+      "question_type": "unanswerable",
+      "unanswerable": true,
+      "reason": "第九十一条只规定处罚，未给出血液酒精含量数值（该数值在强制性国家标准中）",
+      "human_label": true,
+      "label_status": "human_verified"
+    },
+    {
+      "query_id": "q-neg-5",
+      "question": "劳动争议申请仲裁的时效是多久？",
+      "question_type": "unanswerable",
+      "unanswerable": true,
+      "reason": "语料未收录劳动争议调解仲裁法",
+      "human_label": true,
+      "label_status": "human_verified"
+    },
+    {
+      "query_id": "q-neg-6",
+      "question": "失业保险金按月发放的标准是多少？",
+      "question_type": "unanswerable",
+      "unanswerable": true,
+      "reason": "语料未收录社会保险法及失业保险规定",
+      "human_label": true,
+      "label_status": "human_verified"
+    },
+    {
+      "query_id": "q-neg-7",
+      "question": "竞业限制的经济补偿最低标准是多少？",
+      "question_type": "unanswerable",
+      "unanswerable": true,
+      "reason": "语料未收录竞业限制补偿标准的条文（第二十三条未纳入本次节选）",
+      "human_label": true,
+      "label_status": "human_verified"
+    },
+    {
+      "query_id": "q-neg-8",
+      "question": "子女教育专项附加扣除每月可以扣除多少元？",
+      "question_type": "unanswerable",
+      "unanswerable": true,
+      "reason": "语料只规定可减除专项附加扣除，未给出各专项的具体金额",
+      "human_label": true,
+      "label_status": "human_verified"
+    },
+    {
+      "query_id": "neg-v3-01",
+      "question": "公司是否提供育儿假？",
+      "question_type": "unanswerable",
+      "unanswerable": true,
+      "reason": "新增语料未收录育儿假相关条款",
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "neg-v3-02",
+      "question": "员工每年有多少天带薪病假？",
+      "question_type": "unanswerable",
+      "unanswerable": true,
+      "reason": "语料仅规定病假证明与病假工资，未规定带薪病假天数",
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "neg-v3-03",
+      "question": "2025 年公司分红方案是什么？",
+      "question_type": "unanswerable",
+      "unanswerable": true,
+      "reason": "财报节选未披露利润分配或分红方案",
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "neg-v3-04",
+      "question": "网关支持 QUIC 协议吗？",
+      "question_type": "unanswerable",
+      "unanswerable": true,
+      "reason": "手册未提及 QUIC 协议",
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "neg-v3-05",
+      "question": "本次故障中 SRE 是谁？",
+      "question_type": "unanswerable",
+      "unanswerable": true,
+      "reason": "复盘报告未记录个人姓名",
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "neg-v3-06",
+      "question": "公司股票代码是多少？",
+      "question_type": "unanswerable",
+      "unanswerable": true,
+      "reason": "财报节选未包含股票代码",
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "neg-v3-07",
+      "question": "华为的差旅住宿标准是多少？",
+      "question_type": "unanswerable",
+      "unanswerable": true,
+      "reason": "语料仅包含本公司制度，未包含其他公司标准",
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "neg-v3-08",
+      "question": "新员工试用期工资是多少？",
+      "question_type": "unanswerable",
+      "unanswerable": true,
+      "reason": "入职 SOP 未规定试用期工资",
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "neg-v3-09",
+      "question": "公司有多少个海外数据中心？",
+      "question_type": "unanswerable",
+      "unanswerable": true,
+      "reason": "语料未提及海外数据中心数量",
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "neg-v3-10",
+      "question": "差旅制度对国际出差有什么补贴？",
+      "question_type": "unanswerable",
+      "unanswerable": true,
+      "reason": "制度仅规定境内出差标准，未涉及国际出差",
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "neg-v3-11",
+      "question": "安全基线要求使用哪种硬件密钥？",
+      "question_type": "unanswerable",
+      "unanswerable": true,
+      "reason": "语料未要求特定硬件密钥型号",
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    },
+    {
+      "query_id": "neg-v3-12",
+      "question": "员工可以远程办公到哪个国家？",
+      "question_type": "unanswerable",
+      "unanswerable": true,
+      "reason": "制度未规定境外远程办公地点",
+      "human_label": false,
+      "label_status": "machine_prelabeled"
+    }
+  ]
+}

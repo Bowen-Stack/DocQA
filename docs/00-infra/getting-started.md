@@ -38,7 +38,7 @@ Copy-Item ops/env/local.env.example ops/env/local.env
 | MySQL 8.4 | `127.0.0.1:13306` | RocketMQ NameServer | `127.0.0.1:19876` |
 | PostgreSQL + pgvector | `127.0.0.1:15432` | RocketMQ Broker / VIP | `127.0.0.1:20911` / `20909` |
 | Redis | `127.0.0.1:16380` | Python 数据面 API | `127.0.0.1:18000` |
-| MinIO API / Console | `127.0.0.1:19100` / `19101` | Java 网关 / user / document | `18080` / `18081` / `18082` |
+| MinIO API / Console | `127.0.0.1:19100` / `19101` | Java 网关 / user / document / admin | `18080` / `18081` / `18082` / `18083` |
 | 前端 Vite | `127.0.0.1:5173` | LangFuse（可选，`-WithLangfuse`） | `127.0.0.1:13000` |
 
 > RocketMQ 的 broker 会把 `brokerIP1:listenPort` 注册进 NameServer，客户端按此直连；

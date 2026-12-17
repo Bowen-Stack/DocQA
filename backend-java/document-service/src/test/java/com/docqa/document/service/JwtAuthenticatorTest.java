@@ -5,8 +5,11 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.docqa.common.error.BusinessException;
 import com.docqa.common.error.ErrorCode;
+import com.docqa.common.security.AuthenticatedUser;
+import com.docqa.common.security.JwtAuthenticator;
+import com.docqa.common.security.JwtProperties;
+import com.docqa.common.security.TokenRevocationStore;
 import com.docqa.common.tenant.TenantContext;
-import com.docqa.document.config.JwtProperties;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
 import java.nio.charset.StandardCharsets;

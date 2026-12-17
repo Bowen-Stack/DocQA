@@ -24,11 +24,11 @@ const BACKENDS: readonly Backend[] = [
 // 预签名分片 PUT 同样只走同源相对路径：前端取 part.url 的 pathname+search，桶名在路径第一段。
 // changeOrigin 必须为 true —— MinIO 签名的 SignedHeaders 只有 host，转发时的 Host 要和签名时一致。
 // 不做 rewrite：MinIO 的 path-style 寻址里桶名本就是路径的一部分。
-// CT-7：dev 代理的桶前缀固定为本地默认桶；生产桶名来自运行时 config.js，客户端产物
+// dev 代理的桶前缀固定为本地默认桶；生产桶名来自运行时 config.js，客户端产物
 // 对 VITE_MINIO_BUCKET 零引用（由 tests/redlines.spec.ts 机检），绝不烘焙进产物。
 const MINIO_BUCKET = 'docqa-documents';
 
-// dev 下 Vite 用内联 <style> 注入 CSS，而 index.html 的 meta CSP（CT-5 刻意去掉 unsafe-inline）
+// dev 下 Vite 用内联 <style> 注入 CSS，而 index.html 的 meta CSP（刻意去掉 unsafe-inline）
 // 会把它们全部拦掉，页面只剩裸 HTML。生产产物是外链 CSS，不需要这条例外，故只在 serve 时改写。
 function devCspForServe(): Plugin {
   return {
@@ -42,7 +42,7 @@ function devCspForServe(): Plugin {
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), 'VITE_');
-  // CT-8：Vite 的 base 只能在构建期确定，因此采用「相对 base + 可覆盖 env」：
+  // Vite 的 base 只能在构建期确定，因此采用「相对 base + 可覆盖 env」：
   // 默认 './' 让 dist 以相对路径引用 assets，可挂在任意子路径而无需重新构建；
   // 需要绝对前缀时由部署环境在 build 时注入 VITE_APP_BASE。运行时配置由 config.js 提供。
   const base = env.VITE_APP_BASE ?? './';

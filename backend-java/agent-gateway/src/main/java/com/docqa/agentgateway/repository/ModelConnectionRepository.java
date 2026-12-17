@@ -6,7 +6,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 /**
- * 模型连接的持久化端口。除 {@link #findAllActive()} 外每个方法都必须带 tenantId：
+ * 模型连接的持久化端口。除 {@link #findAllActive} 外每个方法都必须带 tenantId：
  * MySQL 8 没有 RLS，租户边界完全靠 SQL 谓词（见 TenantIsolationContractTest）。
  */
 public interface ModelConnectionRepository {

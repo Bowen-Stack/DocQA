@@ -1,12 +1,12 @@
-"""LangChain 臂：复用 AgenticRagGraph 编排，组件层换成 LangChain（S5 第 4 步）.
+"""LangChain 臂：复用 AgenticRagGraph 编排，组件层换成 LangChain（第 4 步）.
 
-设计（方案 §4.3 的关键结论）：
+设计（关键结论）：
 - 编排层 100% 复用 `AgenticRagGraph`（StateGraph + interrupt + checkpointer），
   agentic 与 langchain 两臂的图结构、路由、证据评价逐字相同；
 - 唯一变量是组件层：analyzer/rewriter/answerer 的 prompt 用 `ChatPromptTemplate`
   承载、JSON 解析用 `JsonOutputParser`（经 `parse_json_object`）、retriever 用
   `ProductionRetriever`（BaseRetriever 适配）；
-- 因此两臂对照是纯粹的"组件层差异"，公平且可解释（方案 §2.2 原则 2）。
+- 因此两臂对照是纯粹的"组件层差异"，公平且可解释。
 
 说明：三个组件的字段校验 / fallback / retry 逻辑与 `rag_llm.py` 的 LLM* 组件
 逐字一致，只有"prompt 承载形式"和"parser"两处换成 LangChain——这是有意的，

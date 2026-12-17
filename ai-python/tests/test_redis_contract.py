@@ -36,7 +36,7 @@ pytestmark = pytest.mark.skipif(
     reason="set DOCQA_TEST_REDIS_URL to a Redis instance to run the real-Redis contract",
 )
 
-# 与 agent-gateway RedisBudgetStore.initialize 写出的 hash 逐字段一致（camelCase）。
+# agent-gateway RedisBudgetStore.initialize 写出的 hash 逐字段一致（camelCase）。
 JAVA_SEEDED_HASH = {
     "tokensUsed": "120",
     "toolCallsMade": "1",

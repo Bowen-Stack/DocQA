@@ -13,9 +13,15 @@ const props = defineProps<{
  * 历史消息接口不返回治理字段，所以这一行只能标成「历史消息」，
  * 不能把 `tokenCount` 当成 `tokenUsed` 冒充预算治理结果。
  */
-const headline = computed(() =>
-  props.governance === null ? '历史消息' : BUDGET_LABELS[props.governance.budgetStatus],
-);
+const headline = computed(() => {
+  if (props.governance === null) {
+    return '历史消息';
+  }
+  if (props.governance.refused) {
+    return '已拒答';
+  }
+  return BUDGET_LABELS[props.governance.budgetStatus];
+});
 
 const tone = computed(() => {
   if (props.governance === null) {

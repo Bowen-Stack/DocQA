@@ -5,6 +5,7 @@ import logging
 import re
 import time
 
+import jsonschema
 from opentelemetry import trace
 from opentelemetry.trace import Tracer
 
@@ -17,6 +18,7 @@ from docqa_ai.tools.observation import MIN_WRAPPED_LIMIT, fit_observation
 LOGGER = logging.getLogger(__name__)
 
 _MAX_ARGUMENT = 2000
+_MAX_SCHEMA_CHARS = 8192
 _MAX_OUTPUT_CHARS = 1500
 _MAX_DESCRIPTION = 200
 _MAX_HINT = 120
@@ -38,6 +40,30 @@ def _parse_arguments(argument: str) -> dict[str, object]:
     if not isinstance(parsed, dict):
         raise ToolError("mcp tool input must be a JSON object")
     return parsed
+
+
+def _usable_schema(schema: dict[str, object] | None) -> dict[str, object] | None:
+    """Accept a third-party input schema only when it is a bounded, valid JSON Schema object."""
+
+    if not isinstance(schema, dict) or schema.get("type", "object") != "object":
+        return None
+    try:
+        if len(json.dumps(schema, ensure_ascii=False)) > _MAX_SCHEMA_CHARS:
+            return None
+        jsonschema.Draft202012Validator.check_schema(schema)
+    except (TypeError, ValueError, jsonschema.SchemaError):
+        return None
+    return schema
+
+
+def _validate_arguments(name: str, arguments: dict[str, object], schema: dict[str, object] | None) -> None:
+    if schema is None:
+        return
+    validator = jsonschema.Draft202012Validator(schema)
+    error = next(iter(validator.iter_errors(arguments)), None)
+    if error is not None:
+        LOGGER.warning("MCP tool input rejected by schema: tool=%s path=%s", name, list(error.absolute_path))
+        raise ToolError("mcp tool input does not match the tool schema")
 
 
 class McpTool:
@@ -71,6 +97,7 @@ class McpTool:
         self._server = server
         self._definition = definition
         self._client = client
+        self.input_schema = _usable_schema(definition.input_schema)
         self._timeout_s = timeout_s
         # 低于 MIN_WRAPPED_LIMIT 时包裹标签与截断提示自己就会超长，因此从结构上抬高下限。
         self._max_output_chars = max(MIN_WRAPPED_LIMIT, max_output_chars)
@@ -87,6 +114,7 @@ class McpTool:
                 input_gate.count,
             )
             arguments = _parse_arguments(input_gate.masked)
+        _validate_arguments(self.name, arguments, self.input_schema)
         remaining = context.deadline.remaining_seconds()
         if remaining <= 0:
             raise DeadlineExceeded("deadline expired before mcp tool execution")

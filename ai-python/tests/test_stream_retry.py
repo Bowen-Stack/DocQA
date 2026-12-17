@@ -1,4 +1,4 @@
-"""P0-3 ④：流式重试分类与边界、并行 tool_calls 登记、两侧重试不叠加核对。"""
+"""流式重试分类与边界、并行 tool_calls 登记、两侧重试不叠加核对。"""
 
 from __future__ import annotations
 

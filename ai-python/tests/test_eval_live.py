@@ -181,7 +181,7 @@ def test_catalog_rejects_non_bool_human_label(catalog: dict) -> None:
 
 
 def test_verification_summary_flags_machine_prelabel_majority(catalog: dict) -> None:
-    """核验率 < 60% 时必须置位：报告要写「题集以机器预标注为主」（§7 第 5 步）。"""
+    """核验率 < 60% 时必须置位：报告要写「题集以机器预标注为主」。"""
     partial = copy.deepcopy(catalog)
     for item in partial["queries"][:24]:  # 剩 32/56 = 0.5714 < 0.6
         item["human_label"] = False

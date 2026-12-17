@@ -23,7 +23,7 @@ LOGGER = logging.getLogger(__name__)
 
 _MAX_TOOL_INPUT = 2000
 
-# P0-3 ④：流式重试边界。429 / 5xx / 超时是可重试类，其余 4xx 是确定性失败不重试；
+# 流式重试边界。429 / 5xx / 超时是可重试类，其余 4xx 是确定性失败不重试；
 # 只在「尚未发出第一个 delta」时重试，且总外呼次数有硬上限。指数退避 + 全抖动，
 # 避免同一批请求在供应商恢复瞬间同步打过去。Java 侧只有熔断没有重试注册表，
 # 因此这里不会与网关叠加（见 WebClientPythonAgentClient / WebClientConfiguration）。
@@ -500,7 +500,7 @@ class OpenAIPlanner:
         self._max_citations = max(1, max_citations)
         self._base_url = base_url.rstrip("/")
         self._api_key = api_key
-        # CON-2：plan/astream 共用同一个 client；注入的由调用方所有、自建的由 aclose() 释放。
+        # plan/astream 共用同一个 client；注入的由调用方所有、自建的由 aclose 释放。
         self._client = (
             client
             if client is not None
@@ -522,8 +522,11 @@ class OpenAIPlanner:
             return None
         tools = []
         for spec in specs:
-            if spec.source == "mcp":
-                parameters: dict = {"type": "object", "additionalProperties": True}
+            if spec.source == "mcp" and spec.input_schema:
+                # 用 MCP 服务端声明的 inputSchema（发现时已做大小与合法性校验）替代宽松兜底。
+                parameters: dict = spec.input_schema
+            elif spec.source == "mcp":
+                parameters = {"type": "object", "additionalProperties": True}
             else:
                 parameters = {
                     "type": "object",
@@ -740,7 +743,7 @@ class OpenAIPlanner:
         usage: dict = {}
         tool_acc: dict[int, dict] = {}
         reader = _AnswerDeltaReader()
-        # 重试边界（P0-3 ④）：总外呼次数有硬上限，且**只**在尚未外发任何 delta 时重试。
+        # 重试边界：总外呼次数有硬上限，且**只**在尚未外发任何 delta 时重试。
         # 已发增量不可撤回，对整段盲目重试会造成重复文本；429/5xx/超时分类重试，
         # 其余 4xx 是确定性失败；退避用指数 + 全抖动。Java 侧只有熔断无重试注册表，
         # 因此不存在两侧重试叠加（见 WebClientPythonAgentClient.openStream）。
