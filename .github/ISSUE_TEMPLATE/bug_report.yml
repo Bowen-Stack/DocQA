@@ -37,7 +37,7 @@ body:
       label: 受影响组件
       options:
         - 前端（frontend-vue）
-        - Java 控制面（gateway / user / document / reminder / audit）
+        - Java 控制面（gateway / user / document / audit）
         - Python 数据面（ai-api / parse-worker / vector-worker）
         - 中间件与运维（MySQL / PostgreSQL / Redis / RocketMQ / MinIO）
         - 文档与脚本

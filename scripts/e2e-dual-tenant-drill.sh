@@ -7,7 +7,7 @@
 # 前置：
 #   1. Docker Desktop 已运行，ops/env/local.env 已按 local.env.example 填好，
 #      且已设置 DOCQA_TENANT_BOOTSTRAP_TOKEN（高熵值）。
-#   2. 已执行 scripts/start-dev.ps1 起 5 个 Java 服务，并另起 Python 数据面
+#   2. 已执行 scripts/start-dev.ps1 起 4 个 Java 服务，并另起 Python 数据面
 #      （.venv/Scripts/python.exe -m uvicorn docqa_ai.api.main:app --port 18000）。
 #   3. 本机有 curl 与 ai-python/.venv/Scripts/python.exe（用于 JSON 解析 / JWT 签发）。
 #

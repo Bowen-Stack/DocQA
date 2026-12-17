@@ -237,7 +237,7 @@ jobs:
   #   1) Java↔Python 的 MQ 信封契约（ParseWorkerProtocolContractTest，真实 JUnit）；
   #   2) Python↔PG 的真实 SQL 契约（test_pg_contract.py + 真实 pgvector service）；
   #   3) Frontend↔Java 的 OpenAPI 契约漂移（真实 vitest）。
-  # 诚实边界：五个 Java 服务 + Python + MQ 的完整 HTTP 全链（含第二个真实租户）
+  # 诚实边界：四个 Java 服务 + Python + MQ 的完整 HTTP 全链（含第二个真实租户）
   # 仍是 scripts/e2e-dual-tenant-drill.sh 的本地演练，需要真实中间件；本 job 不
   # 假装已覆盖该全链，但把「三端各自全绿、跨进程边界却无人验证」的真空补上。
   cross-service-e2e:

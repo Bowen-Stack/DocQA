@@ -69,7 +69,7 @@ powershell -File scripts/verify-all.ps1 -Offline  # Windows PowerShell 5.1
 
 `type` 白名单：`feat`、`fix`、`docs`、`refactor`、`perf`、`test`、`build`、`ci`、`chore`、`style`、`revert`。
 
-`scope` 使用模块名：`common`、`mq-support`、`user`、`document`、`agent`、`reminder`、`audit`、`infra`、`frontend`。
+`scope` 使用模块名：`common`、`mq-support`、`user`、`document`、`agent`、`audit`、`infra`、`frontend`。
 
 示例：
 

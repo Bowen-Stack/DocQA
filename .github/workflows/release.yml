@@ -194,7 +194,6 @@ jobs:
           }
           build_one java-service user-service      user-service
           build_one java-service document-service document-service
-          build_one java-service reminder-service reminder-service
           build_one java-service-nonweb audit-service audit-service
           build_one java-service agent-gateway    agent-gateway
           build_one ai-python     ""              ai-python
