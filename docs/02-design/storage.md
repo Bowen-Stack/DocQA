@@ -1,5 +1,9 @@
 # 数据、存储与向量设计
 
+> **v3.0.0 说明**：提醒与通知域已随 `reminder-service` 移除。`reminder` / `reminder_trigger` 两张表仅由历史 Flyway 迁移保留，
+> 不再有在线服务读写；§2.6、§2.16 以及下文相关的 Redis key 记录作为历史设计保留，不再对应当前运行期能力。
+> 当前在线授权口径以 `ops/sql/least-privilege.sql.tmpl` 为准。
+
 ## 1. 范围与设计原则
 
 本文给出可以直接指导编码的 MySQL 8.0 DDL、Redis Key 设计和 PGVector 集合设计。MySQL 只承载业务控制面与审计，向量由 Python 写入 PostgreSQL + PGVector，原始文件由 MinIO 保存，Redis 只保存短生命周期状态。
@@ -173,7 +177,7 @@ CREATE TABLE message (
 
 `uk_message_client_request` 只允许用户消息写入 `client_request_id`，助手消息保持 `NULL`；MySQL 唯一索引允许多个 `NULL`，不会阻止多条助手消息。`metadata` 保存引用数组等展示数据，不保存完整 Prompt。
 
-### 2.6 reminder
+### 2.6 reminder（已退役，v3.0.0 移除）
 
 DDL 的事实来源是 Flyway 迁移 `V3__reminder.sql` 与 `V7__reminder_schedule_import.sql`（S3 新增两列），
 下面的片段是两者合并后的最终形状；改表必须先改迁移，再同步本节。
@@ -587,7 +591,7 @@ CREATE TABLE document_tag_link (
 - 契约里标签写接口的请求体传**标签名**而不是 `tagId`：客户端不需要持有或缓存词表 ID，服务端按 `(user_id, normalized_name)` 做 get-or-create 后再写关联行。代价是**按名解析的每条 SQL 都必须带 `user_id = ?`**——少了这个条件就会命中他人词表里的同名行，把文档挂到不属于当前用户的标签上（信息泄漏 + 跨用户污染），而外键完全无法发现它，因为 `tag_id` 指向的确实是一条合法的 `document_tag` 行。
 - 由此还有一条推论：**不能给标签写接口提供「按 tagId 直接挂」的变体**。本期不暴露词表 ID，就没有越权面；未来若要暴露必须同时校验 `tag.user_id == JWT.sub`，并把这条校验写进契约的 403/404 语义里。
 
-### 2.16 reminder_trigger
+### 2.16 reminder_trigger（已退役，v3.0.0 移除）
 
 DDL 的事实来源是 Flyway 迁移 `V8__reminder_trigger.sql`（S4 新增，本节即该迁移的落地判据；改表必须先改迁移，再同步本节）。
 它承载 US-07 的触发历史与站内通知，契约面是 2.3.0 的 `/api/v1/notifications`，其中 `notificationId` 就是本表的 `id`。

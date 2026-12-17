@@ -542,7 +542,7 @@ describe('conversations store', () => {
 
     await conversations.submitQuestion();
 
-    // DQ-05：非主动断开保留用户行与已生成的半行，半行标 failed 独立渲染，不冒充历史消息。
+    // 非主动断开保留用户行与已生成的半行，半行标 failed 独立渲染，不冒充历史消息。
     expect(conversations.messages).toHaveLength(4);
     const failedRow = conversations.messages.at(-1);
     expect(failedRow?.failed).toBe(true);
@@ -573,7 +573,7 @@ describe('conversations store', () => {
     const pending = conversations.submitQuestion();
     await vi.waitFor(() => expect(asked).toBe(true));
 
-    // 模拟卸载：abortStream() 现在会取消同步请求并让归属代号失效。
+    // 模拟卸载：abortStream 现在会取消同步请求并让归属代号失效。
     conversations.abortStream();
     settle(HttpResponse.json(envelope(askData()), { status: 201 }));
     await pending;

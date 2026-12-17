@@ -249,23 +249,6 @@ function frameEventEnum(schema: string): string[] {
   return items;
 }
 
-/** `discriminator.mapping` 下的 10 空格键，即该请求实际接受类型的全集。 */
-function contractDiscriminator(body: string[]): string[] {
-  const start = body.findIndex((line) => line === '        mapping:');
-  if (start < 0) {
-    throw new Error('契约缺少 discriminator.mapping');
-  }
-  const keys: string[] = [];
-  for (let i = start + 1; i < body.length; i += 1) {
-    const match = /^ {10}([A-Za-z_]+):/.exec(body[i]);
-    if (match === null) {
-      break;
-    }
-    keys.push(match[1]);
-  }
-  return keys;
-}
-
 /** 某字段子树里的标量约束，如 `maxLength: 200`。 */
 function contractConstraint(schema: string, field: string, keyword: string): string {
   const body = SCHEMAS.get(schema);
@@ -412,7 +395,7 @@ function tsStringConst(file: string, name: string): string {
 }
 
 function tsRegExp(file: string, name: string): RegExp {
-  // 正则字面量内部可能出现 `;`（RRULE 的分隔符），因此按整行取，再按最后一个 `/` 切分模式体与 flags。
+  // 正则字面量内部可能出现 `;`（转义字符之后），因此按整行取，再按最后一个 `/` 切分模式体与 flags。
   const line = new RegExp(`^export const ${name} = (/.*)$`, 'm').exec(tsText(file));
   if (line === null) {
     throw new Error(`${file} 缺少正则常量 ${name}`);
@@ -435,8 +418,6 @@ const TYPES = {
   api: 'src/types/api.ts',
   documents: 'src/types/documents.ts',
   conversations: 'src/types/conversations.ts',
-  reminders: 'src/types/reminders.ts',
-  notifications: 'src/types/notifications.ts',
   admin: 'src/types/admin.ts',
   modelConnections: 'src/types/modelConnections.ts',
   memories: 'src/types/memories.ts',
@@ -472,20 +453,6 @@ const MIRRORED_OBJECTS: { schema: string; file: string; iface: string }[] = [
   { schema: 'ConversationListData', file: TYPES.conversations, iface: 'ConversationListData' },
   { schema: 'MessageHistoryItemData', file: TYPES.conversations, iface: 'MessageHistoryItemData' },
   { schema: 'MessageHistoryData', file: TYPES.conversations, iface: 'MessageHistoryData' },
-  { schema: 'DeadlineReminderCreateRequest', file: TYPES.reminders, iface: 'DeadlineReminderCreateRequest' },
-  { schema: 'CustomReminderCreateRequest', file: TYPES.reminders, iface: 'CustomReminderCreateRequest' },
-  { schema: 'ReminderCreateData', file: TYPES.reminders, iface: 'ReminderCreateData' },
-  { schema: 'ReminderListItemData', file: TYPES.reminders, iface: 'ReminderListItemData' },
-  { schema: 'ReminderListData', file: TYPES.reminders, iface: 'ReminderListData' },
-  { schema: 'ReminderStatusUpdateRequest', file: TYPES.reminders, iface: 'ReminderStatusUpdateRequest' },
-  { schema: 'ReminderStatusUpdateData', file: TYPES.reminders, iface: 'ReminderStatusUpdateData' },
-  { schema: 'ScheduleImportItemData', file: TYPES.reminders, iface: 'ScheduleImportItemData' },
-  { schema: 'SchedulePreviewData', file: TYPES.reminders, iface: 'SchedulePreviewData' },
-  { schema: 'ScheduleImportData', file: TYPES.reminders, iface: 'ScheduleImportData' },
-  { schema: 'NotificationData', file: TYPES.notifications, iface: 'NotificationData' },
-  { schema: 'NotificationListData', file: TYPES.notifications, iface: 'NotificationListData' },
-  { schema: 'NotificationReadRequest', file: TYPES.notifications, iface: 'NotificationReadRequest' },
-  { schema: 'NotificationReadData', file: TYPES.notifications, iface: 'NotificationReadData' },
   //  管理面：治理开关 → 配额 → 审计 → 用量 → 两个 keyset 列表体。
   { schema: 'AdminAiControls', file: TYPES.admin, iface: 'AdminAiControls' },
   { schema: 'KillSwitchState', file: TYPES.admin, iface: 'KillSwitchState' },
@@ -531,18 +498,11 @@ const ENVELOPE_SCHEMAS = [
   'DocumentStatusEnvelope',
   'AskEnvelope',
   'CreateConversationEnvelope',
-  'ReminderCreateEnvelope',
   'DocumentListEnvelope',
-  'ReminderListEnvelope',
   'MessageHistoryEnvelope',
   'ConversationListEnvelope',
   'UserEnvelope',
   'UserListEnvelope',
-  'SchedulePreviewEnvelope',
-  'ScheduleImportEnvelope',
-  'ReminderStatusUpdateEnvelope',
-  'NotificationListEnvelope',
-  'NotificationReadEnvelope',
   'AdminAiControlsEnvelope',
   'KillSwitchStateEnvelope',
   'AiQuotaEnvelope',
@@ -562,11 +522,6 @@ const NOT_MIRRORED: { schema: string; reason: string }[] = [
   {
     schema: 'CompleteUploadRequest',
     reason: '请求体只有 parts 一个数组字段，由 api/documents.ts 内联构造；字段集合由下方专项断言锁定。',
-  },
-  {
-    schema: 'ScheduleImportRequest',
-    reason:
-      '契约唯一的 multipart 请求，三个 Part 没有 JSON 形态可镜像；Part 名、required 与 x-max-bytes 由下方专项断言锁定。',
   },
   ...ENVELOPE_SCHEMAS.map((schema) => ({
     schema,
@@ -599,14 +554,6 @@ const MIRRORED_ENUMS: { schema: string; file: string; type: string; listConst: s
   { schema: 'DocumentStatus', file: TYPES.documents, type: 'DocumentStatus', listConst: 'DOCUMENT_STATUSES' },
   { schema: 'VectorConsistency', file: TYPES.documents, type: 'VectorConsistency', listConst: 'VECTOR_CONSISTENCIES' },
   { schema: 'BudgetStatus', file: TYPES.conversations, type: 'BudgetStatus', listConst: null },
-  { schema: 'ReminderKind', file: TYPES.reminders, type: 'ReminderKind', listConst: 'REMINDER_KINDS' },
-  { schema: 'ReminderStatus', file: TYPES.reminders, type: 'ReminderStatus', listConst: 'REMINDER_STATUSES' },
-  {
-    schema: 'ScheduleImportAction',
-    file: TYPES.reminders,
-    type: 'ScheduleImportAction',
-    listConst: 'SCHEDULE_IMPORT_ACTIONS',
-  },
   {
     schema: 'ModelProbeFailure',
     file: TYPES.modelConnections,
@@ -653,39 +600,11 @@ const MIRRORED_CONSTRAINTS: { schema: string; field: string; keyword: string; fi
   { schema: 'RegisterRequest', field: 'username', keyword: 'maxLength', file: TYPES.api, constName: 'REGISTER_USERNAME_MAX_LENGTH' },
   { schema: 'RegisterRequest', field: 'password', keyword: 'minLength', file: TYPES.api, constName: 'PASSWORD_MIN_LENGTH' },
   { schema: 'RegisterRequest', field: 'password', keyword: 'maxLength', file: TYPES.api, constName: 'PASSWORD_MAX_LENGTH' },
-  { schema: 'DeadlineReminderCreateRequest', field: 'title', keyword: 'maxLength', file: TYPES.reminders, constName: 'REMINDER_TITLE_MAX_LENGTH' },
-  { schema: 'DeadlineReminderCreateRequest', field: 'description', keyword: 'maxLength', file: TYPES.reminders, constName: 'REMINDER_DESCRIPTION_MAX_LENGTH' },
-  { schema: 'DeadlineReminderCreateRequest', field: 'timezone', keyword: 'maxLength', file: TYPES.reminders, constName: 'REMINDER_TIMEZONE_MAX_LENGTH' },
-  { schema: 'DeadlineReminderCreateRequest', field: 'leadMinutes', keyword: 'minimum', file: TYPES.reminders, constName: 'LEAD_MINUTES_MIN' },
-  { schema: 'DeadlineReminderCreateRequest', field: 'leadMinutes', keyword: 'maximum', file: TYPES.reminders, constName: 'LEAD_MINUTES_MAX' },
-  // 读侧曾经把 ceiling 写成 1440，与写入面的 10080 不一致；这一条是那次漂移的永久防复发。
-  { schema: 'ReminderListItemData', field: 'leadMinutes', keyword: 'minimum', file: TYPES.reminders, constName: 'LEAD_MINUTES_MIN' },
-  { schema: 'ReminderListItemData', field: 'leadMinutes', keyword: 'maximum', file: TYPES.reminders, constName: 'LEAD_MINUTES_MAX' },
-  { schema: 'CustomReminderCreateRequest', field: 'rrule', keyword: 'minLength', file: TYPES.reminders, constName: 'RRULE_MIN_LENGTH' },
-  { schema: 'CustomReminderCreateRequest', field: 'rrule', keyword: 'maxLength', file: TYPES.reminders, constName: 'RRULE_MAX_LENGTH' },
-  { schema: 'CustomReminderCreateRequest', field: 'exdates', keyword: 'maxItems', file: TYPES.reminders, constName: 'EXDATES_MAX' },
   { schema: 'AskRequest', field: 'question', keyword: 'maxLength', file: TYPES.conversations, constName: 'QUESTION_MAX_LENGTH' },
   { schema: 'AskRequest', field: 'documentIds', keyword: 'maxItems', file: TYPES.conversations, constName: 'DOCUMENT_IDS_MAX' },
   { schema: 'CreateConversationRequest', field: 'title', keyword: 'maxLength', file: TYPES.conversations, constName: 'TITLE_MAX_LENGTH' },
   { schema: 'DocumentRenameRequest', field: 'title', keyword: 'maxLength', file: TYPES.documents, constName: 'DOCUMENT_TITLE_MAX_LENGTH' },
   { schema: 'DocumentTagsUpdateRequest', field: 'tags', keyword: 'maxItems', file: TYPES.documents, constName: 'DOCUMENT_TAGS_MAX' },
-  { schema: 'ScheduleImportRequest', field: 'fallbackTimezone', keyword: 'maxLength', file: TYPES.reminders, constName: 'REMINDER_TIMEZONE_MAX_LENGTH' },
-  { schema: 'ScheduleImportRequest', field: 'leadMinutes', keyword: 'minimum', file: TYPES.reminders, constName: 'LEAD_MINUTES_MIN' },
-  { schema: 'ScheduleImportRequest', field: 'leadMinutes', keyword: 'maximum', file: TYPES.reminders, constName: 'LEAD_MINUTES_MAX' },
-  { schema: 'SchedulePreviewData', field: 'fallbackTimezone', keyword: 'maxLength', file: TYPES.reminders, constName: 'REMINDER_TIMEZONE_MAX_LENGTH' },
-  { schema: 'SchedulePreviewData', field: 'leadMinutes', keyword: 'maximum', file: TYPES.reminders, constName: 'LEAD_MINUTES_MAX' },
-  { schema: 'ScheduleImportData', field: 'fallbackTimezone', keyword: 'maxLength', file: TYPES.reminders, constName: 'REMINDER_TIMEZONE_MAX_LENGTH' },
-  { schema: 'ScheduleImportData', field: 'leadMinutes', keyword: 'maximum', file: TYPES.reminders, constName: 'LEAD_MINUTES_MAX' },
-  { schema: 'SchedulePreviewData', field: 'itemCount', keyword: 'maximum', file: TYPES.reminders, constName: 'SCHEDULE_EVENT_MAX' },
-  { schema: 'ScheduleImportData', field: 'itemCount', keyword: 'maximum', file: TYPES.reminders, constName: 'SCHEDULE_EVENT_MAX' },
-  { schema: 'ScheduleImportItemData', field: 'summary', keyword: 'maxLength', file: TYPES.reminders, constName: 'REMINDER_TITLE_MAX_LENGTH' },
-  { schema: 'ScheduleImportItemData', field: 'description', keyword: 'maxLength', file: TYPES.reminders, constName: 'REMINDER_DESCRIPTION_MAX_LENGTH' },
-  { schema: 'ScheduleImportItemData', field: 'timezone', keyword: 'maxLength', file: TYPES.reminders, constName: 'REMINDER_TIMEZONE_MAX_LENGTH' },
-  { schema: 'ScheduleImportItemData', field: 'rrule', keyword: 'maxLength', file: TYPES.reminders, constName: 'RRULE_MAX_LENGTH' },
-  { schema: 'ScheduleImportItemData', field: 'exdates', keyword: 'maxItems', file: TYPES.reminders, constName: 'EXDATES_MAX' },
-  { schema: 'NotificationData', field: 'title', keyword: 'maxLength', file: TYPES.notifications, constName: 'NOTIFICATION_TITLE_MAX_LENGTH' },
-  { schema: 'NotificationData', field: 'description', keyword: 'maxLength', file: TYPES.notifications, constName: 'NOTIFICATION_DESCRIPTION_MAX_LENGTH' },
-  { schema: 'NotificationReadRequest', field: 'ids', keyword: 'maxItems', file: TYPES.notifications, constName: 'NOTIFICATION_IDS_MAX' },
   // 配额的两个上限：读侧 AiQuota 与写侧 UpdateAiQuotaRequest 在契约上共用同一组数值，
   // 只镜像一侧就会让「编辑表单的校验」与「列表的显示」漂移，因此四个宿主都指向同一对常量。
   { schema: 'AiQuota', field: 'dailyQuestionLimit', keyword: 'minimum', file: TYPES.admin, constName: 'QUOTA_LIMIT_MIN' },
@@ -729,7 +648,7 @@ const MIRRORED_ITEM_CONSTRAINTS: {
  * 而不是把超长值交给服务端换一次 400 `COM-VALIDATION-001`。
  * 管理面的三个数量参数是**独立参数**而不是放宽全局 `PageLimit`（契约刻意如此），
  * 所以它们与上面 `AiQuotaListData.items` / `AuditEventListData.items` / `UsageSummary.topUsers`
- * 的 `maxItems` 各成一行，同一个前端常量被两个宿主回比。
+ * `maxItems` 各成一行，同一个前端常量被两个宿主回比。
  */
 const MIRRORED_PARAMETER_CONSTRAINTS: {
   parameter: string;
@@ -762,9 +681,9 @@ const FIELD_SET_EXCEPTIONS: { schema: string; extraInFrontend: string[]; reason:
  *
  * 两类：
  * 1. `nextCursor` / `*At` / `errorCode` 等「契约允许整个键缺省、值可为 null」的响应字段。
- *    后端这些 DTO 一律是 Java record，且仓库内没有任何 Jackson 排除 null 的装配
- *    （`@JsonInclude` / `default-property-inclusion` 命中 0，由下方专项断言机器化守住），
- *    因此实际线上形态是「键恒在、值可为 null」，前端按这个形态镜像，消费方不必到处写可选链。
+ * 后端这些 DTO 一律是 Java record，且仓库内没有任何 Jackson 排除 null 的装配
+ * （`@JsonInclude` / `default-property-inclusion` 命中 0，由下方专项断言机器化守住），
+ * 因此实际线上形态是「键恒在、值可为 null」，前端按这个形态镜像，消费方不必到处写可选链。
  * 2. `ApiEnvelope.data`：契约的通用信封只有 `code/msg/traceId`，`data` 的必填交给各 Envelope 的 `allOf`。
  *
  * 契约一旦把这些字段列入 `required`，或后端引入了 null 排除配置，这两处都会变红——这正是登记的意义。
@@ -790,12 +709,6 @@ const ALLOWED_STRICTER: Record<string, string[]> = {
   ConversationListItemData: ['lastMessageAt'],
   ConversationListData: ['nextCursor'],
   MessageHistoryData: ['nextCursor'],
-  ReminderListItemData: ['description', 'lastTriggeredAt'],
-  ReminderListData: ['nextCursor'],
-  ReminderStatusUpdateData: ['nextTriggerAt'],
-  NotificationData: ['description', 'nextTriggerAt', 'readAt'],
-  NotificationListData: ['nextCursor'],
-  ScheduleImportItemData: ['description'],
   KillSwitchState: ['updatedAt', 'updatedBy'],
   ExperimentBudgetState: ['callLimit', 'tokenLimit'],
   AiQuota: ['username', 'updatedBy'],
@@ -803,26 +716,6 @@ const ALLOWED_STRICTER: Record<string, string[]> = {
   UsageTotals: ['avgLatencyMs'],
   UsageTopUser: ['username'],
 };
-
-/**
- * 时区样本，供所有承载同一契约 pattern 的字段复用。
- * 契约的 `timezone` 与 `fallbackTimezone` 三条 pattern 逐字节相同，因此一份样本
- * 同时验证两个宿主；抽成常量而不是复制两遍，是为了让「新增一个时区字段」
- * 变成改一处即可的事，也避免两份样本各自漂移后失去对账意义。
- */
-const TIMEZONE_SAMPLES: string[] = [
-  'UTC',
-  'Asia/Shanghai',
-  'Europe/London',
-  'America/Argentina/Buenos_Aires',
-  'Etc/GMT+8',
-  'utc',
-  'Shanghai',
-  'Asia/Shang hai',
-  '/Asia',
-  'Asia/',
-  '',
-];
 
 /**
  * 审计 `traceId` 样本：契约要求 32 位**小写**十六进制，与问答响应信封里的 `traceId` 同形。
@@ -909,39 +802,6 @@ const PATTERN_HOSTS: { schema: string; field: string; file: string; constName: s
     samples: PASSWORD_POLICY_SAMPLES,
   },
   {
-    schema: 'DeadlineReminderCreateRequest',
-    field: 'timezone',
-    file: TYPES.reminders,
-    constName: 'TIMEZONE_PATTERN',
-    samples: TIMEZONE_SAMPLES,
-  },
-  {
-    // 兜底时区与手工创建的 timezone 复用同一个前端常量：契约只改 pattern 的话，这一条会先红。
-    schema: 'ScheduleImportRequest',
-    field: 'fallbackTimezone',
-    file: TYPES.reminders,
-    constName: 'TIMEZONE_PATTERN',
-    samples: TIMEZONE_SAMPLES,
-  },
-  {
-    schema: 'CustomReminderCreateRequest',
-    field: 'rrule',
-    file: TYPES.reminders,
-    constName: 'RRULE_PATTERN',
-    samples: [
-      'FREQ=WEEKLY;BYDAY=MO',
-      'FREQ=SECONDLY',
-      'FREQ=WEEKLY;UNTIL=20261231T235959Z',
-      'FREQ=WEEKLY;INTERVAL=2;BYMONTHDAY=1,15',
-      'FREQ=MINUTELY;',
-      'WEEKLY',
-      'freq=WEEKLY',
-      'FREQ=HOURLY;;INTERVAL=2',
-      'FREQ=WEEKLY;byday=MO',
-      '',
-    ],
-  },
-  {
     // 读侧条目与查询参数 `AuditTraceId` 共用同一常量；两者在契约上是两处独立 pattern，
     // 由下方「审计查询参数与读侧镜像同形」那条逐字节对齐，所以这里只需回比一个宿主。
     schema: 'AuditEventItem',
@@ -967,15 +827,14 @@ describe('契约 ↔ 前端类型对账', () => {
       ...MIRRORED_OBJECTS.map((entry) => entry.schema),
       ...NOT_MIRRORED.map((entry) => entry.schema),
       ...MIRRORED_ENUMS.map((entry) => entry.schema),
-      'ReminderCreateRequest',
     ]);
     const unaccounted = SCHEMA_NAMES.filter((name) => !accounted.has(name));
     const stale = [...accounted].filter((name) => !SCHEMA_NAMES.includes(name));
 
     expect(unaccounted, `契约新增/改名的 schema 未经裁决：${unaccounted.join(', ')}`).toEqual([]);
     expect(stale, `前端镜像表里的 schema 在契约中已不存在：${stale.join(', ')}`).toEqual([]);
-    // 契约 schema 计数（2.9.0 的 118 个 + 人在回路 PendingApproval 1 个）。契约一旦增删，这一条先红，逼着来做一次裁决。
-    expect(SCHEMA_NAMES).toHaveLength(119);
+    // 契约 v3.0.0 的 93 个 schema（移除提醒与通知面后）。契约一旦增删，这一条先红，逼着来做一次裁决。
+    expect(SCHEMA_NAMES).toHaveLength(93);
   });
 
   it('mirrors every object schema field-for-field', () => {
@@ -1037,37 +896,6 @@ describe('契约 ↔ 前端类型对账', () => {
     }
   });
 
-  /**
-   * `ReminderKind` 读侧三值、创建侧两值，`COURSE` 只能由 ICS 导入产生。
-   * 这条差集是界面上「类型单选不含课程提醒」的唯一依据，因此创建侧全集当场从契约的
-   * `discriminator.mapping` 解析，而不是把 DEADLINE/CUSTOM 抄成期望值。
-   */
-  it('keeps the create-side kinds narrower than the read-side kinds', () => {
-    const createKinds = contractDiscriminator(SCHEMAS.get('ReminderCreateRequest') ?? []).sort();
-    expect(createKinds, '前端 ReminderCreateKind 与契约创建侧判别映射不一致').toEqual(
-      tsLiterals(TYPES.reminders, 'ReminderCreateKind', 'type').slice().sort(),
-   );
-    expect(createKinds, '前端 REMINDER_CREATE_KINDS 与契约创建侧判别映射不一致').toEqual(
-      tsLiterals(TYPES.reminders, 'REMINDER_CREATE_KINDS', 'const').slice().sort(),
-   );
-
-    const readKinds = contractEnum(SCHEMAS.get('ReminderKind') ?? []).sort();
-    expect(
-      readKinds.filter((kind) => !createKinds.includes(kind)),
-      '读侧相对创建侧多出的类型应恰好只有 COURSE；契约若改了口径，界面文案要一起裁决',
-   ).toEqual(['COURSE']);
-
-    // 两个读侧 kind 都复用三值 ReminderKind；契约若把它们改成内联枚举，上面的差集断言就失去依据。
-    for (const schema of ['ReminderCreateData', 'NotificationData']) {
-      const body = SCHEMAS.get(schema) ?? [];
-      const at = body.findIndex((line) => line === '        kind:');
-      expect(at, `契约 ${schema} 缺少 kind 字段`).toBeGreaterThanOrEqual(0);
-      expect(body[at + 1]?.trim(), `契约 ${schema}.kind 应复用三值 ReminderKind`).toBe(
-        "$ref: '#/components/schemas/ReminderKind'",
-     );
-    }
-  });
-
   it('copies numeric and length constraints without drift', () => {
     for (const entry of MIRRORED_CONSTRAINTS) {
       const fromContract = Number(contractConstraint(entry.schema, entry.field, entry.keyword));
@@ -1106,7 +934,7 @@ describe('契约 ↔ 前端类型对账', () => {
   });
 
   /**
-   *  的四帧协议（`meta`/`delta`/`done`/`error`）载荷是 `{event, data}` 嵌套形态，
+   * 四帧协议（`meta`/`delta`/`done`/`error`）载荷是 `{event, data}` 嵌套形态，
    * 顶层字段只有两个，进不了按顶层字段比对的 `MIRRORED_OBJECTS`；这里当场从契约解析出
    * 事件名、顶层 required 与 `data` 载荷，逐帧比对前端 `AskStream*Payload`。
    */
@@ -1168,21 +996,6 @@ describe('契约 ↔ 前端类型对账', () => {
     expect(contractConstraint('CompleteUploadRequest', 'parts', 'maxItems')).toBe('10');
   });
 
-  it('keeps the multipart schedule request on the contract parts and byte ceiling', () => {
-    const parts = contractFields(SCHEMAS.get('ScheduleImportRequest') ?? []);
-    expect(parts).toEqual(['file', 'fallbackTimezone', 'leadMinutes']);
-    // 三个 Part 全属必需：契约上缺任何一个都是 400 `COM-VALIDATION-001`，`errors[].field` 即那个 Part 名。
-    expect(contractRequired(SCHEMAS.get('ScheduleImportRequest') ?? [])).toEqual(parts);
-
-    const appended = [...tsText('src/api/reminders.ts').matchAll(/data\.append\('([^']+)'/g)].map((m) => m[1] ?? '');
-    expect(appended, '前端提交的 Part 名与契约不一致，服务端会按缺失 Part 报 400').toEqual(parts);
-
-    // 本地预拦读的是 `x-max-bytes` 这个机器可读键，不是 description 里的「2 MiB」人话。
-    expect(tsNumberConst('src/types/reminders.ts', 'ICS_MAX_BYTES')).toBe(
-      Number(contractConstraint('ScheduleImportRequest', 'file', 'x-max-bytes')),
-   );
-  });
-
   it('sends a page size the contract parameter actually allows', () => {
     const pageLimit = PARAMETER_BLOCKS.find((block) => block.name === 'PageLimit');
     expect(pageLimit).toBeDefined();
@@ -1191,14 +1004,12 @@ describe('契约 ↔ 前端类型对账', () => {
     const stores = [
       'src/stores/documents.ts',
       'src/stores/conversations.ts',
-      'src/stores/reminders.ts',
-      'src/stores/notifications.ts',
       'src/stores/adminUsers.ts',
     ];
 
     expect(readNumber('default')).toBe(20);
     // PAGE_LIMIT 已收敛到 failureFields.ts 单一来源；逐个 store 只校验确实从该模块导入，
-    // 避免常量漂移时 6 份副本各改一半（P1-3 竞态修复同时抽掉了样板）。
+    // 避免常量漂移时 6 份副本各改一半（竞态修复同时抽掉了样板）。
     const sharedPageLimit = tsNumberConst('src/stores/failureFields.ts', 'PAGE_LIMIT');
     expect(sharedPageLimit).toBe(readNumber('default'));
     expect(sharedPageLimit).toBeGreaterThanOrEqual(readNumber('minimum'));
@@ -1378,8 +1189,8 @@ describe('契约 ↔ 前端类型对账', () => {
   });
 
   it('routes every error response through the single mirrored ProblemDetail', () => {
-    // 契约 2.8.0 的 components.responses 计数（2.5.0 的 35 个 + MemoryNotFound），全部复用同一个 ProblemDetail。
-    expect(RESPONSE_BLOCKS).toHaveLength(36);
+    // 契约 v3.0.0 的 components.responses 计数（28 个），全部复用同一个 ProblemDetail。
+    expect(RESPONSE_BLOCKS).toHaveLength(28);
     const offContract = RESPONSE_BLOCKS.filter(
       (block) => !block.body.some((line) => line.trim() === "$ref: '#/components/schemas/ProblemDetail'"),
    ).map((block) => block.name);
@@ -1401,7 +1212,7 @@ describe('契约 ↔ 前端类型对账', () => {
   });
 
   /**
-   * CT-3：从契约文本读某字段是否声明 nullable。原先 49 处 nullable 没有任何机检入口，
+   * 从契约文本读某字段是否声明 nullable。原先 49 处 nullable 没有任何机检入口，
    * 前端类型把字段写成可选/必填全靠人工登记；这里补上可复用的判据。
    */
   function contractNullable(schema: string, field: string): boolean {
@@ -1424,10 +1235,10 @@ describe('契约 ↔ 前端类型对账', () => {
     return false;
   }
 
-  it('registers every constraint keyword found in the yaml (CT-3)', () => {
+  it('registers every constraint keyword found in the yaml', () => {
     // 登记表由 scripts/check_contract_single_source.py --emit-registry 生成。
     // 这里用一条**独立的**正则反向扫全文，断言「扫到的每一处都进了登记表」——
-    // 正是方案 CT-3 指出的「369 处约束只有约 60 条手工登记、且没有反向扫描」缺口。
+    // 正是方案指出的「369 处约束只有约 60 条手工登记、且没有反向扫描」缺口。
     const registry = JSON.parse(
       readFileSync(join(ROOT, '..', 'scripts', 'contract_constraints.json'), 'utf8'),
    ) as {
@@ -1452,7 +1263,7 @@ describe('契约 ↔ 前端类型对账', () => {
     expect(stale).toEqual([]);
   });
 
-  it('contractNullable resolves every registered nullable field (CT-3)', () => {
+  it('contractNullable resolves every registered nullable field', () => {
     const registry = JSON.parse(
       readFileSync(join(ROOT, '..', 'scripts', 'contract_constraints.json'), 'utf8'),
    ) as {

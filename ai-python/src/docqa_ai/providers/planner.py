@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
+import random
 import re
 import uuid
 from collections.abc import AsyncIterator
@@ -10,6 +12,7 @@ from typing import TYPE_CHECKING, Literal, Protocol
 
 import httpx
 
+from docqa_ai.logging_setup import log_event
 from docqa_ai.pii.masker import mask_text
 from docqa_ai.providers.tokens import estimate_messages_tokens, estimate_tokens
 
@@ -19,6 +22,25 @@ if TYPE_CHECKING:
 LOGGER = logging.getLogger(__name__)
 
 _MAX_TOOL_INPUT = 2000
+
+# 流式重试边界。429 / 5xx / 超时是可重试类，其余 4xx 是确定性失败不重试；
+# 只在「尚未发出第一个 delta」时重试，且总外呼次数有硬上限。指数退避 + 全抖动，
+# 避免同一批请求在供应商恢复瞬间同步打过去。Java 侧只有熔断没有重试注册表，
+# 因此这里不会与网关叠加（见 WebClientPythonAgentClient / WebClientConfiguration）。
+_STREAM_RETRYABLE_STATUS = frozenset({429, 500, 502, 503, 504})
+_MAX_STREAM_ATTEMPTS = 3
+_STREAM_BACKOFF_BASE_S = 0.02
+_STREAM_BACKOFF_CAP_S = 0.4
+
+
+def _stream_retry_delay(attempt: int) -> float:
+    return random.uniform(0.0, min(_STREAM_BACKOFF_CAP_S, _STREAM_BACKOFF_BASE_S * (2**attempt)))
+
+
+def is_stream_retryable(status: int) -> bool:
+    """供测试与上层核对分类口径：只有这类状态才允许在首字节前重试。"""
+    return status in _STREAM_RETRYABLE_STATUS
+
 
 _SENTENCE_SPLIT = re.compile(r"(?<=[。！？.!?])\s*")
 _MATH_INTENT = re.compile(r"计算|算一下|等于多少|多少|calculate|compute|求值")
@@ -478,7 +500,7 @@ class OpenAIPlanner:
         self._max_citations = max(1, max_citations)
         self._base_url = base_url.rstrip("/")
         self._api_key = api_key
-        # CON-2：plan/astream 共用同一个 client；注入的由调用方所有、自建的由 aclose() 释放。
+        # plan/astream 共用同一个 client；注入的由调用方所有、自建的由 aclose 释放。
         self._client = (
             client
             if client is not None
@@ -500,8 +522,11 @@ class OpenAIPlanner:
             return None
         tools = []
         for spec in specs:
-            if spec.source == "mcp":
-                parameters: dict = {"type": "object", "additionalProperties": True}
+            if spec.source == "mcp" and spec.input_schema:
+                # 用 MCP 服务端声明的 inputSchema（发现时已做大小与合法性校验）替代宽松兜底。
+                parameters: dict = spec.input_schema
+            elif spec.source == "mcp":
+                parameters = {"type": "object", "additionalProperties": True}
             else:
                 parameters = {
                     "type": "object",
@@ -525,6 +550,18 @@ class OpenAIPlanner:
             raise PlannerOutputInvalid("llm response is malformed")
         calls = message.get("tool_calls")
         if isinstance(calls, list) and calls:
+            # 并行工具调用后置（当前图一轮只执行一个工具），但绝不能静默丢弃：
+            # 登记一条结构化告警，让「模型发了 N 个调用只跑了 1 个」在日志里可诊断。
+            if len(calls) > 1:
+                log_event(
+                    LOGGER,
+                    logging.WARNING,
+                    "Parallel tool calls collapsed to the first call",
+                    step="planner",
+                    operation="parallel_tool_calls",
+                    status="collapsed",
+                    toolCount=len(calls),
+                )
             first = calls[0] if isinstance(calls[0], dict) else {}
             fn = first.get("function") if isinstance(first.get("function"), dict) else {}
             name = fn.get("name")
@@ -706,16 +743,21 @@ class OpenAIPlanner:
         usage: dict = {}
         tool_acc: dict[int, dict] = {}
         reader = _AnswerDeltaReader()
-        try:
-            # 两次尝试是「索取 usage」这条增强项的安全边界：不认识 stream_options 的
-            # 兼容实现会直接 400，此时去掉该参数重试一次，功能不因计量增强而不可用。
-            # 总外呼次数上限 2，且第二次只在第一次确为 400 且尚未外发任何 delta 时发生
-            # （已外发的增量无法撤回，重试会造成重复文本）。
-            for include_usage in (True, False):
-                chunks.clear()
-                usage.clear()
-                tool_acc.clear()
-                reader = _AnswerDeltaReader()
+        # 重试边界：总外呼次数有硬上限，且**只**在尚未外发任何 delta 时重试。
+        # 已发增量不可撤回，对整段盲目重试会造成重复文本；429/5xx/超时分类重试，
+        # 其余 4xx 是确定性失败；退避用指数 + 全抖动。Java 侧只有熔断无重试注册表，
+        # 因此不存在两侧重试叠加（见 WebClientPythonAgentClient.openStream）。
+        include_usage = True
+        attempt = 0
+        last_failure: tuple[str, str] | None = None
+        while True:
+            attempt += 1
+            chunks.clear()
+            usage.clear()
+            tool_acc.clear()
+            reader = _AnswerDeltaReader()
+            retry_reason: str | None = None
+            try:
                 async with client.stream(
                     "POST",
                     f"{self._base_url}/chat/completions",
@@ -723,55 +765,85 @@ class OpenAIPlanner:
                     headers=headers,
                     timeout=httpx.Timeout(max(0.1, timeout_s), connect=min(3.0, max(0.1, timeout_s))),
                 ) as response:
-                    if response.status_code == 400 and include_usage and reader.emitted_chars == 0:
-                        continue
-                    if response.status_code >= 400:
-                        raise PlannerUnavailable(f"llm provider returned {response.status_code}")
-                    async for line in response.aiter_lines():
-                        if not line.startswith("data:"):
-                            continue
-                        data = line[len("data:") :].strip()
-                        if data == "[DONE]":
-                            break
-                        try:
-                            frame = json.loads(data)
-                        except json.JSONDecodeError as exc:
-                            raise PlannerUnavailable("llm stream frame is malformed") from exc
-                        # usage 帧与本帧同形，但 choices 为空数组，必须在取 delta 之前读掉。
-                        frame_usage = frame.get("usage")
-                        if isinstance(frame_usage, dict):
-                            usage.update(frame_usage)
-                        choices = frame.get("choices")
-                        if not isinstance(choices, list) or not choices:
-                            continue
-                        delta = choices[0].get("delta")
-                        if not isinstance(delta, dict):
-                            continue
-                        calls = delta.get("tool_calls")
-                        if isinstance(calls, list):
-                            for item in calls:
-                                if not isinstance(item, dict):
-                                    continue
-                                idx = item.get("index", 0)
-                                slot = tool_acc.setdefault(idx, {"name": "", "arguments": ""})
-                                fn = item.get("function") if isinstance(item.get("function"), dict) else {}
-                                if isinstance(fn.get("name"), str):
-                                    slot["name"] = fn["name"]
-                                if isinstance(fn.get("arguments"), str):
-                                    slot["arguments"] += fn["arguments"]
-                        text = delta.get("content")
-                        if isinstance(text, str) and text:
-                            chunks.append(text)
-                            # 首 token 延迟靠这里落下来——确认 action=final 之后
-                            # 逐片外发答案正文，而不是等全文收齐再一次性吐出。
-                            piece = reader.feed(text)
-                            if piece:
-                                yield PlannerStreamEvent(kind="delta", text=piece)
-                    break
-        except httpx.TimeoutException as exc:
-            raise PlannerTimeout("llm stream timed out") from exc
-        except httpx.HTTPError as exc:
-            raise PlannerUnavailable("llm stream failed") from exc
+                    status = response.status_code
+                    if status == 400 and include_usage and reader.emitted_chars == 0:
+                        # 不认识 stream_options 的兼容实现：去掉计量增强项重试一次。
+                        include_usage = False
+                        retry_reason = "stream_options_rejected"
+                    elif is_stream_retryable(status) and reader.emitted_chars == 0:
+                        retry_reason = f"http_{status}"
+                        last_failure = ("unavailable", f"llm provider returned {status}")
+                    elif status >= 400:
+                        raise PlannerUnavailable(f"llm provider returned {status}")
+                    else:
+                        async for line in response.aiter_lines():
+                            if not line.startswith("data:"):
+                                continue
+                            data = line[len("data:") :].strip()
+                            if data == "[DONE]":
+                                break
+                            try:
+                                frame = json.loads(data)
+                            except json.JSONDecodeError as exc:
+                                raise PlannerUnavailable("llm stream frame is malformed") from exc
+                            # usage 帧与本帧同形，但 choices 为空数组，必须在取 delta 之前读掉。
+                            frame_usage = frame.get("usage")
+                            if isinstance(frame_usage, dict):
+                                usage.update(frame_usage)
+                            choices = frame.get("choices")
+                            if not isinstance(choices, list) or not choices:
+                                continue
+                            delta = choices[0].get("delta")
+                            if not isinstance(delta, dict):
+                                continue
+                            calls = delta.get("tool_calls")
+                            if isinstance(calls, list):
+                                for item in calls:
+                                    if not isinstance(item, dict):
+                                        continue
+                                    idx = item.get("index", 0)
+                                    slot = tool_acc.setdefault(idx, {"name": "", "arguments": ""})
+                                    fn = item.get("function") if isinstance(item.get("function"), dict) else {}
+                                    if isinstance(fn.get("name"), str):
+                                        slot["name"] = fn["name"]
+                                    if isinstance(fn.get("arguments"), str):
+                                        slot["arguments"] += fn["arguments"]
+                            text = delta.get("content")
+                            if isinstance(text, str) and text:
+                                chunks.append(text)
+                                # 首 token 延迟靠这里落下来——确认 action=final 之后
+                                # 逐片外发答案正文，而不是等全文收齐再一次性吐出。
+                                piece = reader.feed(text)
+                                if piece:
+                                    yield PlannerStreamEvent(kind="delta", text=piece)
+                        last_failure = None
+                        break
+            except httpx.TimeoutException as exc:
+                last_failure = ("timeout", "llm stream timed out")
+                if reader.emitted_chars or attempt >= _MAX_STREAM_ATTEMPTS:
+                    raise PlannerTimeout("llm stream timed out") from exc
+                retry_reason = "timeout"
+            except httpx.HTTPError as exc:
+                last_failure = ("unavailable", "llm stream failed")
+                if reader.emitted_chars or attempt >= _MAX_STREAM_ATTEMPTS:
+                    raise PlannerUnavailable("llm stream failed") from exc
+                retry_reason = "transport"
+            if retry_reason is None:
+                break
+            if attempt >= _MAX_STREAM_ATTEMPTS:
+                kind, message = last_failure or ("unavailable", "llm stream failed")
+                if kind == "timeout":
+                    raise PlannerTimeout(message)
+                raise PlannerUnavailable(message)
+            log_event(
+                LOGGER,
+                logging.WARNING,
+                "Retrying planner stream before first delta",
+                step="planner",
+                operation=retry_reason,
+                status="retry",
+            )
+            await asyncio.sleep(_stream_retry_delay(attempt - 1))
         content = "".join(chunks)
         # 有真值用真值，没有则与 plan 同口径回退估算（供应商差异不改治理语义）。
         if self._tool_protocol == "native" and tool_acc:

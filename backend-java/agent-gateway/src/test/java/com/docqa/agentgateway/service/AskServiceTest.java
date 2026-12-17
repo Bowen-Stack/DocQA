@@ -268,7 +268,7 @@ class AskServiceTest {
     void replaysCompletedIdempotentRequestWithoutLocking() {
         AskData original = new AskData(
                 CONVERSATION_ID, MESSAGE_ID, "答案", List.of(), 0.9, "OK",
-                120, 1, 2, false, false, NOW, null);
+                120, 1, 2, false, false, NOW, null, false);
         when(idempotencyStore.find(USER_ID, CONVERSATION_ID, KEY))
                 .thenReturn(Optional.of(new IdempotencyRecord(
                         IdempotencyStatus.COMPLETED,
@@ -290,7 +290,7 @@ class AskServiceTest {
     void rejectsSameKeyWithDifferentRequest() {
         AskData original = new AskData(
                 CONVERSATION_ID, MESSAGE_ID, "答案", List.of(), 0.9, "OK",
-                120, 1, 2, false, false, NOW, null);
+                120, 1, 2, false, false, NOW, null, false);
         when(idempotencyStore.find(USER_ID, CONVERSATION_ID, KEY))
                 .thenReturn(Optional.of(new IdempotencyRecord(
                         IdempotencyStatus.COMPLETED, "different-fingerprint", original, null, NOW)));
@@ -417,7 +417,7 @@ class AskServiceTest {
         when(pythonAgentClient.ask(any(), anyString())).thenReturn(response());
         when(budgetStore.snapshot(anyString())).thenReturn(Optional.of(budget()));
         when(responseValidator.validate(any(), anyString(), any(), any(), anyList(), any()))
-                .thenReturn(new ValidatedAnswer(List.of(), List.of(), "LOW_CONFIDENCE"));
+                .thenReturn(new ValidatedAnswer(List.of(), List.of(), "LOW_CONFIDENCE", true));
 
         AskData result = service.ask(USER_ID, CONVERSATION_ID, KEY,
                 new AskRequest(QUESTION, List.of(DOCUMENT_ID), null));
@@ -490,7 +490,7 @@ class AskServiceTest {
     void replaysIdempotentRequestsWithoutConsumingQuota() {
         AskData original = new AskData(
                 CONVERSATION_ID, MESSAGE_ID, "答案", List.of(), 0.9, "OK",
-                120, 1, 2, false, false, NOW, null);
+                120, 1, 2, false, false, NOW, null, false);
         when(idempotencyStore.find(USER_ID, CONVERSATION_ID, KEY))
                 .thenReturn(Optional.of(new IdempotencyRecord(
                         IdempotencyStatus.COMPLETED,
@@ -559,7 +559,7 @@ class AskServiceTest {
         when(pythonAgentClient.ask(any(), anyString())).thenReturn(response());
         when(budgetStore.snapshot(anyString())).thenReturn(Optional.of(budget()));
         when(responseValidator.validate(any(), anyString(), any(), any(), anyList(), any()))
-                .thenReturn(new ValidatedAnswer(List.of(CITATION), List.of(), "OK"));
+                .thenReturn(new ValidatedAnswer(List.of(CITATION), List.of(), "OK", false));
     }
 
     private void stubUntilPython() {
@@ -570,7 +570,7 @@ class AskServiceTest {
 
     private PythonAskResponse response() {
         return new PythonAskResponse(
-                "1.0", TRACE_ID, "答案", List.of(), 0.9, "OK", 120, 1, 2, List.of(), NOW, null);
+                "1.0", TRACE_ID, "答案", List.of(), 0.9, "OK", 120, 1, 2, List.of(), NOW, null, false);
     }
 
     private BudgetSnapshot budget() {

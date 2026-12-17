@@ -1,5 +1,6 @@
 package com.docqa.agentgateway.service;
 
+import com.docqa.common.security.TokenRevocationStore;
 import java.time.Instant;
 import java.util.UUID;
 import org.slf4j.Logger;

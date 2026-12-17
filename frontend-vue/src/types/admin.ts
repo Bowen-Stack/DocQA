@@ -4,9 +4,9 @@
  *
  * 三条贯穿全片的口径：
  * 1. 「键恒在、值可为 null」——后端这些 DTO 一律是 Java record 且仓库内没有排除 null 的 Jackson 装配，
- *    因此契约里未列入 `required` 的可空字段在这里写成 TS 必填 `| null`，消费方不必到处写可选链。
+ * 因此契约里未列入 `required` 的可空字段在这里写成 TS 必填 `| null`，消费方不必到处写可选链。
  * 2. 列表是 **keyset**（`limit` + `cursor` → `{items, nextCursor, limit}`），契约有意不返回 `total`，
- *    前端不得显示「共 N 条」，也不得用已加载行数冒充总数。
+ * 前端不得显示「共 N 条」，也不得用已加载行数冒充总数。
  * 3. 上限不可知 ≠ 0：`limitsKnown=false` 时必须显示「上限未发布」，把不可知渲染成 `0` 是假数据。
  */
 
@@ -56,7 +56,7 @@ export type UsageBucket = 'day';
  * 所以 PUT 成功后界面回显的是「重读到的值」，不能宣称已经瞬时生效。
  */
 export interface KillSwitchState {
-  /** 为 `true` 时新的问答返回 503 `AGT-UPSTREAM-003`；登录、上传、提醒与审计查询不受影响。 */
+  /** 为 `true` 时新的问答返回 503 `AGT-UPSTREAM-003`；登录、上传与审计查询不受影响。 */
   active: boolean;
   /** 最近一次写入时刻；元数据缺失时为 null，**不改变 `active` 的判读**（S9-L2 的既有边界）。 */
   updatedAt: string | null;

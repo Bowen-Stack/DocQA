@@ -23,7 +23,7 @@ class MigrationV13ContractTest {
         String storage = normalize(sqlBlock(readRepoFile("docs/02-design/storage.md"), "### 2.19 model_connection"));
 
         assertThat(migration)
-                .as("V13 迁移必须与存储设计文档 §2.19 的 DDL 逐字一致")
+                .as("V13 迁移必须与存储设计文档的 DDL 逐字一致")
                 .isEqualTo(storage);
     }
 

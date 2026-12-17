@@ -150,6 +150,32 @@ class WebClientPythonAgentClientTest {
     }
 
     @Test
+    void mapsUnauthorizedToProtocolViolationNotToUnavailable() {
+        // Python 侧 401 = 两侧 INTERNAL_TOKEN / 签名密钥不一致，属部署配置错。
+        // 归到 AGT_UPSTREAM_001（可重试的“上游抖动”）会让排障一直等它自愈；
+        // 这里钉死现行归类，改动必须显式改掉本用例，不允许悄悄漂移。
+        WebClientPythonAgentClient client = client(request ->
+                Mono.just(ClientResponse.create(HttpStatus.UNAUTHORIZED).build()));
+
+        assertThatThrownBy(() -> client.ask(request(), TRACE_ID))
+                .isInstanceOf(PythonCallException.class)
+                .extracting(ex -> ((PythonCallException) ex).getErrorCode())
+                .isEqualTo(ErrorCode.AGT_UPSTREAM_004);
+    }
+
+    @Test
+    void mapsPayloadTooLargeToProtocolViolation() {
+        // Python 侧 413 = 送进来的 body 超出签名/治理上限，同样不可自动重试。
+        WebClientPythonAgentClient client = client(request ->
+                Mono.just(ClientResponse.create(HttpStatus.PAYLOAD_TOO_LARGE).build()));
+
+        assertThatThrownBy(() -> client.ask(request(), TRACE_ID))
+                .isInstanceOf(PythonCallException.class)
+                .extracting(ex -> ((PythonCallException) ex).getErrorCode())
+                .isEqualTo(ErrorCode.AGT_UPSTREAM_004);
+    }
+
+    @Test
     void mapsIncompleteResponseToProtocolViolation() {
         WebClientPythonAgentClient client = client(request ->
                 Mono.just(json(HttpStatus.OK, "{}")));

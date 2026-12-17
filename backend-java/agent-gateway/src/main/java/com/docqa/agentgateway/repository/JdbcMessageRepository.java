@@ -120,7 +120,7 @@ public class JdbcMessageRepository implements MessageRepository {
     @Override
     public java.util.Optional<StoredMessage> findAssistantByClientRequestId(
             UUID tenantId, UUID conversationId, String clientRequestId) {
-        // DQ-07：先找 user message 的 created_at，再找其后的最新 ASSISTANT message。
+        // 先找 user message 的 created_at，再找其后的最新 ASSISTANT message。
         // assistant message 的 client_request_id 为 null，不能直接按键查。
         List<StoredMessage> messages = jdbcTemplate.query("""
                         SELECT a.id, a.role, a.content, a.created_at

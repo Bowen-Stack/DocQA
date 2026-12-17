@@ -14,7 +14,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * 租户供给端点（P1）。不受 JWT 守卫——引导期还没有任何租户存在；
+ * 租户供给端点。不受 JWT 守卫——引导期还没有任何租户存在；
  * 由独立共享令牌保护，令牌未配置时 service 层一律 403。
  *
  * <p>刻意不放进 AuthController：登录/注册是「租户内身份」，供给是「创建租户本身」，

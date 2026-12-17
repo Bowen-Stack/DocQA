@@ -87,7 +87,7 @@ public class DocumentReconciliationJob {
             // 只回滚 MySQL 会把这批向量永久留在数据面；回滚成功时补发一次带租户信封的版本删除。
             if (updated > 0 && document.pendingIndexVersion() != null
                     && !document.pendingIndexVersion().isBlank()) {
-                // DQ-02：在 Redis 中标记该版本已删除，Python parse-worker 写入前会检查此标记。
+                // 在 Redis 中标记该版本已删除，Python parse-worker 写入前会检查此标记。
                 // TTL 设为 1 小时——足够覆盖 parse-worker 的最大处理时长 + 重试窗口。
                 String deletedKey = "doc:" + document.id() + ":deleted_version:" + document.pendingIndexVersion();
                 try {

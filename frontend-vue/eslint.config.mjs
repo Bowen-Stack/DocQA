@@ -4,7 +4,7 @@ import { defineConfigWithVueTs, vueTsConfigs } from '@vue/eslint-config-typescri
 import globals from 'globals';
 
 export default defineConfigWithVueTs(
-  { ignores: ['dist/**', 'node_modules/**', 'coverage/**'] },
+  { ignores: ['dist/**', 'node_modules/**', 'coverage/**', 'playwright-report/**', 'test-results/**'] },
   js.configs.recommended,
   vueTsConfigs.recommended,
   pluginVue.configs['flat/recommended'],
@@ -21,7 +21,7 @@ export default defineConfigWithVueTs(
     },
   },
   {
-    files: ['tests/**/*.ts', 'src/**/*.spec.ts', 'vite.config.ts'],
+    files: ['tests/**/*.ts', 'src/**/*.spec.ts', 'e2e/**/*.ts', 'vite.config.ts', 'playwright.config.ts'],
     languageOptions: {
       globals: { ...globals.node },
     },

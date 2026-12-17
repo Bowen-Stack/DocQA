@@ -26,10 +26,16 @@ describe('GovernanceBadge', () => {
 
   it('marks a budget or confidence degraded answer with the warning tone and the replay flag', () => {
     const wrapper = mountBadge(
-      askData({ budgetStatus: 'LOW_CONFIDENCE', confidence: 0.31, cacheHit: true, idempotentReplay: true }),
+      askData({
+        budgetStatus: 'LOW_CONFIDENCE',
+        refused: true,
+        confidence: 0.31,
+        cacheHit: true,
+        idempotentReplay: true,
+      }),
     );
 
-    expect(wrapper.text()).toContain('证据不足');
+    expect(wrapper.text()).toContain('已拒答');
     expect(wrapper.text()).toContain('命中缓存');
     expect(wrapper.text()).toContain('幂等重放');
     expect(wrapper.find('.governance__chip--warn').exists()).toBe(true);
@@ -56,15 +62,15 @@ describe('GovernanceBadge', () => {
     expect(wrapper.text()).not.toContain('trace');
   });
 
-  it('explains what the low-confidence chip actually means', () => {
-    const wrapper = mountBadge(askData({ budgetStatus: 'LOW_CONFIDENCE' }));
+  it('explains what the low-confidence refused chip actually means', () => {
+    const wrapper = mountBadge(askData({ budgetStatus: 'LOW_CONFIDENCE', refused: true }));
 
-    expect(wrapper.text()).toContain('证据不足');
-    expect(wrapper.text()).toContain('检索到了内容，但证据与问题的匹配不足。');
+    expect(wrapper.text()).toContain('已拒答');
+    expect(wrapper.text()).toContain('证据不足，未生成回答；可补充资料或缩小问题范围。');
   });
 
   it('keeps the explanation off a normal answer and off a history row', () => {
-    expect(mountBadge(askData()).text()).not.toContain('匹配不足');
-    expect(mountBadge(null).text()).not.toContain('匹配不足');
+    expect(mountBadge(askData()).text()).not.toContain('未生成回答');
+    expect(mountBadge(null).text()).not.toContain('未生成回答');
   });
 });

@@ -14,28 +14,28 @@ import java.util.concurrent.atomic.AtomicLong;
  * 业务指标的唯一注册点。
  *
  * <p>为什么要有这层门面：指标名、标签名与基数约束是**跨服务契约**。若让每个服务直接
- * 调 {@code Counter.builder(...)}，同一个序列在不同服务里很容易长出不同标签集，Prometheus 侧
+ * 调 {@code Counter.builder}，同一个序列在不同服务里很容易长出不同标签集，Prometheus 侧
  * 表现为同一个指标名下的多条互不相交的时间序列，{@code sum by (status)} 之类的表达式会静默
  * 少算。所有命名与标签拼装因此收在这一处，调用方只表达语义。
  *
  * <p><b>命名约定（Micrometer → Prometheus 的两个后缀规则）</b>，这是本类最容易写错的地方：
  *
  * <ul>
- *   <li>Counter 若名字不以 {@code _total} 结尾，导出时会被追加上 {@code _total}；本类统一写成
- *       文档里的完整名（带 {@code _total}），既不会再被追加，也与 §4.3 的告警表达式逐字一致。
- *   <li>Timer 的导出名 = Micrometer 名 + baseTimeUnit 后缀（{@code _seconds}）。因此 Timer 的
- *       Micrometer 名必须**不带** {@code _seconds}，否则真实序列会变成 {@code _seconds_seconds}。
+ * <li>Counter 若名字不以 {@code _total} 结尾，导出时会被追加上 {@code _total}；本类统一写成
+ * 文档里的完整名（带 {@code _total}），既不会再被追加，也告警表达式逐字一致。
+ * <li>Timer 的导出名 = Micrometer 名 + baseTimeUnit 后缀（{@code _seconds}）。因此 Timer 的
+ * Micrometer 名必须**不带** {@code _seconds}，否则真实序列会变成 {@code _seconds_seconds}。
  * </ul>
  *
  * <p>Gauge 与 DistributionSummary 不做后缀改写，写文档名即可。
  *
  * <p>基数约束：所有标签值都必须是**有界枚举**（状态码、错误码、topic、模型名）。调用方不得把
- * 用户输入、traceId、异常消息传进来——§4.1 明确禁止，且漏一个就会让序列数随流量发散。
+ * 用户输入、traceId、异常消息传进来—— 明确禁止，且漏一个就会让序列数随流量发散。
  * {@code null} 与空串统一折叠成 {@code NULL}，避免出现「标签缺失」和「标签为空」两种序列。
  */
 public final class BusinessMetrics {
 
-    /** §4.1 规定的统一前缀。 */
+    /** 规定的统一前缀。 */
     public static final String PREFIX = "docqa_";
 
     /** 熔断器的三个稳定状态；Gauge 按「当前状态 = 该值则 1，否则 0」暴露。 */
@@ -116,7 +116,7 @@ public final class BusinessMetrics {
 
     // ---------------------------------------------------------------- Java → Python
 
-    /** {@code docqa_python_requests_total}；分母必须包含成功与失败（§4.2 补充说明）。 */
+    /** {@code docqa_python_requests_total}；分母必须包含成功与失败（补充说明）。 */
     public void pythonRequest(String status, String errorCode) {
         Counter.builder(PREFIX + "python_requests_total")
                 .description("Java 调用 Python 的请求数")
@@ -151,7 +151,7 @@ public final class BusinessMetrics {
      * {@code docqa_mq_consumer_lag_messages}：消费者积压（消息条数）。
      *
      * <p>与 {@link #circuitBreakerState} 同一套路——「遇到新的标签组合才注册 Gauge」，且 Gauge
-     * 绑定在 map 里的 {@code AtomicLong} 上。若每次采集都 {@code Gauge.builder(...).register()}
+     * 绑定在 map 里的 {@code AtomicLong} 上。若每次采集都 {@code Gauge.builder.register}
      * 一个新对象，Micrometer 会按标签复用已注册的 meter，但**弱引用**指向的那个局部 {@code AtomicLong}
      * 会被 GC 掉，读数随即静默变成 NaN。
      *
@@ -237,25 +237,14 @@ public final class BusinessMetrics {
                 .increment();
     }
 
-    // ---------------------------------------------------------------- 提醒
-
-    /** {@code docqa_reminder_due_published_total}；{@code status} ∈ PUBLISHED/DUPLICATE/FAILED/SKIPPED。 */
-    public void reminderDuePublished(String status) {
-        Counter.builder(PREFIX + "reminder_due_published_total")
-                .description("到点提醒发布次数")
-                .tag("status", tag(status))
-                .register(registry)
-                .increment();
-    }
-
     // ---------------------------------------------------------------- 内部
 
     private Timer.Builder timer(String name, String description, String tagKey, String tagValue) {
         return Timer.builder(name)
                 .description(description)
                 .tag(tagKey, tagValue)
-                // §4.1：Java Timer 必须开 percentile histogram，分位数只能由 histogram_quantile 算，
-                // 不能用 Gauge 手工维护。SLO 边界取 §4.3 的 8s / 12s 及其两侧。
+                // Java Timer 必须开 percentile histogram，分位数只能由 histogram_quantile 算，
+                // 不能用 Gauge 手工维护。SLO 边界取 8s / 12s 及其两侧。
                 .publishPercentileHistogram()
                 .serviceLevelObjectives(
                         Duration.ofMillis(200),

@@ -13,7 +13,7 @@
 
 ## 1. 应用版本回退
 
-1. 网关摘流量；停机顺序：网关 → user / document / reminder → ai-python → parse-worker。
+1. 网关摘流量；停机顺序：网关 → user / document → ai-python → parse-worker。
 2. 部署上一个 tag 的镜像（**按 digest，不用 latest**），完整可执行步骤见 §1.1。环境变量沿用当前值，但必须逐项比对新版本引入的变量。
 3. 跑 `flyway validate`：若报「已应用但本地缺失的迁移」，说明库结构比目标版本新，按第 2 节判断兼容性。
    **禁止 `flyway clean`、禁止删改 `schema_history` 行**。

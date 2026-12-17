@@ -2,14 +2,14 @@
 # -*- coding: utf-8 -*-
 """阶段四：性能压测脚本骨架 — 重点：DocQA PG 连接池。
 
-背景：修复前 `open_pool()` 全仓零调用，每次问答新建 2 条 PG 连接，
+背景：修复前 `open_pool` 全仓零调用，每次问答新建 2 条 PG 连接，
 几十 QPS 即打满 max_connections（见修复执行报告 1.2）。
 本压测要验证「单一组装根接线后，并发上升时 PG 连接数由池封顶、不随请求线性增长」。
 
 观测指标：
-  * /agent/ask p50 / p95 / p99 延迟、错误率、吞吐；
+  * agent/ask p50 / p95 / p99 延迟、错误率、吞吐；
   * pg_stat_activity 中 docqa 应用连接数峰值；
-  * 断言：峰值 <= pool_max_size + 余量，且远小于 并发数 * 2（未接线的特征）；
+  * 断言：峰值 <= pool_max_size + 余量，且远小于并发数 * 2（未接线的特征）；
   * 断言：错误率低于 SLO（见 drill_slo_alerts.yaml）。
 
 【脚手架定位 / 诚实边界】
@@ -20,7 +20,7 @@
     端点/令牌/DSN 全部由调用方提供。
 
 运行：
-  python drill_loadtest_pgpool.py                          # dry-run（默认）
+  python drill_loadtest_pgpool.py # dry-run（默认）
   python drill_loadtest_pgpool.py --execute --ask-url http://127.0.0.1:8000/agent/ask \
       --dsn postgresql://docqa:xxx@127.0.0.1:5432/docqa_vec --internal-token xxx \
       --concurrency 10 50 100 200 --duration 30 --max-pg-connections 40 --report out.json

@@ -185,7 +185,7 @@ class AskServiceStreamTest {
         when(pythonAgentClient.parseStreamPayload(anyString())).thenReturn(response());
         when(budgetStore.snapshot(anyString())).thenReturn(Optional.of(budget()));
         when(responseValidator.validate(any(), anyString(), any(), any(), anyList(), any()))
-                .thenReturn(new ValidatedAnswer(List.of(), List.of(), "OK"));
+                .thenReturn(new ValidatedAnswer(List.of(), List.of(), "OK", false));
 
         SseEmitter emitter = askStream();
         CapturingHandler handler = attach(emitter);
@@ -218,7 +218,7 @@ class AskServiceStreamTest {
     void replayEmitsImmediateStreamWithoutCallingPython() throws Exception {
         AskData original = new com.docqa.agentgateway.dto.AskData(
                 CONVERSATION_ID, MESSAGE_ID, "答案", List.of(), 0.9, "OK",
-                120, 1, 2, false, false, NOW, null);
+                120, 1, 2, false, false, NOW, null, false);
         when(idempotencyStore.find(USER_ID, CONVERSATION_ID, KEY))
                 .thenReturn(Optional.of(new IdempotencyRecord(
                         IdempotencyStatus.COMPLETED,
@@ -244,7 +244,10 @@ class AskServiceStreamTest {
     @Test
     void cacheHitEmitsImmediateStreamAndPersistsCachedAnswer() throws Exception {
         when(qaCacheService.find(eq(USER_ID), anyList(), anyList(), eq(QUESTION)))
-                .thenReturn(Optional.of(new CachedAnswer("旧答案", List.of(), 0.9)));
+                .thenReturn(Optional.of(new CachedAnswer(
+                        "旧答案",
+                        List.of(new com.docqa.agentgateway.dto.Citation(DOCUMENT_ID, 0, 0.9, "片段")),
+                        0.9)));
         when(conversationLock.tryLock(eq(CONVERSATION_ID), anyString())).thenReturn(true);
         when(idempotencyStore.tryStart(eq(USER_ID), eq(CONVERSATION_ID), eq(KEY), anyString(), any()))
                 .thenReturn(true);
@@ -378,7 +381,7 @@ class AskServiceStreamTest {
 
     private PythonAskResponse response() {
         return new PythonAskResponse(
-                "1.1", TRACE_ID, "答案", List.of(), 0.9, "OK", 120, 1, 2, List.of(), NOW, null);
+                "1.1", TRACE_ID, "答案", List.of(), 0.9, "OK", 120, 1, 2, List.of(), NOW, null, false);
     }
 
     private BudgetSnapshot budget() {

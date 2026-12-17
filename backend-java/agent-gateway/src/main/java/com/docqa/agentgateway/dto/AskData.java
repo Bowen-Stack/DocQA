@@ -17,5 +17,6 @@ public record AskData(
         boolean cacheHit,
         boolean idempotentReplay,
         Instant createdAt,
-        PendingApprovalData pendingApproval) {
+        PendingApprovalData pendingApproval,
+        boolean refused) {
 }

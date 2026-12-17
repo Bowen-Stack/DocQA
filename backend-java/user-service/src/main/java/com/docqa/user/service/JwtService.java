@@ -43,8 +43,8 @@ public class JwtService {
     }
 
     /**
-     * 签发带租户声明的访问令牌。P1 起 tenantId 必须由调用方显式传入：登录 / 注册取
-     * TenantResolver.resolve(...) 的解析结果，刷新取 refresh token 家族携带的 tenantId。
+     * 签发带租户声明的访问令牌。起 tenantId 必须由调用方显式传入：登录 / 注册取
+     * TenantResolver.resolve 的解析结果，刷新取 refresh token 家族携带的 tenantId。
      * 刻意不提供省略 tenantId 的重载——那会静默把用户签进默认租户、破坏多租户隔离，
      * 而编译器无法拦截这类误用。验签侧强制校验 tenant_id claim，无需再改。
      */

@@ -1,7 +1,6 @@
 import type { UserRole, UserStatus } from '../types/api';
 import type { DocumentStatus, VectorConsistency } from '../types/documents';
 import type { BudgetStatus, MessageRole } from '../types/conversations';
-import type { ReminderKind, ReminderStatus, ScheduleImportAction } from '../types/reminders';
 import type { AuditSeverity, UsageStatus } from '../types/admin';
 import type { UploadPhase } from '../stores/uploads';
 
@@ -45,7 +44,7 @@ export const BUDGET_LABELS: Readonly<Record<BudgetStatus, string>> = {
  * `LOW_CONFIDENCE` 徽章的补充说明。只有徽章一个词时「证据不足」会被读成「什么都没查到」，
  * 而实际形态是检索有结果、匹配度不够——这句话只能由界面补，协议里没有这个字段。
  */
-export const LOW_CONFIDENCE_NOTE = '检索到了内容，但证据与问题的匹配不足。';
+export const LOW_CONFIDENCE_NOTE = '证据不足，未生成回答；可补充资料或缩小问题范围。';
 
 /**
  * 引用 `score` 的界面口径（，承接 `` /）。协议里 `score` 一物两义：
@@ -97,50 +96,12 @@ export const IDENTITY_TOKEN_TTL_NOTE = '剩余有效期是本次读取时的快�
  */
 export const PASSWORD_CHANGED_NOTICE = '口令已修改，此前的登录凭据已全部失效，请用新口令重新登录。';
 
-/** 契约 `ReminderKind` 的展示文案；`DEADLINE` 由服务端映射成一条一次性规则，`COURSE` 只能由课表导入产生。 */
-export const REMINDER_KIND_LABELS: Readonly<Record<ReminderKind, string>> = {
-  DEADLINE: '截止提醒',
-  CUSTOM: '重复提醒',
-  COURSE: '课程提醒',
-};
-
-/** 契约 `ReminderStatus` 的展示文案；2.3.0 起只有两个终态把 `nextTriggerAt` 置空，暂停保留原值。 */
-export const REMINDER_STATUS_LABELS: Readonly<Record<ReminderStatus, string>> = {
-  ACTIVE: '进行中',
-  PAUSED: '已暂停',
-  COMPLETED: '已完成',
-  CANCELLED: '已取消',
-};
-
-/**
- * 状态机按钮的动词，取自目标状态：`ACTIVE` 在界面上读作「恢复」而不是「设为进行中」。
- * `COMPLETED` 与 `CANCELLED` 是终态（，无回退边），这两个动词必须与确认框里的
- * 「不可回退」同屏出现，否则一次误点就要重建提醒才能挽回。
- */
-export const REMINDER_ACTION_LABELS: Readonly<Record<ReminderStatus, string>> = {
-  ACTIVE: '恢复',
-  PAUSED: '暂停',
-  COMPLETED: '完成',
-  CANCELLED: '取消',
-};
-
-/**
- * 契约 `ScheduleImportAction` 的展示文案。`STALE` 是「文件比库内更旧，跳过这一个事件」，
- * 既不报错也不回滚整批，文案不能带失败语气，否则一次部分跳过的导入会被读成整批没成功。
- */
-export const SCHEDULE_IMPORT_ACTION_LABELS: Readonly<Record<ScheduleImportAction, string>> = {
-  CREATE: '新建',
-  UPDATE: '更新',
-  UNCHANGED: '无变化',
-  STALE: '旧版忽略',
-};
-
 /**
  * 审计 `payload` 的「展示」标签表。键集镜像两处服务端写入白名单——
  * `audit-service` 的 `AuditPayloadSanitizer.ALLOWED_KEYS` 与 Python 的 `governance/audit.ALLOWED_PAYLOAD_KEYS`，
  * 两边逐键相同（同步过一次）。这张表只决定「有没有中文名」：契约上 `payload` 是
  * `additionalProperties: true` 的开放对象，未知键仍然按原始键名渲染，所以它不构成一份校验清单——
- * 拿它当校验就会把服务端将来新增的治理字段静默吞掉，而那是 US-08 可追溯性的一部分。
+ * 拿它当校验就会把服务端将来新增的治理字段静默吞掉，而那是可追溯性的一部分。
  */
 export const AUDIT_PAYLOAD_LABELS: Readonly<Record<string, string>> = {
   durationMs: '耗时（毫秒）',
@@ -192,9 +153,6 @@ export const EMPTY_STATE_TEXT = {
   askNoCurrent: '选择一个会话后可以回看历史消息。',
   askNoMessages: '这个会话还没有消息。',
   askNoIndexedDocs: '没有已可检索的文档，请先到文档页上传并等待索引完成。',
-  remindersFiltered: '这个筛选下还没有提醒，可以在下面创建一条。',
-  notificationsUnread: '没有未读通知。',
-  notificationsNone: '还没有通知：提醒触发后才会在这里留下一条记录。',
   uploadsNone: '还没有上传任务。',
   usersFiltered: '当前筛选条件下没有账号，可以换一个条件或清空筛选再查一次。',
   usersNone: '还没有可管理的账号：契约未提供建号接口，账号只能由用户自行注册产生。',
@@ -222,37 +180,6 @@ export function formatDateTime(iso: string | null): string {
     return '—';
   }
   return new Date(iso).toLocaleString('zh-CN', { hour12: false });
-}
-
-/**
- * 提前量的可读文案。整小时说成小时，其余（含 90 这类非整点）一律回到分钟，
- * 避免出现「1.5 小时」这种要心算的表述；0 单独说明，否则「提前 0 分钟」读起来像故障。
- */
-export function formatLeadMinutes(minutes: number): string {
-  if (minutes <= 0) {
-    return '按上课时刻提醒';
-  }
-  if (minutes % 60 === 0) {
-    return `提前 ${String(minutes / 60)} 小时`;
-  }
-  return `提前 ${String(minutes)} 分钟`;
-}
-
-/**
- * 课表行的上课时刻 = 触发时刻 + 提前量。契约的 `plannedTriggerAt` / `nextTriggerAt`
- * 都是「上课时刻 − lead_minutes」的提前提醒时刻，界面要说「上课」就得换算一次。
- * 这是**纯显示层**换算：结果不参与任何身份判定、也不回写任何字段；
- * 非课程行的 `leadMinutes` 恒为 0，因此对该函数是恒等变换。无法解析的输入返回 null 而不是猜一个时刻。
- */
-export function classStartAt(triggerAt: string | null, leadMinutes: number): string | null {
-  if (triggerAt === null) {
-    return null;
-  }
-  const parsed = Date.parse(triggerAt);
-  if (Number.isNaN(parsed)) {
-    return null;
-  }
-  return new Date(parsed + leadMinutes * 60_000).toISOString();
 }
 
 /** 契约里 `confidence` 与 `score` 都是 0–1 的 double，展示层固定小数位避免抖动宽度。 */

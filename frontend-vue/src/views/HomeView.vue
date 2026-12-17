@@ -14,7 +14,6 @@ import { useRetryWindow } from '../composables/useRetryWindow';
 import { useAuthStore } from '../stores/auth';
 import { useConversationsStore } from '../stores/conversations';
 import { useDocumentsStore } from '../stores/documents';
-import { useRemindersStore } from '../stores/reminders';
 import type { UsageDayPoint, UsageSummary } from '../types/admin';
 import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH, PASSWORD_PATTERN } from '../types/api';
 import { CURRENT_PASSWORD_MAX_LENGTH } from '../types/users';
@@ -22,7 +21,6 @@ import {
   IDENTITY_ROLES_NOTE,
   IDENTITY_STATUS_NOTE,
   IDENTITY_TOKEN_TTL_NOTE,
-  REMINDER_STATUS_LABELS,
   STATUS_LABELS,
   USER_ROLE_LABELS,
   USER_STATUS_LABELS,
@@ -34,11 +32,10 @@ const router = useRouter();
 
 const documents = useDocumentsStore();
 const conversations = useConversationsStore();
-const reminders = useRemindersStore();
 
 /*
  * 首页只取每个列表的第一页，用来回答「我现在手头有什么」。
- * 三处都吞掉异常：某一路挂了不该让整页变成一片错误提示，各自的页面会给出完整报错。
+ * 两处都吞掉异常：某一路挂了不该让整页变成一片错误提示，各自的页面会给出完整报错。
  */
 const overviewLoaded = ref(false);
 
@@ -113,7 +110,6 @@ onMounted(async () => {
   await Promise.allSettled([
     documents.loaded ? Promise.resolve() : documents.loadFirst(),
     conversations.listLoaded ? Promise.resolve() : conversations.loadListFirst(),
-    reminders.listLoaded ? Promise.resolve() : reminders.loadListFirst(),
   ]);
   overviewLoaded.value = true;
   await loadUsage();
@@ -122,11 +118,6 @@ onMounted(async () => {
 /** 首页只露最近三条：这里是「回看一下」，完整的翻页与筛选在各自主页面。 */
 const recentDocuments = computed(() => documents.items.slice(0, 3));
 const recentConversations = computed(() => conversations.items.slice(0, 3));
-const upcomingReminders = computed(() =>
-  reminders.items
-    .filter((item) => item.nextTriggerAt !== null)
-    .slice(0, 3),
-);
 
 const currentPassword = ref('');
 const newPassword = ref('');
@@ -238,12 +229,12 @@ async function submit(): Promise<void> {
 <template>
   <!--
     首页先回答「我现在手头有什么」，再谈账户设置。
-    总览厅用翼标题与三格登记读数把这一屏变成展厅入口，而不是接口回包。
+    总览厅用翼标题与两格登记读数把这一屏变成展厅入口，而不是接口回包。
   -->
   <header class="ink-section-head">
     <h2>总览厅</h2>
     <p class="ink-section-head__aside">
-      文档、会话与提醒按同一间展厅陈列。先回看最近动作，再决定翻开哪一件。
+      文档与会话按同一间展厅陈列。先回看最近动作，再决定翻开哪一件。
     </p>
   </header>
 
@@ -255,10 +246,6 @@ async function submit(): Promise<void> {
     <div class="hall-meta__cell">
       <b>{{ conversations.items.length }}<i>席</i></b>
       <span>问答 CONVERSATIONS</span>
-    </div>
-    <div class="hall-meta__cell">
-      <b>{{ reminders.items.length }}<i>条</i></b>
-      <span>提醒 REMINDERS</span>
     </div>
   </div>
 
@@ -320,27 +307,6 @@ async function submit(): Promise<void> {
         </RouterLink>
       </section>
 
-      <section class="workbench__lane">
-        <p class="workbench__head">
-          <span class="workbench__name">待触发提醒</span>
-          <span class="workbench__count">{{ reminders.items.length }}</span>
-        </p>
-        <ul class="workbench__list">
-          <li
-            v-for="item in upcomingReminders"
-            :key="item.reminderId"
-          >
-            <span class="workbench__label">{{ item.title }}</span>
-            <span class="workbench__meta">{{ REMINDER_STATUS_LABELS[item.status] }} · {{ formatDateTime(item.nextTriggerAt) }}</span>
-          </li>
-        </ul>
-        <RouterLink
-          class="workbench__more"
-          to="/reminders"
-        >
-          查看提醒
-        </RouterLink>
-      </section>
     </div>
   </BaseCard>
 
@@ -356,12 +322,6 @@ async function submit(): Promise<void> {
       <h3>带据追问</h3>
       <p>回答旁留出处签，命中段落与相关度一并摊在展签上。</p>
       <p class="gallery-note__fn">ANSWER · <b>WITH CITATIONS</b></p>
-    </article>
-    <article class="gallery-note">
-      <p class="gallery-note__ico"><InkIcon name="bell" :size="20" /></p>
-      <h3>到点提醒</h3>
-      <p>导入课表后按本地时区排程，待触发与已暂停各有归宿。</p>
-      <p class="gallery-note__fn">SCHEDULE · <b>LOCAL TIMEZONE</b></p>
     </article>
     <article class="gallery-note">
       <p class="gallery-note__ico"><InkIcon name="seal" :size="20" /></p>

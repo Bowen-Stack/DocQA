@@ -14,7 +14,7 @@ import org.springframework.data.redis.core.script.DefaultRedisScript;
 import org.springframework.stereotype.Component;
 
 /**
- * 登录失败的固定窗口限流。必须跨实例共享，所以计数走 Redis（P2：原进程内存 Map 在多副本/
+ * 登录失败的固定窗口限流。必须跨实例共享，所以计数走 Redis（原进程内存 Map 在多副本/
  * 重启后失效，N 实例 = N 倍爆破预算）。
  *
  * <p>双键：用户维度 + 来源 IP 维度，任一维度达到阈值即拒绝；任一维度塌缩（网关转发使

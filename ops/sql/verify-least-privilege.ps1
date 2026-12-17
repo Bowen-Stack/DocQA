@@ -27,6 +27,8 @@ Set-StrictMode -Version Latest
 
 $Schema = 'docqa'
 $ProbeEventType = 'PRIVILEGE_PROBE'
+# 已退役表（v3.0.0 移除提醒面）：历史 Flyway 迁移保留表结构，但不应存在任何 ss_app 授权。
+$RetiredTables = @('reminder', 'reminder_trigger')
 
 $MySqlCandidates = @(
     'C:\Program Files\MySQL\MySQL Server 8.4\bin\mysql.exe',
@@ -213,9 +215,19 @@ $appSpec = $AccountSpecs | Where-Object { $_.Name -eq 'ss_app' -and $_.ContainsK
 if ($appSpec) {
     $businessTables = Invoke-Admin "SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA = '$Schema' AND TABLE_TYPE = 'BASE TABLE' AND TABLE_NAME <> 'flyway_schema_history' ORDER BY TABLE_NAME;"
     $missingGrants = New-Object System.Collections.Generic.List[string]
-    foreach ($table in ($businessTables.Text -split "`n" | ForEach-Object { $_.Trim() } | Where-Object { $_ })) {
+    foreach ($table in ($businessTables.Text -split "`n" | ForEach-Object { $_.Trim() } | Where-Object { $_ -and ($_ -notin $RetiredTables) })) {
         $count = Invoke-Admin "SELECT COUNT(*) FROM information_schema.TABLE_PRIVILEGES WHERE TABLE_SCHEMA = '$Schema' AND TABLE_NAME = '$table' AND GRANTEE = '''ss_app''@''$AccountHost''';"
         if (("$($count.Text)").Trim() -eq '0') { $missingGrants.Add($table) }
+    }
+    foreach ($table in $RetiredTables) {
+        $count = Invoke-Admin "SELECT COUNT(*) FROM information_schema.TABLE_PRIVILEGES WHERE TABLE_SCHEMA = '$Schema' AND TABLE_NAME = '$table' AND GRANTEE = '''ss_app''@''$AccountHost''';"
+        $privilegeCount = ("$($count.Text)").Trim()
+        $expected = '0'
+        $verdict = if ($privilegeCount -eq $expected) { 'PASS' } else { 'FAIL' }
+        $Results.Add([pscustomobject]@{
+                Account = 'ss_app'; Probe = "retired table $table grants"; Expected = $expected; Actual = $privilegeCount
+                Verdict = $verdict; Detail = $(if ($verdict -eq 'FAIL') { '已退役表仍授权给 ss_app；重跑 apply-least-privilege.ps1 撤销' } else { '' })
+            })
     }
     if ($missingGrants.Count -eq 0) {
         Write-Host '   全部业务表都有表级授权'

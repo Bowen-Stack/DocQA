@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: DocQA Java API
-  version: 2.9.0
+  version: 3.0.0
   description: |
     本文件是 Java 对外核心业务接口契约，覆盖 5 个核心业务接口，
     并在实现时补充 Auth 支撑接口与会话创建接口；1.2.0 与 1.3.0 为 `frontend-vue` 补充四个只读列表接口。
@@ -9,10 +9,10 @@ info:
     访问令牌不再由客户端持久化，刷新令牌改为 `HttpOnly` Cookie 且每次使用即轮换。
     2.1.0 是**文档域补全**（向后兼容的次版本）：新增重命名、标签整集替换、软删除、
     失败重试与重建索引五个写操作，列表接口新增 `q` 与 `tag` 搜索参数，状态与列表响应新增可空字段。
-    2.2.0 是**课表导入**（向后兼容的次版本）：新增 ICS 预览与导入两个操作，
+    2.2.0 是**课表导入**（已在 3.0.0 移除的次版本）：新增 ICS 预览与导入两个操作，
     请求体形态为本契约首个 `multipart/form-data`；既有 schema 一律不删字段、不新增 required，
     因此 2.1.0 的客户端无需改动即可继续工作。
-    2.3.0 是**提醒状态机与站内通知**（向后兼容的次版本）：新增单个提醒的状态变更
+    2.3.0 是**提醒状态机与站内通知**（已在 3.0.0 移除的次版本）：新增单个提醒的状态变更
     （`PATCH` + `version` 乐观并发）、通知列表与标记已读三个操作；`ReminderKind` 补 `COURSE` 枚举成员，
     看板行新增字段 `leadMinutes`（它是**响应 schema 的 required 追加**，收紧的是生产侧：服务端必须开始发送该字段，
     而忽略未知字段的既有读侧客户端不受影响）。这两处都是**追加**而非改名，2.2.0 的客户端继续可用，但只按
@@ -52,6 +52,7 @@ info:
     一条路径 / 一个操作，返回网关配置的 LangFuse 基地址（`langfuseBaseUrl`，空串 = 未部署即禁用），
     供管理面审计页在运行时拼 `{base}/trace/{traceId}` 追踪链接。只读部署配置，不新增错误码、
     不动既有路径与 schema，也不给审计 payload 白名单新增任何键。
+
     2.9.0 是**长期记忆管理面**（向后兼容的次版本）：新增 `/api/v1/admin/ai/memories` 与
     `…/{memoryKey}` 共 **2 条路径 / 2 个操作**（读清单 + 删除），网关代理数据面的内部端点。
     记忆只由用户在问答里显式下达「记住：…」指令写入：数据面对掩码后的问题做前缀判定，
@@ -60,6 +61,10 @@ info:
     管理面没有写入口。`tenantId` 取自已验签 JWT，`userId` 是被治理用户；删除按值幂等，
     不声明 `Idempotency-Key`（同裁决）。**不新增错误码**：记忆不存在复用 `COM-NOT_FOUND-001`，
     数据面未启用记忆或不可达复用 `AGT-UPSTREAM-001`（503），不假装空清单。
+    3.0.0 是**移除提醒与通知域**（不向后兼容的主版本）：删除提醒/通知/课表导入
+    的全部路径（`/api/v1/reminders/**`、`/api/v1/notifications/**`）、相关 schema、参数、
+    响应与标签，并同步移除 `reminder-service`。提醒域数据迁移保留在 Flyway 历史迁移中，
+    不再有在线接口；该版本不新增任何路径或错误码。
 
     - 2.1.0 新增的五个写操作全部要求 `Idempotency-Key`，`operation` 取值分别为
       `DOCUMENT_RENAME`、`DOCUMENT_TAG_UPDATE`、`DOCUMENT_DELETE`、`DOCUMENT_RETRY`、`DOCUMENT_REINDEX`；
@@ -72,97 +77,12 @@ info:
     - 搜索只做**元数据**匹配（文件名与展示标题的子串）加标签精确过滤，不检索文档正文；
       正文级检索的唯一入口是问答接口的 RAG 链路。本契约不保证大表下的搜索性能，见存储设计的索引取舍。
 
-    - 2.2.0 的课表导入拆成**预览 + 导入两步**，而不是一个「导入并返回结果」的操作：
-      只有让调用方在写入之前逐事件看到 `CREATE` / `UPDATE` / `UNCHANGED` / `STALE` 判定，
-      「导入失败不会产生半套课表」这条验收判据才可判读。代价是同一文件要上传两次，
-      且预览是**非承诺**的——两次调用之间的并发写入会改变判定，最终以导入响应为准。
-    - 两个操作都使用 `multipart/form-data`：`file` 部分是 ICS 原始字节，其余为文本参数。
-      不走 JSON 文本体是因为 JSON 只能携带**浏览器已解码**的内容，非 UTF-8 的课表文件会在到达
-      服务端前就变成 U+FFFD，服务端再也无法区分「本来就是乱码」与「解码方式选错」。
-      文件上限 2MiB（`REM-VALIDATION-002`/413），ICS 部分必须是 `text/calendar` 或
-      `application/octet-stream`（`REM-VALIDATION-003`/415）。
-    - ICS 解析遵循「**影响触发时刻的属性一律严格，其余一律忽略**」：`VCALENDAR` 与
-      `VERSION` 必需，`VEVENT` 内按白名单取 `UID` / `SEQUENCE` / `SUMMARY` / `DTSTART` /
-      `RRULE` / `EXDATE` / `DESCRIPTION`；`VTIMEZONE`、`VALARM`、`LOCATION`、`X-*` 忽略，
-      否则 Google 与 Outlook 的导出文件必然整体导入失败。`RDATE` 与 `RECURRENCE-ID`
-      明确**拒绝**并给出属性名与物理行号：前者需要与 RRULE 网格求并集，后者表示单次改期，
-      两者都会破坏「一行一规则」的存储模型。
-    - `DTSTART` 支持三种形态：`DTSTART;TZID=<IANA>`、结尾 `Z` 的 UTC 形式、以及无参数的
-      floating 本地时间（按请求的 `fallbackTimezone` 解释，缺该参数则 422）。存库统一为 UTC，
-      `timezone` 列保存用于展示还原的 IANA 区名，因此「08:00 的课」在响应里仍是 08:00。
-    - 一次性事件（课表里无 `RRULE` 的单次活动）写入 `FREQ=DAILY;COUNT=1`，`dtstart` 保持**上课时刻**，
-      `nextTriggerAt = occurrence - leadMinutes`；`EXDATE` 作用在 occurrence 而非提醒时刻上。
-      date-only 的 `EXDATE`（全校停课一天）按**当地日期**判重，与时刻级 `EXDATE` 分列存储。
-    - **结构错误整批失败并回滚，版本陈旧局部跳过**：位置、折行、缺 `END:VEVENT`、属性非法等
-      解析缺陷返回 422 且 `errors` 指出行号或 UID（`ProblemDetail.errors` 上限 20 条，
-      其余在 `detail` 中汇总数量），事务不提交；而文件 `SEQUENCE` **低于**库内值的事件记为 `STALE`，
-      不阻断整批。导入不删除文件里已消失的旧课程，该缺口由逐条取消入口（S4）承接。
-    - 预览是**只读语义的 POST**：它改变服务端状态的程度只有一次文件读取，因此接受但不消费
-      `Idempotency-Key`（传与不传结果相同，也不写幂等记录）；导入是写接口，`operation` 为
-      `SCHEDULE_IMPORT`，指纹为 `sha256(文件 SHA-256 | fallbackTimezone | leadMinutes)`，
-      持久化键为 `sha256hex(requestKey | uid)` 以支持同批多事件。
-    - **`UNCHANGED` 与 `STALE` 的触发时刻取库内行，不取本次请求参数**：这两个状态不产生写入，
-      所以 `nextTriggerAt` 就是库内 `next_trigger_at`（那才是真正会响的时刻），`followingTriggerAt`
-      按库内行自身的 `lead_minutes` 在其之后求。用本次 `leadMinutes` 覆盖会让响应与库内实际调度不一致，
-      而「用户换个提前量再预览一次」正是最容易撞上这一点的操作。
-    - **`UPDATE` 不复活已终止的提醒**：只覆盖规则字段并沿用库内行的 `status`，`CANCELLED` / `PAUSED`
-      的课表行不会因为教务系统重新导出而变回 `ACTIVE`。取消是用户在系统内的显式决定，
-      更高的 `SEQUENCE` 不构成撤销它的依据；恢复入口属于 S4 的逐条操作。
-    - **multipart 的三种非法形态分岔（由控制器测试逐条钉住）**：必需 Part 缺失（三个 Part 任一）
-      一律 400 `COM-VALIDATION-001`，`errors[].field` 是该 Part 名——`file` 经服务本地 advice，
-      两个文本 Part 因为是普通表单字段、由容器暴露成请求参数，因而与 query 参数同判据；
-      声称 `multipart/form-data` 但**信封解析不开**（boundary 非法、Part 头残缺）才是 415
-      `REM-VALIDATION-003`，`errors[].field` 为 `request`。缺字段与媒体类型不接受是两回事，
-      同一个「少传一个 Part」的失误不应因 Part 类型不同而得到两种状态码。
-      而**顶层 `Content-Type` 不是 `multipart/form-data`** 的情形由全局 advice 的专用 handler
-      映射为 415 `COM-UNSUPPORTED_MEDIA-001`；
-      「HTTP 方法不支持」同批修复为 405 `COM-METHOD_NOT_ALLOWED-001`，响应带 `Allow` 头。
-      两者与 `REM-VALIDATION-003`（信封解析不开）分属不同路径，控制器测试逐条钉住。
-    - **两个文本 Part 按请求参数绑定，不按消息转换器绑定**：客户端以 `Content-Disposition: form-data`
-      的普通字段发送即可，**不需要也不消费** Part 级 `Content-Type`；`curl -F` 与浏览器 `FormData`
-      的默认形态就是如此。若服务端改按 `@RequestPart` 绑定这两个字段，没有任何消息转换器能把无媒体
-      类型的文本字段读成 `String` / `int`，每个请求都会在绑定阶段抛出上一条那个 415。
-    - `/ics/*` 上 `REM-VALIDATION-001` 的 `errors[].field` 有**两种形态**，同码不同形是刻意的：
-      文件结构缺陷给 `file.line.<N>` 或 `file.uid.<UID>`（回答「文件哪里错了」），
-      `fallbackTimezone` 取值非法给 `fallbackTimezone`（回答「哪个参数错了」）。
-      后者包含未知 IANA 区名，以及 `+08:00` 这类**偏移量而非区名**的取值——偏移量无法还原
-      夏令时规则，也就无法在 date-only 停课上按当地日期判重。
-    - 2 MiB 上限有**两道同值判据**：容器侧 `max-file-size` 与业务侧字节判定都是 2 MiB，
-      容器抛出的超限异常同样映射为 413 `REM-VALIDATION-002`，因此调用方不依赖哪一道先触发；
-      容器上限不得低于业务上限，否则合法文件会先被容器打成异常。
-
-    - 2.3.0 的提醒状态机**只有六条合法迁移边**：`ACTIVE → PAUSED | COMPLETED | CANCELLED`、
-      `PAUSED → ACTIVE | COMPLETED | CANCELLED`；`COMPLETED` 与 `CANCELLED` 是终态，
-      没有指向其它状态的出边。非法边返回 409 `REM-CONFLICT-004`，而不是先写库再报错，也不是静默成功；
-      目标状态**等于**当前状态是同态提交，按 no-op 返回 200 且不推进 `version`。
-    - **恢复不是补发**：`PAUSED → ACTIVE` 时服务端按「不早于当前时刻的第一个 occurrence」重新求
-      `nextTriggerAt`，暂停期间错过的 occurrence 一律不追溯触发，也不写入通知。这是 US-07
-      「恢复时重新计算下一次触发而不是补发历史所有触发」的落地判据。
-    - **`version` 是唯一 CAS 凭据，且不止用户编辑会推进它**：调度器每次成功触发（推进或置为
-      `COMPLETED`）同样 `version = version + 1`。因此 409 `REM-CONFLICT-003` 有两种真实成因——
-      另一个标签页改过，或者**这条提醒刚刚真的触发过一次**。客户端动作相同：重读再决定，
-      所以本接口同时要求 `Idempotency-Key`（`operation` 为 `REMINDER_UPDATE`），
-      让「请求已成功但响应丢失」的重试拿回原响应而不是一个假的冲突。
-    - 提醒不存在**或**不属于当前用户统一 404 `REM-NOT_FOUND-001`（与 `DOC-NOT_FOUND-001` 同口径），
-      响应不区分两种情形，避免用探测的方式确认他人提醒是否存在。
-    - **站内通知由 `reminder-due` 的消费落地产生**：2.2.0 及之前该 topic 没有任何订阅者，
-      提醒「到点触发」的链路只到发布为止；2.3.0 起 `reminder-service` 自身订阅并逐条落库。
-      一条 occurrence 一行，唯一键为 `(reminder_id, planned_trigger_at)`（该列承载扫描命中的**计划触发时刻**，
-      课表类即「上课时刻 − 提前量」），因此 RocketMQ 的
-      at-least-once 重投不会产生第二条通知；`deliveredAt` 取**首次**落库时刻。
-    - 标记已读是**收敛操作**，因此**不要求** `Idempotency-Key`：`read_at` 只在由空变有时写入，
-      重复标记既不改写首次已读时刻也不报错，越权或不存在的 `ids` 直接不在更新集合内。
-      `all=true` 与 `ids` 互斥（同时给出为 400 `COM-VALIDATION-001`），因为「先取 id 再提交」
-      无法覆盖未加载页的未读项。
-    - 通知列表按 `planned_trigger_at DESC, id DESC` 排序（最新在前），游标编码与排序键严格一致；
-      **不提供未读数与总数**，既有只读列表一律无 `COUNT`，加角标需另开切片。
-
     - 2.4.0 的管理面**只存在于 `agent-gateway`**：`audit-service` 保持无 Web 面的后台消费者定位，
       管理查询由网关直读 MySQL。6 个操作全部要求 `ADMIN` 角色，非管理员（含未登录）分别返回
       403 `USR-FORBIDDEN-001` / 401 `USR-AUTH-001`；管理面不投递 MQ、不调用 Python、不触发 LLM。
     - **Kill Switch 的生效窗口是 30 秒，不是「立即」**：网关进程内缓存 30 秒、Python 侧缓存 5 秒，
       因此开关写入后所有实例在最长 30 秒内收敛；开启后新的问答返回 503 `AGT-UPSTREAM-003`，
-      登录、上传、提醒与审计查询不受影响。状态事实是 Redis 键的存在性，元数据（操作者与时刻）单独存储，
+      登录、上传与审计查询不受影响。状态事实是 Redis 键的存在性，元数据（操作者与时刻）单独存储，
       元数据缺失不改变开关本身。
     - **管理面的两个 `PUT` 有意不使用 `Idempotency-Key`**：它们是对单一状态的全量赋值，重复提交得到
       同一状态；每次调用都会产生一条新的管理审计事件，这是操作留痕而不是业务副作用。这也是本文
@@ -207,14 +127,12 @@ info:
     - 所有成功响应使用 `{code, msg, data, traceId}` 信封；所有错误响应使用 RFC 9457 `application/problem+json`。
     - 除上条列出的签发类端点外，写接口必须携带 `Idempotency-Key`；服务端按 `userId + operation + key` 记录 24 小时请求指纹和响应摘要。
     - 资源不存在与无权访问统一返回 404，不通过 403 暴露资源是否存在。
-    - 只读列表接口：`GET /api/v1/documents`、`GET /api/v1/reminders`、
+    - 只读列表接口：`GET /api/v1/documents`、
       `GET /api/v1/conversations`（1.3.0）、`GET /api/v1/conversations/{conversationId}/messages`。
       列表采用 keyset 游标分页，`nextCursor` 由上一页最后一条已返回记录的排序键与 ID 编码而成，客户端不得自行构造；
       游标非法或越界一律返回 400，不静默回退到第一页。
     - GET 是安全方法，一律不使用 `Idempotency-Key`，也不产生幂等记录。
-      同理适用于**只读语义的 POST**（当前只有 `POST /api/v1/reminders/ics/preview`）：
-      它使用 POST 只是为了携带文件体，服务端不写任何存储，因此同样不产生幂等记录，
-      上一条「写接口必须携带 `Idempotency-Key`」对它不适用——它接受该头但不消费（见 `IdempotencyKeyOptional`）。
+      当前契约内不存在只读语义的 POST 例外。
     - 会话列表按 `lastMessageAt` 倒序返回归属当前用户的会话元数据（标题与预置文档范围），
       从未发言的会话排在末尾并以空排序键的游标续翻；本接口不返回任何消息正文。
     - 消息历史在服务端读取时按 `pii-v1` 规则脱敏后才返回，`content` 中的邮箱、手机号、
@@ -239,10 +157,6 @@ tags:
     description: 文档上传、完成与状态查询；重命名、标签整集替换、软删除、失败重试与重建索引；列表支持元数据搜索与标签过滤
   - name: Conversations
     description: 基于文档的问答
-  - name: Reminders
-    description: 截止提醒与自定义重复提醒；ICS 课表预览与整批导入；单个提醒的暂停、恢复、完成与取消
-  - name: Notifications
-    description: 站内通知流：由 `reminder-due` 消费落库的每次触发一条，列表与标记已读
   - name: Admin
     description: 管理员治理面：AI Kill Switch、按用户日配额、审计事件查询、问答用量汇总与可观测性入口；全部要求 `ADMIN` 角色
 security:
@@ -1652,685 +1566,11 @@ paths:
         '500':
           $ref: '#/components/responses/InternalError'
 
-  /api/v1/reminders:
-    get:
-      tags:
-        - Reminders
-      operationId: listReminders
-      summary: 分页查询当前用户的提醒看板
-      description: |
-        排序为 `next_trigger_at ASC, id ASC`，且「无下次触发」的提醒（已暂停/已完成/已取消
-        或不再产生 occurrence）稳定排在列表末尾，用 `next_trigger_at IS NULL` 分组标记，
-        使看板首屏始终是先到期的一批。翻页时非空组与空组使用不同游标分支，空组游标的排序键为空。
 
-        重复提醒只存一行，因此列表每行是一个提醒规则本身，`nextTriggerAt` 是服务端按
-        RRULE、时区与 EXDATE 计算出的下一次触发时间，不是某一次触发的副本。
-        `version` 一并返回，供后续编辑接口做乐观并发控制。
 
-        GET 是安全方法，不使用 `Idempotency-Key`。
-      parameters:
-        - $ref: '#/components/parameters/ReminderStatusFilter'
-        - $ref: '#/components/parameters/KeysetCursor'
-        - $ref: '#/components/parameters/PageLimit'
-      responses:
-        '200':
-          description: 当前页提醒看板条目
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ReminderListEnvelope'
-              examples:
-                dashboard:
-                  summary: 先到期的一条与一条无下次触发
-                  value:
-                    code: OK
-                    msg: success
-                    data:
-                      items:
-                        - reminderId: 0192f3a4-7b2c-7d10-9e8f-1234567890ab
-                          kind: DEADLINE
-                          status: ACTIVE
-                          title: 提交线性代数作业
-                          description: 第 3 章课后题
-                          rrule: FREQ=DAILY;COUNT=1
-                          dtstart: '2026-10-25T02:00:00Z'
-                          timezone: Asia/Shanghai
-                          exdates: []
-                          leadMinutes: 0
-                          nextTriggerAt: '2026-10-25T13:59:59Z'
-                          lastTriggeredAt: null
-                          version: 1
-                          createdAt: '2026-10-20T10:00:00Z'
-                          updatedAt: '2026-10-20T10:00:00Z'
-                        - reminderId: 0192f3a4-7b2c-7d10-9e8f-1234567890ac
-                          kind: CUSTOM
-                          status: PAUSED
-                          title: 每周组会复习
-                          description: null
-                          rrule: FREQ=WEEKLY;BYDAY=MO;UNTIL=20261231T160000Z
-                          dtstart: '2026-10-26T02:00:00Z'
-                          timezone: Asia/Shanghai
-                          exdates:
-                            - '2026-11-02T02:00:00Z'
-                          leadMinutes: 0
-                          nextTriggerAt: null
-                          lastTriggeredAt: '2026-10-19T02:05:00Z'
-                          version: 4
-                          createdAt: '2026-10-18T09:12:00Z'
-                          updatedAt: '2026-10-20T09:30:00Z'
-                        - reminderId: 0192f3a4-7b2c-7d10-9e8f-1234567890ae
-                          kind: COURSE
-                          status: ACTIVE
-                          title: 高等数学
-                          description: 教学楼 A-203
-                          rrule: FREQ=WEEKLY;BYDAY=MO
-                          dtstart: '2026-09-07T00:00:00Z'
-                          timezone: Asia/Shanghai
-                          exdates:
-                            - '2026-10-05T00:00:00Z'
-                          leadMinutes: 10
-                          nextTriggerAt: '2026-10-25T23:50:00Z'
-                          lastTriggeredAt: '2026-10-18T23:50:00Z'
-                          version: 6
-                          createdAt: '2026-10-12T03:00:00Z'
-                          updatedAt: '2026-10-18T23:50:05Z'
-                      nextCursor: null
-                      limit: 20
-                    traceId: 4bf92f3577b34da6a3ce929d0e0e4736
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '500':
-          $ref: '#/components/responses/InternalError'
-    post:
-      tags:
-        - Reminders
-      operationId: createReminder
-      summary: 创建截止提醒或自定义重复提醒
-      description: |
-        支持两类提醒：
 
-        - `kind=DEADLINE`：提供 `dueAt` 和 `leadMinutes`，服务端映射为一条一次性规则，
-          `nextTriggerAt = dueAt - leadMinutes`。
-        - `kind=CUSTOM`：提供 RFC 5545 `rrule`、`dtstart`、`timezone` 和可选 `exdates`；
-          一个重复序列只写一行，禁止按 occurrence 拆成多行。
 
-        幂等：`Idempotency-Key` 由 `reminder.idempotency_key` 持久化，作用域为
-        `userId + REMINDER_CREATE + key`。同一 key 且请求指纹相同返回原结果；
-        同一 key 但请求体不同返回 409。24 小时内重试不得创建第二条提醒。
-      parameters:
-        - $ref: '#/components/parameters/IdempotencyKey'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/ReminderCreateRequest'
-            examples:
-              deadline:
-                summary: 截止前 2 小时提醒
-                value:
-                  kind: DEADLINE
-                  title: 提交线性代数作业
-                  description: 第三章习题
-                  timezone: Asia/Shanghai
-                  dueAt: '2026-10-25T15:59:59Z'
-                  leadMinutes: 120
-              weekly:
-                summary: 每周一课程提醒，带 EXDATE
-                value:
-                  kind: CUSTOM
-                  title: 高等数学课程
-                  description: 教学楼 A-203
-                  timezone: Asia/Shanghai
-                  rrule: FREQ=WEEKLY;BYDAY=MO;UNTIL=20261231T235959Z
-                  dtstart: '2026-09-07T00:00:00Z'
-                  exdates:
-                    - '2026-10-05T00:00:00Z'
-      responses:
-        '201':
-          description: 提醒创建成功
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ReminderCreateEnvelope'
-              examples:
-                created:
-                  summary: 截止提醒
-                  value:
-                    code: OK
-                    msg: success
-                    data:
-                      reminderId: 0192f3a4-b5f6-7a77-9b05-1234567890ab
-                      status: ACTIVE
-                      kind: DEADLINE
-                      title: 提交线性代数作业
-                      rrule: FREQ=DAILY;COUNT=1
-                      dtstart: '2026-10-25T13:59:59Z'
-                      timezone: Asia/Shanghai
-                      exdates: []
-                      nextTriggerAt: '2026-10-25T13:59:59Z'
-                      version: 0
-                      idempotentReplay: false
-                      createdAt: '2026-10-20T10:25:00Z'
-                      updatedAt: '2026-10-20T10:25:00Z'
-                    traceId: 4bf92f3577b34da6a3ce929d0e0e4736
-        '200':
-          description: 同一幂等键的重放，返回首次创建结果
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ReminderCreateEnvelope'
-              examples:
-                replay:
-                  summary: 幂等重放
-                  value:
-                    code: OK
-                    msg: success
-                    data:
-                      reminderId: 0192f3a4-b5f6-7a77-9b05-1234567890ab
-                      status: ACTIVE
-                      kind: DEADLINE
-                      title: 提交线性代数作业
-                      rrule: FREQ=DAILY;COUNT=1
-                      dtstart: '2026-10-25T13:59:59Z'
-                      timezone: Asia/Shanghai
-                      exdates: []
-                      nextTriggerAt: '2026-10-25T13:59:59Z'
-                      version: 0
-                      idempotentReplay: true
-                      createdAt: '2026-10-20T10:25:00Z'
-                      updatedAt: '2026-10-20T10:25:00Z'
-                    traceId: 4bf92f3577b34da6a3ce929d0e0e4736
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '409':
-          $ref: '#/components/responses/ReminderConflict'
-        '422':
-          $ref: '#/components/responses/ReminderValidation'
-        '429':
-          $ref: '#/components/responses/RateLimited'
-        '500':
-          $ref: '#/components/responses/InternalError'
 
-  /api/v1/reminders/ics/preview:
-    post:
-      tags:
-        - Reminders
-      operationId: previewScheduleImport
-      summary: 预览 ICS 课表导入的逐事件判定（不写入）
-      description: |
-        **只读语义的 POST**：解析上传的 ICS，与当前用户已有的 `COURSE` 提醒逐事件比对，
-        返回 `CREATE` / `UPDATE` / `UNCHANGED` / `STALE` 四态判定，不写任何数据、不投递任何消息。
-        拆成「预览 + 导入」两步的唯一理由，是验收判据「导入失败不得留下半套课表」必须能在写入之前判读。
-
-        - 预览结果**不是承诺**：预览与导入之间另一浏览器或另一次导入会改变库内状态，
-          最终以导入响应的 `items` 与四类计数为准。
-        - `Idempotency-Key` 接受但**不消费**：传与不传响应相同，服务端不产生幂等记录。
-          若在此写幂等表，用户「改了提前量再预览一次」会被指纹冲突误伤成 409，
-          而预览本身没有任何需要防重复的副作用。
-        - 结构性解析缺陷（缺 `END:VEVENT`、折行非法、`UID` 超长、出现 `RDATE` 或 `RECURRENCE-ID`、
-          同一文件内 UID 重复等）返回 422，`errors` 给出**物理行号或 UID**，
-          最多 20 条（受 `ProblemDetail.errors` 的 `maxItems` 约束），剩余条数在 `detail` 中汇总。
-        - 与创建提醒共用同一用户级限流桶，预览与导入各计一次，因此反复点预览同样会被限流。
-      parameters:
-        - $ref: '#/components/parameters/IdempotencyKeyOptional'
-      requestBody:
-        required: true
-        content:
-          multipart/form-data:
-            schema:
-              $ref: '#/components/schemas/ScheduleImportRequest'
-      responses:
-        '200':
-          description: 解析成功，返回逐事件判定与计数（未写入）
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/SchedulePreviewEnvelope'
-              examples:
-                preview:
-                  summary: 一门每周课待创建、一门课版本陈旧
-                  value:
-                    code: OK
-                    msg: success
-                    data:
-                      itemCount: 2
-                      createCount: 1
-                      updateCount: 0
-                      unchangedCount: 0
-                      staleCount: 1
-                      fallbackTimezone: Asia/Shanghai
-                      leadMinutes: 10
-                      items:
-                        - uid: linear-algebra-2026-fall-mon-0800
-                          summary: 线性代数
-                          sequence: 3
-                          currentSequence: null
-                          action: CREATE
-                          dtstart: '2026-09-07T00:00:00Z'
-                          timezone: Asia/Shanghai
-                          rrule: FREQ=WEEKLY;BYDAY=MO;UNTIL=20270110T155959Z
-                          exdates:
-                            - '2026-10-05'
-                          nextTriggerAt: '2026-09-06T23:50:00Z'
-                          followingTriggerAt: '2026-09-13T23:50:00Z'
-                          reminderId: null
-                        - uid: discrete-math-wed-1000
-                          summary: 离散数学
-                          sequence: 1
-                          currentSequence: 4
-                          action: STALE
-                          dtstart: '2026-09-09T02:00:00Z'
-                          timezone: Asia/Shanghai
-                          rrule: FREQ=WEEKLY;BYDAY=WE
-                          exdates: []
-                          nextTriggerAt: '2026-09-09T01:50:00Z'
-                          followingTriggerAt: '2026-09-16T01:50:00Z'
-                          reminderId: 0192f3a4-7b2c-7d10-9e8f-1234567890ad
-                    traceId: 4bf92f3577b34da6a3ce929d0e0e4736
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '413':
-          $ref: '#/components/responses/ScheduleTooLarge'
-        '415':
-          $ref: '#/components/responses/ScheduleContentType'
-        '422':
-          $ref: '#/components/responses/ReminderValidation'
-        '429':
-          $ref: '#/components/responses/RateLimited'
-        '500':
-          $ref: '#/components/responses/InternalError'
-
-  /api/v1/reminders/ics/import:
-    post:
-      tags:
-        - Reminders
-      operationId: importSchedule
-      summary: 整批导入 ICS 课表为重复提醒规则
-      description: |
-        把同一份 ICS 落库：一个 `VEVENT` 一行提醒，`source_type = COURSE`、
-        `source_uid = <UID>`、`source_sequence = <SEQUENCE>`，**禁止按 occurrence 拆行**。
-        判定与预览使用同一套规则，但**以本操作的判定为准**（见预览操作说明）。
-
-        - **整批一个事务**：解析失败、字段非法、SQL 异常都使整批回滚，
-          不存在「前半套课表已写入」的中间状态。
-        - `STALE` 事件（文件 `SEQUENCE` 低于库内值）**不阻断整批**，只跳过并计入 `staleCount`；
-          这是刻意的：教务系统重新导出整个学期时，绝大多数课的 SEQUENCE 不变，
-          若把「没有变化」当冲突，重复导入就会稳定失败。
-        - 不删除文件里已消失的旧课程。删除需要「本次集合 vs 库内集合」的差集判断，
-          而课表导出可能是部分学期、可能按周筛选，据此自动删除会误删仍在上的课；
-          逐条取消入口属于 S4。
-        - 幂等：`operation = SCHEDULE_IMPORT`，请求指纹为
-          `sha256(文件 SHA-256 | fallbackTimezone | leadMinutes)`；同 key 同指纹重放返回首次结果
-          并把 `idempotentReplay` 置 `true`，同 key 不同指纹返回 409 `REM-CONFLICT-001`。
-          落库的 `idempotency_key` 是 `sha256hex(requestKey | uid)`，因为一次导入涉及多行。
-        - **重放只还原计数摘要**：`idempotentReplay = true` 时 `items` 恒为空数组，
-          四类计数与 `itemCount` 保持首次结果不变。幂等记录存在 Redis 里，500 个事件的项目明细
-          约为摘要的百倍，把它们存下来只为了重放时再展示一遍已经完成的判定不值得；
-          调用方需要明细时重新调用预览，明细的正确来源是「库内状态 + 文件」，而不是历史响应。
-        - 与 `POST /api/v1/reminders` 的唯一键交错：并发导入同一 UID 时，
-          `uk_reminder_user_source` 命中返回 409 `REM-CONFLICT-002`，整批回滚，重试即可。
-        - 只写 MySQL，不投递 MQ、不调用 Python：课表行与手工创建的规则同构，
-          触发时刻由既有调度器按 `next_trigger_at` 物化列扫表得到。
-      parameters:
-        - $ref: '#/components/parameters/IdempotencyKey'
-      requestBody:
-        required: true
-        content:
-          multipart/form-data:
-            schema:
-              $ref: '#/components/schemas/ScheduleImportRequest'
-      responses:
-        '201':
-          description: 导入成功，整批已提交
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ScheduleImportEnvelope'
-              examples:
-                imported:
-                  summary: 新建 1 条、更新 1 条、陈旧跳过 1 条
-                  value:
-                    code: OK
-                    msg: success
-                    data:
-                      itemCount: 3
-                      createCount: 1
-                      updateCount: 1
-                      unchangedCount: 0
-                      staleCount: 1
-                      idempotentReplay: false
-                      fallbackTimezone: Asia/Shanghai
-                      leadMinutes: 10
-                      items:
-                        - uid: linear-algebra-2026-fall-mon-0800
-                          summary: 线性代数
-                          sequence: 3
-                          currentSequence: null
-                          action: CREATE
-                          dtstart: '2026-09-07T00:00:00Z'
-                          timezone: Asia/Shanghai
-                          rrule: FREQ=WEEKLY;BYDAY=MO;UNTIL=20270110T155959Z
-                          exdates:
-                            - '2026-10-05'
-                          nextTriggerAt: '2026-09-06T23:50:00Z'
-                          followingTriggerAt: '2026-09-13T23:50:00Z'
-                          reminderId: 0192f3a4-7b2c-7d10-9e8f-1234567890ae
-                        - uid: advanced-programming-tue-1400
-                          summary: 高级程序设计
-                          sequence: 5
-                          currentSequence: 4
-                          action: UPDATE
-                          dtstart: '2026-09-08T06:00:00Z'
-                          timezone: Asia/Shanghai
-                          rrule: FREQ=WEEKLY;BYDAY=TU
-                          exdates: []
-                          nextTriggerAt: '2026-09-08T05:50:00Z'
-                          followingTriggerAt: '2026-09-15T05:50:00Z'
-                          reminderId: 0192f3a4-7b2c-7d10-9e8f-1234567890af
-                        - uid: discrete-math-wed-1000
-                          summary: 离散数学
-                          sequence: 1
-                          currentSequence: 4
-                          action: STALE
-                          dtstart: '2026-09-09T02:00:00Z'
-                          timezone: Asia/Shanghai
-                          rrule: FREQ=WEEKLY;BYDAY=WE
-                          exdates: []
-                          nextTriggerAt: '2026-09-09T01:50:00Z'
-                          followingTriggerAt: '2026-09-16T01:50:00Z'
-                          reminderId: 0192f3a4-7b2c-7d10-9e8f-1234567890ad
-                    traceId: 4bf92f3577b34da6a3ce929d0e0e4736
-        '200':
-          description: 同一幂等键与同一文件的重放，返回首次导入结果，不产生第二次写入
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ScheduleImportEnvelope'
-              examples:
-                replay:
-                  summary: 幂等重放
-                  value:
-                    code: OK
-                    msg: success
-                    data:
-                      itemCount: 3
-                      createCount: 1
-                      updateCount: 1
-                      unchangedCount: 0
-                      staleCount: 1
-                      idempotentReplay: true
-                      fallbackTimezone: Asia/Shanghai
-                      leadMinutes: 10
-                      items: []
-                    traceId: 4bf92f3577b34da6a3ce929d0e0e4736
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '409':
-          description: 幂等键复用（REM-CONFLICT-001）与并发导入撞唯一键（REM-CONFLICT-002）两种成因共用 409，客户端动作不同
-          oneOf:
-            - $ref: '#/components/responses/ReminderConflict'
-            - $ref: '#/components/responses/ScheduleSourceConflict'
-        '413':
-          $ref: '#/components/responses/ScheduleTooLarge'
-        '415':
-          $ref: '#/components/responses/ScheduleContentType'
-        '422':
-          $ref: '#/components/responses/ReminderValidation'
-        '429':
-          $ref: '#/components/responses/RateLimited'
-        '500':
-          $ref: '#/components/responses/InternalError'
-
-  /api/v1/reminders/{reminderId}:
-    patch:
-      tags:
-        - Reminders
-      operationId: updateReminderStatus
-      summary: 暂停、恢复、完成或取消单个提醒
-      description: |
-        本接口**只改状态**：标题、RRULE、时区与提前量都不在可改面内（改规则是另一个面，本期不提供）。
-        状态机只有六条合法迁移边——`ACTIVE → PAUSED | COMPLETED | CANCELLED` 与
-        `PAUSED → ACTIVE | COMPLETED | CANCELLED`；`COMPLETED` 与 `CANCELLED` 是终态，
-        没有指向其它状态的出边，因此六条之外的六种请求一律返回 409 `REM-CONFLICT-004`，
-        不先写库再报错，也不静默成功。撤销「已完成」需要重建一条提醒（代价登记在 `phase6-scope.md`）。
-
-        **同态提交是 no-op 而不是冲突**：`status` 等于当前状态时返回 200，不写库也不推进 `version`。
-        响应里的 `version` 取**当前行的真实值**（未被推进），因此在「读到的版本还没过期」的正常情形下
-        恰好等于请求提交的值；若客户端拿的是一份过期读出，它会看到比提交值更大的 `version`——
-        这正是在告诉它自己读到的东西已经旧了，本接口不为此改成 409。
-        理由是「确保它处于 X」重复提交应当成功——界面上连点两次「暂停」不该弹冲突；
-        代价是客户端需要用 `version` 是否 +1 来判断本次是否真的改过。
-
-        乐观并发：请求必须携带读到的 `version`，服务端以 `WHERE id = ? AND version = ?` 提交。
-        版本不符返回 409 `REM-CONFLICT-003`，它有**两种真实成因**——别处改过，或者这条提醒刚刚
-        触发过一次（调度器推进 `nextTriggerAt` 时同样 `version + 1`）。两种成因的客户端动作相同：重读再决定。
-
-        `PAUSED → ACTIVE` 是**恢复而不是补发**：服务端按「不早于当前时刻的第一个 occurrence」重新求
-        `nextTriggerAt`，暂停期间错过的 occurrence 一律不追溯触发、不写通知。
-        规则已无不早于当前时刻的 occurrence 时（`COUNT` 用尽、`UNTIL` 已过、全部剩余日期被 EXDATE 排除，
-        或一次性截止提醒的时点已过），「恢复」没有可满足的未来状态，返回 409 `REM-CONFLICT-004`
-        且**不写入**——提醒行保持 `PAUSED`，用户仍可把它完成或取消。
-        因此本接口成功响应里 `status = ACTIVE` 恒带非空 `nextTriggerAt`。
-        `→ COMPLETED` 与 `→ CANCELLED` 会把 `nextTriggerAt` 置空，调度器的 `idx_reminder_due`
-        扫描（谓词含 `status = 'ACTIVE'`）因此立即不再命中该提醒。
-
-        幂等：`operation` 为 `REMINDER_UPDATE`，指纹为 `sha256(reminderId | status | version)`。
-        同 key 同指纹返回首次响应且**不重复推进版本**（这是「请求成功但响应丢失」后重试的唯一正确语义），
-        同 key 不同指纹返回 409 `REM-CONFLICT-001`。写操作计入用户级限流桶。
-
-        判定顺序固定，五种结果不重叠：幂等守卫（重放或 409 `REM-CONFLICT-001`）之后
-        ① 资源不存在或不属于当前用户 → 404 `REM-NOT_FOUND-001`；② 同态 → 200 no-op；
-        ③ 终态出边 → 409 `REM-CONFLICT-004`；④ 恢复时规则已无未来 occurrence → 409 `REM-CONFLICT-004`（不写入）；
-        ⑤ CAS 写入影响 0 行 → 409 `REM-CONFLICT-003`。
-        ②不校验 `version`：没有写入需要被并发保护，而一份过期读出的「我要它暂停」
-        在它确实已经暂停时陈述为真；③④ 都以读到的当前行为准，⑤ 才落到提交版本上，
-        因此同一条提醒的「非法边」与「版本过期」不会同时命中——先按当前状态判边与重算，再按当前版本做 CAS。
-      parameters:
-        - $ref: '#/components/parameters/ReminderId'
-        - $ref: '#/components/parameters/IdempotencyKey'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/ReminderStatusUpdateRequest'
-            examples:
-              pause:
-                summary: 暂停一条正在排期的课程提醒
-                value:
-                  status: PAUSED
-                  version: 3
-              resume:
-                summary: 恢复为活跃（服务端重算下一次触发）
-                value:
-                  status: ACTIVE
-                  version: 4
-      responses:
-        '200':
-          description: 状态变更成功
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ReminderStatusUpdateEnvelope'
-              examples:
-                resumed:
-                  summary: 恢复后重算出的下一次触发
-                  value:
-                    code: OK
-                    msg: success
-                    data:
-                      reminderId: 0192f3a4-7b2c-7d10-9e8f-1234567890ae
-                      status: ACTIVE
-                      nextTriggerAt: '2026-11-01T23:50:00Z'
-                      version: 7
-                      updatedAt: '2026-11-01T01:30:00Z'
-                      idempotentReplay: false
-                    traceId: 4bf92f3577b34da6a3ce929d0e0e4736
-                completed:
-                  summary: 完成一条提醒，下次触发置空
-                  value:
-                    code: OK
-                    msg: success
-                    data:
-                      reminderId: 0192f3a4-7b2c-7d10-9e8f-1234567890ac
-                      status: COMPLETED
-                      nextTriggerAt: null
-                      version: 6
-                      updatedAt: '2026-11-01T09:31:00Z'
-                      idempotentReplay: false
-                    traceId: 4bf92f3577b34da6a3ce929d0e0e4736
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '404':
-          $ref: '#/components/responses/ReminderNotFound'
-        '409':
-          description: 幂等键指纹冲突（REM-CONFLICT-001）、版本冲突（REM-CONFLICT-003）与非法状态边（REM-CONFLICT-004）三种不同成因共用 409
-          oneOf:
-            - $ref: '#/components/responses/ReminderConflict'
-            - $ref: '#/components/responses/ReminderVersionConflict'
-            - $ref: '#/components/responses/ReminderStateConflict'
-        '429':
-          $ref: '#/components/responses/RateLimited'
-        '500':
-          $ref: '#/components/responses/InternalError'
-
-  /api/v1/notifications:
-    get:
-      tags:
-        - Notifications
-      operationId: listNotifications
-      summary: 分页查询当前用户的站内通知
-      description: |
-        排序为 `planned_trigger_at DESC, id DESC`，即最近一次触发在最前；游标编码与排序键严格一致，
-        格式非法或超出 `maxLength` 的游标返回 400 `COM-VALIDATION-001`。**游标不携带来源域标记**，
-        因此把其它列表的游标拿到这里不会被识别、也就不会 400：它解码后只是一个锚点不属于本排序键的
-        位置，表现为页错乱或空页；越权不可能因此发生，`user_id` 谓词独立于游标生效。
-
-        每条通知对应一次**已发布的触发**（`reminder-due` 消息被本服务消费并落库的结果），
-        不是提醒规则本身：同一条提醒可以有多条通知，`reminderId` 只是跳回看板的线索，
-        提醒被完成或取消后**历史通知仍然保留**（通知是事实记录，不随提醒状态消失）。
-
-        `title` 与 `description` 是提醒落库时的快照文本，不随提醒后续改名而变——
-        通知要回答的是「当时响了什么」，不是「这条规则现在叫什么」。
-        不提供未读数与总数：本契约的只读列表一律不做 `COUNT`。GET 是安全方法，不使用 `Idempotency-Key`。
-      parameters:
-        - $ref: '#/components/parameters/NotificationUnreadFilter'
-        - $ref: '#/components/parameters/KeysetCursor'
-        - $ref: '#/components/parameters/PageLimit'
-      responses:
-        '200':
-          description: 当前页通知
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/NotificationListEnvelope'
-              examples:
-                inbox:
-                  summary: 一条未读课程通知与一条已读截止通知
-                  value:
-                    code: OK
-                    msg: success
-                    data:
-                      items:
-                        - notificationId: 0192f3a4-c1d2-7e33-8b44-1234567890ab
-                          reminderId: 0192f3a4-7b2c-7d10-9e8f-1234567890ab
-                          kind: COURSE
-                          title: 高等数学
-                          description: 教学楼 A-203
-                          plannedTriggerAt: '2026-10-31T23:50:00Z'
-                          nextTriggerAt: '2026-11-01T23:50:00Z'
-                          deliveredAt: '2026-10-31T23:50:04Z'
-                          readAt: null
-                          createdAt: '2026-10-31T23:50:04Z'
-                        - notificationId: 0192f3a4-c1d2-7e33-8b44-1234567890ac
-                          reminderId: 0192f3a4-7b2c-7d10-9e8f-1234567890ad
-                          kind: DEADLINE
-                          title: 提交线性代数作业
-                          description: 第三章习题
-                          plannedTriggerAt: '2026-10-31T13:59:59Z'
-                          nextTriggerAt: null
-                          deliveredAt: '2026-10-31T14:00:02Z'
-                          readAt: '2026-11-01T08:12:00Z'
-                          createdAt: '2026-10-31T14:00:02Z'
-                      nextCursor: null
-                      limit: 20
-                    traceId: 4bf92f3577b34da6a3ce929d0e0e4736
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '500':
-          $ref: '#/components/responses/InternalError'
-
-  /api/v1/notifications/read:
-    post:
-      tags:
-        - Notifications
-      operationId: markNotificationsRead
-      summary: 按 id 集合或全部标记通知已读
-      description: |
-        这是一个**收敛操作**：`read_at` 只在由空变有时写入，因此重复标记既不改写首次已读时刻，
-        也不产生第二次副作用，本接口因此**不要求** `Idempotency-Key`（与所有写接口的要求相反，
-        这是有意例外，理由见上）。
-
-        `all=true` 与 `ids` 互斥，同时给出返回 400 `COM-VALIDATION-001`；`all=false` 时 `ids`
-        至少给一个。「先取 id 再提交」不能替代 `all=true`，因为未加载页的未读项拿不到 id。
-
-        越权或不存在的 id 不在更新集合内：**不返回 404，不逐项报告，也不泄露该 id 是否存在**。
-        更新范围始终限定为 `userId` = 已验签 JWT 的 `sub`，不接受外部传入的用户标识。
-        不计入用户级限流桶：它是本地一条 `UPDATE`，且用户「一键清红点」不应因为刚导入课表而被 429。
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/NotificationReadRequest'
-            examples:
-              selected:
-                summary: 标记勾选的两条
-                value:
-                  all: false
-                  ids:
-                    - 0192f3a4-c1d2-7e33-8b44-1234567890ab
-                    - 0192f3a4-c1d2-7e33-8b44-1234567890ae
-              everything:
-                summary: 全部已读
-                value:
-                  all: true
-      responses:
-        '200':
-          description: 标记完成，返回本次真正由空变有的行数
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/NotificationReadEnvelope'
-              examples:
-                marked:
-                  summary: 两条变为已读
-                  value:
-                    code: OK
-                    msg: success
-                    data:
-                      updated: 2
-                      all: false
-                    traceId: 4bf92f3577b34da6a3ce929d0e0e4736
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '500':
-          $ref: '#/components/responses/InternalError'
 
   /api/v1/users:
     get:
@@ -2404,7 +1644,7 @@ paths:
         用户不存在返回 404 `USR-NOT_FOUND-001`。
 
         **本组接口是本契约中唯一允许用 404 表达「不存在」的位置**：面向普通用户的资源
-        （文档、会话、提醒）一贯用 404 隐藏存在性，而管理员面存在的目的正是按 ID 定位账号，
+        （文档、会话）一贯用 404 隐藏存在性，而管理员面存在的目的正是按 ID 定位账号，
         对已持有 `ADMIN` 的角色隐藏存在性只会阻碍运维，不构成枚举面（用户名枚举由登录限流承担）。
       parameters:
         - $ref: '#/components/parameters/UserId'
@@ -2516,8 +1756,7 @@ paths:
         需要 `ADMIN` 角色。部分更新，只改 `status`；`roles` 不由本接口触碰。
 
         停用（`DISABLED`）是**即时**的：服务端吊销该用户全部刷新令牌家族，并把用户级访问令牌吊销水位
-        `auth:revoked:user:{userId}` 推进到当前时刻，使该用户在 `agent-gateway`、`document-service`、
-        `reminder-service` 上的在途 access 一并被拒；后续任何刷新与 `/auth/me` 也因 `app_user.status`
+        `auth:revoked:user:{userId}` 推进到当前时刻，使该用户在 `agent-gateway`、`document-service` 上的在途 access 一并被拒；后续任何刷新与 `/auth/me` 也因 `app_user.status`
         实时校验被拒。管理员调用时既不持有也不会知道目标用户的 `jti`，服务端同样没有按用户枚举在途
         access 的索引，所以即时收权只能靠水位而不是逐个撤销 `jti`。
         仅写一列状态而不吊销凭据，等于给已被盗用的账号留下最长 15 分钟的可用窗口，那与停用的目的相悖。
@@ -2584,7 +1823,7 @@ paths:
 
         - `killSwitch`：Redis 键 `agent:kill-switch` 的**存在性**即「开」。网关进程内缓存 30 秒、
           Python 侧另缓存 5 秒，因此开关变更后所有实例在最长 30 秒内收敛；开启后新的问答返回
-          503 `AGT-UPSTREAM-003`，登录、上传、提醒与审计查询不受影响。`updatedAt` / `updatedBy`
+          503 `AGT-UPSTREAM-003`，登录、上传与审计查询不受影响。`updatedAt` / `updatedBy`
           来自与开关同一次写入的元数据键，元数据缺失时为 `null`，不改变状态本身。
         - `experimentBudget`：本轮实验的累计调用数与 token 数，只读。`limitsKnown=false` 表示
           Python 尚未发布上限（离线部署或启动晚于网关），此时 `callLimit` / `tokenLimit` 为 `null`。
@@ -3618,23 +2857,6 @@ components:
         maxLength: 64
         pattern: '^[A-Za-z0-9._:-]+$'
       example: 6c1f3f5e-1d2a-4b3c-8d4e-5f6a7b8c9d0e
-    IdempotencyKeyOptional:
-      name: Idempotency-Key
-      in: header
-      required: false
-      description: |
-        **接受但不消费**的幂等键，只用于「只读语义的 POST」（当前唯一使用者是 ICS 课表预览）。
-        传与不传、传哪个值都不改变响应，服务端既不校验指纹也不写幂等记录。
-        保留这个头的原因有二：客户端可以为整条链路统一带上同一个 key 而不必按接口特判；
-        以及将来若某个只读操作需要缓存判定，可以直接复用语义而不必把 `required` 从 false 改成 true——
-        那是不向后兼容的改动。长度校验与 `IdempotencyKey` 完全相同（8-64，非空白），
-        带上非法值仍返回 400 `COM-VALIDATION-001`，不因为「反正不消费」就放过。
-      schema:
-        type: string
-        minLength: 8
-        maxLength: 64
-        pattern: '^[A-Za-z0-9._:-]+$'
-      example: 6c1f3f5e-1d2a-4b3c-8d4e-5f6a7b8c9d0e
     UploadId:
       name: uploadId
       in: path
@@ -3664,18 +2886,6 @@ components:
         type: string
         format: uuid
       example: 0192f3a4-8c3d-7e21-8f90-abcdef123456
-    ReminderId:
-      name: reminderId
-      in: path
-      required: true
-      description: |
-        提醒 ID，必须与 `reminder.id` 精确匹配。它是**被操作的对象而非身份来源**：
-        调用者是谁只由已验签 JWT 的 `sub` 决定。不属于当前用户与不存在返回同一个 404
-        `REM-NOT_FOUND-001`，避免通过状态码差异探测他人提醒是否存在。
-      schema:
-        type: string
-        format: uuid
-      example: 0192f3a4-7b2c-7d10-9e8f-1234567890ab
     PageLimit:
       name: limit
       in: query
@@ -3697,8 +2907,6 @@ components:
       description: |
         keyset 游标，取自上一页响应的 `nextCursor`，不透明、有时效语义。
         编码为 `base64url(排序毫秒|记录ID)`（无 padding）：文档与消息按 `created_at` 降序，
-        提醒看板按 `next_trigger_at` 升序且「无下次触发」组排在最后，该组的游标排序键为空；
-        通知列表按 `planned_trigger_at` 降序，该列 NOT NULL，因此不存在空排序键的末尾组；
         管理面配额列表按 `updated_at` 降序（`user_id` 作 tiebreak），审计查询按 `occurred_at` 降序
         （`id` 作 tiebreak），两者都是两列同序，用于让有序索引读取代替文件排序。
         客户端不得自行构造或篡改；非法、越界或跨接口复用的游标返回 400 `COM-VALIDATION-001`。
@@ -3744,27 +2952,6 @@ components:
         minLength: 1
         maxLength: 24
       example: 考研数学
-    ReminderStatusFilter:
-      name: status
-      in: query
-      required: false
-      description: 按提醒状态过滤；取值必须是 `ReminderStatus` 枚举成员，否则返回 400。
-      schema:
-        $ref: '#/components/schemas/ReminderStatus'
-    NotificationUnreadFilter:
-      name: unreadOnly
-      in: query
-      required: false
-      description: |
-        按是否未读过滤：`true` 只返回 `readAt` 为 null 的行，缺省或 `false` 返回全部。
-        非布尔取值（如 `yes`、`1`）返回 400 `COM-VALIDATION-001`，不做真值猜测。
-
-        与标记已读并用时有一个必须知道的语义：**过滤条件是每页重新求值的，不是快照**。
-        用户边翻页边把看到的条目标为已读，已加载页的行会退出结果集，列表随之「缩短」；
-        游标本身仍然有效，因为它锚定的是排序键（`plannedTriggerAt` + `id`）而不是偏移量。
-      schema:
-        type: boolean
-      example: true
     UserId:
       name: userId
       in: path
@@ -4226,7 +3413,7 @@ components:
 
     UserListData:
       type: object
-      description: keyset 分页信封，与文档、提醒、会话、消息列表口径一致：有意不返回 `total`。
+      description: keyset 分页信封，与文档、会话、消息列表口径一致：有意不返回 `total`。
       required:
         - items
         - nextCursor
@@ -4771,6 +3958,9 @@ components:
         cacheHit:
           type: boolean
           description: 缓存命中时 tokenUsed 为 0，但仍写 agent_execution。
+        refused:
+          type: boolean
+          description: 证据不足或命中拒答策略时为 true；此时 citations 为空且 budgetStatus 为 LOW_CONFIDENCE。
         idempotentReplay:
           type: boolean
           description: 同一 Idempotency-Key 且问题相同的重放。
@@ -4946,195 +4136,12 @@ components:
             data:
               $ref: '#/components/schemas/ConversationData'
 
-    ReminderCreateRequest:
-      oneOf:
-        - $ref: '#/components/schemas/DeadlineReminderCreateRequest'
-        - $ref: '#/components/schemas/CustomReminderCreateRequest'
-      discriminator:
-        propertyName: kind
-        mapping:
-          DEADLINE: '#/components/schemas/DeadlineReminderCreateRequest'
-          CUSTOM: '#/components/schemas/CustomReminderCreateRequest'
 
-    DeadlineReminderCreateRequest:
-      type: object
-      additionalProperties: false
-      required:
-        - kind
-        - title
-        - timezone
-        - dueAt
-      properties:
-        kind:
-          type: string
-          enum:
-            - DEADLINE
-        title:
-          type: string
-          minLength: 1
-          maxLength: 200
-          example: 提交线性代数作业
-        description:
-          type: string
-          maxLength: 1000
-          nullable: true
-        timezone:
-          type: string
-          maxLength: 64
-          pattern: '^UTC$|^[A-Za-z]+(?:/[A-Za-z0-9_+\-]+)+$'
-          description: IANA 时区，如 Asia/Shanghai。
-          example: Asia/Shanghai
-        dueAt:
-          type: string
-          format: date-time
-          description: 作业截止时间，UTC。
-          example: '2026-10-25T15:59:59Z'
-        leadMinutes:
-          type: integer
-          minimum: 0
-          maximum: 10080
-          default: 0
-          description: 提前提醒分钟数；服务端据此计算 nextTriggerAt。
-          example: 120
 
-    CustomReminderCreateRequest:
-      type: object
-      additionalProperties: false
-      required:
-        - kind
-        - title
-        - timezone
-        - rrule
-        - dtstart
-      properties:
-        kind:
-          type: string
-          enum:
-            - CUSTOM
-        title:
-          type: string
-          minLength: 1
-          maxLength: 200
-        description:
-          type: string
-          maxLength: 1000
-          nullable: true
-        timezone:
-          type: string
-          maxLength: 64
-          pattern: '^UTC$|^[A-Za-z]+(?:/[A-Za-z0-9_+\-]+)+$'
-        rrule:
-          type: string
-          minLength: 6
-          maxLength: 1024
-          pattern: '^FREQ=(SECONDLY|MINUTELY|HOURLY|DAILY|WEEKLY|MONTHLY|YEARLY)(;[A-Z]+=[^;\r\n]+)*$'
-          description: RFC 5545 RRULE；重复提醒只能一行表达。
-          example: FREQ=WEEKLY;BYDAY=MO;UNTIL=20261231T235959Z
-        dtstart:
-          type: string
-          format: date-time
-          description: 首次触发基准时间，UTC。
-          example: '2026-09-07T00:00:00Z'
-        exdates:
-          type: array
-          maxItems: 365
-          uniqueItems: true
-          description: RFC 5545 EXDATE，统一为 UTC 时间字符串。
-          items:
-            type: string
-            format: date-time
 
-    ReminderKind:
-      type: string
-      description: |
-        提醒的来源类型。**`COURSE` 只出现在读侧**（看板行与站内通知）：
-        `ReminderCreateRequest` 的 `discriminator.mapping` 只登记 `DEADLINE` 与 `CUSTOM`，
-        两个分支各自把 `kind` 钉成单值枚举，因此 `COURSE` 无法经创建接口产生，
-        只能由 `POST /api/v1/reminders/ics/import` 落地。
-        2.2.0 之前读侧把课表行统一压成 `CUSTOM`（`ReminderKind.fromSourceType` 的两值映射），
-        看板因此无法区分「一节每周的课」与「一条自定义重复提醒」；2.3.0 起如实返回 `COURSE`。
-      enum:
-        - DEADLINE
-        - CUSTOM
-        - COURSE
 
-    ReminderStatus:
-      type: string
-      enum:
-        - ACTIVE
-        - PAUSED
-        - COMPLETED
-        - CANCELLED
 
-    ReminderCreateData:
-      type: object
-      required:
-        - reminderId
-        - status
-        - kind
-        - title
-        - rrule
-        - dtstart
-        - timezone
-        - exdates
-        - nextTriggerAt
-        - version
-        - idempotentReplay
-        - createdAt
-        - updatedAt
-      properties:
-        reminderId:
-          type: string
-          format: uuid
-        status:
-          $ref: '#/components/schemas/ReminderStatus'
-        kind:
-          $ref: '#/components/schemas/ReminderKind'
-        title:
-          type: string
-          maxLength: 200
-        rrule:
-          type: string
-          maxLength: 1024
-        dtstart:
-          type: string
-          format: date-time
-        timezone:
-          type: string
-          maxLength: 64
-        exdates:
-          type: array
-          maxItems: 365
-          items:
-            type: string
-            format: date-time
-        nextTriggerAt:
-          type: string
-          format: date-time
-          nullable: true
-          description: Java 按 RRULE/EXDATE 计算的下一次触发时间。
-        version:
-          type: integer
-          format: int64
-          minimum: 0
-        idempotentReplay:
-          type: boolean
-        createdAt:
-          type: string
-          format: date-time
-        updatedAt:
-          type: string
-          format: date-time
 
-    ReminderCreateEnvelope:
-      allOf:
-        - $ref: '#/components/schemas/ApiEnvelope'
-        - type: object
-          required:
-            - data
-          properties:
-            data:
-              $ref: '#/components/schemas/ReminderCreateData'
 
     DocumentListItemData:
       type: object
@@ -5251,631 +4258,24 @@ components:
             data:
               $ref: '#/components/schemas/DocumentListData'
 
-    ReminderListItemData:
-      type: object
-      required:
-        - reminderId
-        - kind
-        - status
-        - title
-        - rrule
-        - dtstart
-        - timezone
-        - exdates
-        - leadMinutes
-        - nextTriggerAt
-        - version
-        - createdAt
-        - updatedAt
-      properties:
-        reminderId:
-          type: string
-          format: uuid
-        kind:
-          $ref: '#/components/schemas/ReminderKind'
-        status:
-          $ref: '#/components/schemas/ReminderStatus'
-        title:
-          type: string
-          maxLength: 200
-        description:
-          type: string
-          maxLength: 1000
-          nullable: true
-        rrule:
-          type: string
-          maxLength: 1024
-        dtstart:
-          type: string
-          format: date-time
-        timezone:
-          type: string
-          maxLength: 64
-        exdates:
-          type: array
-          maxItems: 365
-          items:
-            type: string
-            format: date-time
-          description: 空数组表示无排除日；`reminder.exdates` 为 NULL 时同样返回空数组。
-        leadMinutes:
-          type: integer
-          minimum: 0
-          maximum: 10080
-          description: |
-            作用在 occurrence 上的提前量（分钟），即 `nextTriggerAt = occurrence - leadMinutes`。
-            **`COURSE` 行取库内 `reminder.lead_minutes`；`DEADLINE` 与 `CUSTOM` 行恒为 0**——
-            创建截止提醒时提前量已经并进 `dtstart`（`dueAt - leadMinutes` 才是存下来的时刻），
-            事后无法反推，硬报一个非零值等于承诺一个并不存在的提前量。
-            因此界面只在 `kind=COURSE` 时显示「提前 N 分钟」徽章。
-            上限 10080（七天）与写入面逐字相同：`ReminderListItemData` 原样投影 `lead_minutes` 列，
-            而课表导入与截止创建都允许到 10080，读侧写 1440 会把一次合法的「提前两天」导入
-            读成非法响应（由前端契约对账测试发现并更正；读侧与写入面的上限必须逐字一致）。
-        nextTriggerAt:
-          type: string
-          format: date-time
-          nullable: true
-          description: |
-            Java 按 RRULE/EXDATE 计算的下一次触发时间；为 null 表示该提醒不再触发，
-            在看板中稳定排在末尾组。
-        lastTriggeredAt:
-          type: string
-          format: date-time
-          nullable: true
-        version:
-          type: integer
-          format: int64
-          minimum: 0
-          description: 乐观并发版本，供后续编辑接口使用。
-        createdAt:
-          type: string
-          format: date-time
-        updatedAt:
-          type: string
-          format: date-time
 
-    ReminderListData:
-      type: object
-      required:
-        - items
-        - limit
-      properties:
-        items:
-          type: array
-          maxItems: 100
-          items:
-            $ref: '#/components/schemas/ReminderListItemData'
-        nextCursor:
-          type: string
-          maxLength: 200
-          nullable: true
-          description: |
-            下一页游标；为 null 表示已到达末页。末尾「无下次触发」组的游标排序键为空，
-            仅携带记录 ID，属于合法游标。
-        limit:
-          type: integer
-          minimum: 1
-          maximum: 100
 
-    ReminderListEnvelope:
-      allOf:
-        - $ref: '#/components/schemas/ApiEnvelope'
-        - type: object
-          required:
-            - data
-          properties:
-            data:
-              $ref: '#/components/schemas/ReminderListData'
 
-    ReminderStatusUpdateRequest:
-      type: object
-      additionalProperties: false
-      required:
-        - status
-        - version
-      properties:
-        status:
-          $ref: '#/components/schemas/ReminderStatus'
-        version:
-          type: integer
-          format: int64
-          minimum: 0
-          description: |
-            **期望的当前版本**，不是目标版本；取自看板行或上一次成功响应。
-            服务端以 `WHERE id = ? AND version = ?` 提交，不匹配即 409 `REM-CONFLICT-003`。
-            字段名沿用响应侧的 `version`，客户端可以整对象回传而不必改名，
-            代价是它读起来像「要写成的版本」——这里读的恰恰是「我以为它还是几」。
-          example: 3
 
-    ReminderStatusUpdateData:
-      type: object
-      required:
-        - reminderId
-        - status
-        - version
-        - updatedAt
-        - idempotentReplay
-      properties:
-        reminderId:
-          type: string
-          format: uuid
-        status:
-          $ref: '#/components/schemas/ReminderStatus'
-        nextTriggerAt:
-          type: string
-          format: date-time
-          nullable: true
-          description: |
-            变更后的下一次触发时间，四种情形各有明确取值：`PAUSED → ACTIVE` 是**重算**出来的
-            「不早于当前时刻的第一个 occurrence」，不是暂停前那个已过期时刻，且恢复成功时**恒非空**
-            （算不出未来 occurrence 走 409 `REM-CONFLICT-004`，不返回 null）；`ACTIVE → PAUSED`
-            **保留原值**（调度器的扫描谓词含 `status = 'ACTIVE'`，保留不会误触发，看板因此仍能显示
-            「本来下次是几点」）；`COMPLETED` / `CANCELLED` 恒为 null；同态 no-op 回显当前值。
-        version:
-          type: integer
-          format: int64
-          minimum: 0
-          description: |
-            本次提交后的新版本：真正发生写入时为**请求提交的 `version` + 1**（CAS 成功本身就证明
-            提交的值即当时的旧值，否则写入影响 0 行并返回 409 `REM-CONFLICT-003`）；
-            同态 no-op 时取当前行的真实版本，未被推进。供下一次编辑与冲突判断使用。
-        updatedAt:
-          type: string
-          format: date-time
-        idempotentReplay:
-          type: boolean
-          description: |
-            为 true 表示本次是同 key 同指纹的重放，返回的是首次成功的结果，
-            `version` 与 `updatedAt` 都是首次提交留下的值——**版本没有被重复推进**。
 
-    ReminderStatusUpdateEnvelope:
-      allOf:
-        - $ref: '#/components/schemas/ApiEnvelope'
-        - type: object
-          required:
-            - data
-          properties:
-            data:
-              $ref: '#/components/schemas/ReminderStatusUpdateData'
 
-    NotificationData:
-      type: object
-      required:
-        - notificationId
-        - reminderId
-        - kind
-        - title
-        - plannedTriggerAt
-        - deliveredAt
-        - createdAt
-      properties:
-        notificationId:
-          type: string
-          format: uuid
-        reminderId:
-          type: string
-          format: uuid
-          description: |
-            触发来源提醒的 ID，仅作跳回看板的线索。提醒被完成或取消后通知仍然保留，
-            因此这里的提醒可能已不再是 `ACTIVE`；提醒行被物理清除的情况本期不存在（无删除接口）。
-        kind:
-          $ref: '#/components/schemas/ReminderKind'
-          description: 触发当时的来源类型快照，取自 `reminder-due` 事件的 `sourceType`。
-        title:
-          type: string
-          maxLength: 200
-          description: 触发当时的标题快照；提醒后续改名不回写历史通知。
-        description:
-          type: string
-          maxLength: 1000
-          nullable: true
-        plannedTriggerAt:
-          type: string
-          format: date-time
-          description: |
-            本次通知的**计划触发时刻**，逐字取自 `reminder-due` 事件的 `occurrenceStartUtc`。
-            该事件字段的实际取值是 `ReminderDueService.dispatch()` 传入的 `row.nextTriggerAt()`
-            （截断到秒），即扫描命中的那条提醒的下一次触发时刻；课表类提醒的 `next_trigger_at`
-            物化的是「上课时刻 − `lead_minutes`」，因此**本字段是提前提醒的时刻，不是上课时刻**。
-            不做回算，两条理由：① 事件的 12 个字段里没有 `lead_minutes`，消费者无法自足换算；
-            ② 按 `reminderId` 回读当前行的 `lead_minutes` 会让同一条消息在两次投递之间
-            经历一次课表重导入时算出不同的时刻，幂等唯一键因此挡不住重复通知——
-            幂等键必须只由消息自身决定。界面需要展示上课时刻时，用看板行的 `leadMinutes`
-            （2.3.0 已投影）加上本字段做**显示层**换算即可，换算结果不参与任何身份判定。
-            NOT NULL，且是列表的排序键；同一条提醒的同一计划触发时刻只有一行通知。
-        nextTriggerAt:
-          type: string
-          format: date-time
-          nullable: true
-          description: |
-            事件里带的「该提醒的下一次触发时刻」；规则已耗尽时为 null。
-            与 `plannedTriggerAt` 同为**触发时刻**口径（都已减去提前量），两者可直接比较。
-        deliveredAt:
-          type: string
-          format: date-time
-          description: |
-            服务端把该次触发落库的时刻。RocketMQ 是 at-least-once，重复投递被唯一键挡掉，
-            因此本字段是**首次**落库时刻，不随重投刷新。
-        readAt:
-          type: string
-          format: date-time
-          nullable: true
-          description: 首次标记已读的时刻；为 null 表示未读，重复标记不会改写它。
-        createdAt:
-          type: string
-          format: date-time
 
-    NotificationListData:
-      type: object
-      required:
-        - items
-        - limit
-      properties:
-        items:
-          type: array
-          maxItems: 100
-          items:
-            $ref: '#/components/schemas/NotificationData'
-        nextCursor:
-          type: string
-          maxLength: 200
-          nullable: true
-          description: 下一页游标；为 null 表示已到末页。按 `plannedTriggerAt DESC, id DESC` 编码。
-        limit:
-          type: integer
-          minimum: 1
-          maximum: 100
 
-    NotificationListEnvelope:
-      allOf:
-        - $ref: '#/components/schemas/ApiEnvelope'
-        - type: object
-          required:
-            - data
-          properties:
-            data:
-              $ref: '#/components/schemas/NotificationListData'
 
-    NotificationReadRequest:
-      type: object
-      additionalProperties: false
-      required:
-        - all
-      properties:
-        all:
-          type: boolean
-          description: |
-            true 表示把当前用户**全部未读**标记为已读；此时 `ids` 必须缺省
-            （`minItems: 1` 使 `ids: []` 也被 schema 拒绝，同样返回 400 `COM-VALIDATION-001`）。
-            false 表示只标记 `ids` 列出的那些，此时 `ids` 至少一个。
-        ids:
-          type: array
-          minItems: 1
-          maxItems: 500
-          uniqueItems: true
-          items:
-            type: string
-            format: uuid
-          description: |
-            要标记已读的通知 ID。越权与不存在的 ID 一律不在更新集合内，不逐项报错、不返回 404。
-            上限 500 是为了让「勾选一批」保持单次请求，而「全部已读」有 `all=true` 而不必枚举 id。
 
-    NotificationReadData:
-      type: object
-      required:
-        - updated
-        - all
-      properties:
-        updated:
-          type: integer
-          minimum: 0
-          description: |
-            本次**真正由空变有**的行数，因此重复提交同一批 id 会得到 0。
-            它不是「请求涉及的行数」，客户端可据此判断自己是否在看一份已过期的未读列表。
-        all:
-          type: boolean
-          description: 回显本次按哪种语义执行（true 为全部未读）。
 
-    NotificationReadEnvelope:
-      allOf:
-        - $ref: '#/components/schemas/ApiEnvelope'
-        - type: object
-          required:
-            - data
-          properties:
-            data:
-              $ref: '#/components/schemas/NotificationReadData'
 
-    ScheduleImportRequest:
-      type: object
-      additionalProperties: false
-      description: |
-        ICS 课表导入的请求体，`multipart/form-data` 的三个 part。
-        这是本契约**唯一的 multipart 接口**，因此没有可直接展示的 JSON 示例；
-        一个合法的最小 ICS 形如：
-        `BEGIN:VCALENDAR` / `VERSION:2.0` / `PRODID:-//demo//EN` / `BEGIN:VEVENT` /
-        `UID:linear-algebra-2026-fall-mon-0800` / `SUMMARY:线性代数` /
-        `DTSTART;TZID=Asia/Shanghai:20260907T080000` / `RRULE:FREQ=WEEKLY;BYDAY=MO` / `END:VEVENT` /
-        `END:VCALENDAR`，长行按 RFC 5545 以「CRLF + 单空格」折行，服务端先展开再判定。
-        `fallbackTimezone` 与 `leadMinutes` 是**普通表单字段**：以 `Content-Disposition: form-data; name=...`
-        发送即可，不需要也不消费 Part 级 `Content-Type`（`curl -F` 与浏览器 `FormData` 默认就不带），
-        服务端把它们按请求参数绑定。三个 Part 任一缺失返回 400 `COM-VALIDATION-001`，
-        `errors[].field` 即缺失的那个 Part 名。
-        浏览器侧建议按 `form.append('file', new Blob([file], { type: 'text/calendar' }), file.name)` 发送：
-        不同内核对 `.ics` 猜出的媒体类型不一（`text/plain` 这类会被 415 拒），显式给定可确定为契约允许的值，
-        而 `file.name` 只作展示用途——服务端不消费文件名，判定只看字节内容与 `UID`。
-      required:
-        - file
-        - fallbackTimezone
-        - leadMinutes
-      properties:
-        file:
-          type: string
-          format: binary
-          x-max-bytes: 2097152
-          description: |
-            ICS 原始字节。**上限 2 MiB**，超限返回 413 `REM-VALIDATION-002`；
-            该上限同时配置在 servlet 容器与业务判定两处且**同值**，容器侧的超限异常映射为同一个 413，
-            因此调用方看到的契约结果与哪一道判据先触发无关。容器上限**不得低于** 2 MiB，
-            否则合法文件会先被容器（Tomcat 默认 1 MiB）打成异常。
-            字节上限的**机器可读形态是 `x-max-bytes`**：前端在提交前按它本地拦截，
-            漂移测试也按它回比前端常量，正文里的「2 MiB」只是给人看的等价表述。
-            服务端按 **UTF-8 严格解码**（允许一个起始 BOM），出现非法字节序列返回 422 并给出行号，
-            **不降级为替换字符**——一旦替换成 U+FFFD，课程名会带病落库且再也分不清源文件乱码与解码错误。
-            事件数上限 500，超限返回 422；`VCALENDAR` 与其中的 `VERSION` 必需。
-        fallbackTimezone:
-          type: string
-          maxLength: 64
-          pattern: '^UTC$|^[A-Za-z]+(?:/[A-Za-z0-9_+\-]+)+$'
-          description: |
-            IANA 时区，用于解释**无 `TZID` 且不以 `Z` 结尾**的 floating `DTSTART`；
-            课表出现 floating 时间而本参数缺失或非法时返回 422，不猜调用方所在区。
-            已带 `TZID` 的事件忽略本参数；带 `Z` 的事件存 `timezone = 'UTC'`。
-          example: Asia/Shanghai
-        leadMinutes:
-          type: integer
-          minimum: 0
-          maximum: 10080
-          description: |
-            提前提醒分钟数，与手工创建提醒的同名参数语义一致：
-            `nextTriggerAt = 首个未过期 occurrence - leadMinutes`。整批共用一个值，
-            因为课表文件里没有可靠的逐事件提醒时长（`VALARM` 属于被忽略的组件）。
-            取值 0 表示按上课时刻提醒。
-          example: 10
 
-    ScheduleImportAction:
-      type: string
-      description: |
-        逐事件判定结果，预览与导入共用。判定是一棵无歧义的决策树，
-        比较对象是「文件 `SEQUENCE`」与「库内同 `UID` 行的 `source_sequence`」，四个状态互斥且穷尽：
-        - 库内**无**同 UID 的 `COURSE` 行 → `CREATE`，导入插入一行。
-        - 文件值 **>** 库内值 → `UPDATE`，导入覆盖规则字段并保留 `reminderId` 与历史触发记录。
-        - 文件值 **=** 库内值 → `UNCHANGED`，导入不产生 SQL 写入。
-        - 文件值 **<** 库内值 → `STALE`（课表被更旧的导出覆盖），导入**跳过**该事件，
-          既不报错也不回滚整批。
-        `UNCHANGED` 只看 `SEQUENCE`、不比内容，是刻意选择：`SEQUENCE` 是教务方声明的版本号，
-        把它当「不许变」的内容指纹会让任何一次重新导出都触发 UPDATE，从而覆盖用户在库内的手工修改。
-      enum:
-        - CREATE
-        - UPDATE
-        - UNCHANGED
-        - STALE
 
-    ScheduleImportItemData:
-      type: object
-      description: 单个 `VEVENT` 的解析与判定结果；预览与导入返回同构条目。
-      required:
-        - uid
-        - summary
-        - sequence
-        - currentSequence
-        - action
-        - dtstart
-        - timezone
-        - rrule
-        - exdates
-        - nextTriggerAt
-        - followingTriggerAt
-        - reminderId
-      properties:
-        uid:
-          type: string
-          maxLength: 255
-          description: ICS `UID`，落库为 `source_uid`；超长或重复都在 422 阶段拦下，不会出现在响应里。
-          example: linear-algebra-2026-fall-mon-0800
-        summary:
-          type: string
-          maxLength: 200
-          description: 落库为提醒 `title`，已去除首尾空白并把 CRLF 折行还原。
-          example: 线性代数
-        sequence:
-          type: integer
-          format: int32
-          minimum: 0
-          description: 文件里的 ICS `SEQUENCE`；缺省按 0，与 `source_sequence` 一致。
-          example: 3
-        currentSequence:
-          type: integer
-          format: int32
-          minimum: 0
-          nullable: true
-          description: 库内同 UID 行的 `SEQUENCE`；`CREATE` 时为 null。
-          example: 4
-        action:
-          $ref: '#/components/schemas/ScheduleImportAction'
-        dtstart:
-          type: string
-          format: date-time
-          description: |
-            **上课时刻**（UTC），不是提醒时刻。保持上课时刻是「08:00 的课还原成 08:00」这条
-            验收判据成立的前提，提醒时刻由 `nextTriggerAt` 单独表达。
-          example: '2026-09-07T00:00:00Z'
-        timezone:
-          type: string
-          maxLength: 64
-          description: |
-            用于展示还原的 IANA 区名。带 `TZID` 的事件是该值；带 `Z` 的事件固定为 `UTC`；
-            floating 事件是 `fallbackTimezone`。
-          example: Asia/Shanghai
-        rrule:
-          type: string
-          maxLength: 1024
-          description: 落库的 RFC 5545 RRULE；一次性事件为 `FREQ=DAILY;COUNT=1`。
-          example: FREQ=WEEKLY;BYDAY=MO;UNTIL=20270110T155959Z
-        exdates:
-          type: array
-          maxItems: 365
-          description: |
-            `VEVENT` 内的 EXDATE。两种形态**原样区分**返回：时刻级是 UTC date-time，
-            仅日期（date-only，表示「整天停课」）是 `YYYY-MM-DD`。
-            服务端把两者分列存储，date-only 按 `timezone` 下的**当地日期**判重，
-            因此这里不能把它折算成某个 UTC 时刻——那在无限 RRULE 下会漏掉后续所有 occurrence。
-          items:
-            type: string
-            pattern: '^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}:\d{2}Z)?$'
-          example:
-            - '2026-10-05'
-            - '2026-11-02T00:00:00Z'
-        nextTriggerAt:
-          type: string
-          format: date-time
-          nullable: true
-          description: 首个未过期 occurrence 减 `leadMinutes`；规则已耗尽或全被 EXDATE 排除时为 null。
-        followingTriggerAt:
-          type: string
-          format: date-time
-          nullable: true
-          description: |
-            再下一次提醒时刻。存在的唯一目的是让调用方**肉眼确认重复规则展开正确**——
-            只看 `nextTriggerAt` 无法区分「每周一」与「每天」。一次性事件与无后续 occurrence 时为 null。
-        reminderId:
-          type: string
-          format: uuid
-          nullable: true
-          description: |
-            库内提醒 ID。`UPDATE` / `UNCHANGED` / `STALE` 必非空；
-            `CREATE` 在**预览**中为 null（尚未落库），在导入响应中为新生成的 ID。
-        description:
-          type: string
-          maxLength: 1000
-          nullable: true
-          description: |
-            ICS `DESCRIPTION` 归一化后落库的提醒描述；超过 1000 字符**截断**而不报错，
-            因为 DESCRIPTION 不参与触发时刻计算，为它整批回滚一份课表不合理。
-            截断时以本字段的长度上限为准，调用方可据此察觉信息丢失。
 
-    SchedulePreviewData:
-      type: object
-      required:
-        - itemCount
-        - createCount
-        - updateCount
-        - unchangedCount
-        - staleCount
-        - fallbackTimezone
-        - leadMinutes
-        - items
-      properties:
-        itemCount:
-          type: integer
-          minimum: 0
-          maximum: 500
-          description: 解析出的 `VEVENT` 数，等于四类计数之和，也等于 `items` 长度。
-        createCount:
-          type: integer
-          minimum: 0
-        updateCount:
-          type: integer
-          minimum: 0
-        unchangedCount:
-          type: integer
-          minimum: 0
-        staleCount:
-          type: integer
-          minimum: 0
-          description: 大于 0 时调用方应给出可见提示——它意味着课表里有比库里更旧的导出。
-        fallbackTimezone:
-          type: string
-          maxLength: 64
-          description: 回显本次判定实际使用的兜底时区，便于调用方确认没有猜错区。
-        leadMinutes:
-          type: integer
-          minimum: 0
-          maximum: 10080
-        items:
-          type: array
-          maxItems: 500
-          items:
-            $ref: '#/components/schemas/ScheduleImportItemData'
 
-    SchedulePreviewEnvelope:
-      allOf:
-        - $ref: '#/components/schemas/ApiEnvelope'
-        - type: object
-          required:
-            - data
-          properties:
-            data:
-              $ref: '#/components/schemas/SchedulePreviewData'
 
-    ScheduleImportData:
-      type: object
-      required:
-        - itemCount
-        - createCount
-        - updateCount
-        - unchangedCount
-        - staleCount
-        - idempotentReplay
-        - fallbackTimezone
-        - leadMinutes
-        - items
-      properties:
-        itemCount:
-          type: integer
-          minimum: 0
-          maximum: 500
-        createCount:
-          type: integer
-          minimum: 0
-          description: 本批新插入的行数；与 `items` 中 `action = CREATE` 的条数一致。
-        updateCount:
-          type: integer
-          minimum: 0
-        unchangedCount:
-          type: integer
-          minimum: 0
-        staleCount:
-          type: integer
-          minimum: 0
-        idempotentReplay:
-          type: boolean
-          description: |
-            `true` 表示本次是同键同指纹重放、没有产生任何写入。
-            此时 `items` **恒为空数组**（重放只还原计数摘要），四类计数仍为首次结果。
-        fallbackTimezone:
-          type: string
-          maxLength: 64
-        leadMinutes:
-          type: integer
-          minimum: 0
-          maximum: 10080
-        items:
-          type: array
-          maxItems: 500
-          description: 导入后的**权威**判定，可能与预览不同（见操作说明）。重放时为空数组。
-          items:
-            $ref: '#/components/schemas/ScheduleImportItemData'
 
-    ScheduleImportEnvelope:
-      allOf:
-        - $ref: '#/components/schemas/ApiEnvelope'
-        - type: object
-          required:
-            - data
-          properties:
-            data:
-              $ref: '#/components/schemas/ScheduleImportData'
 
     MessageHistoryItemData:
       type: object
@@ -6034,7 +4434,7 @@ components:
         active:
           type: boolean
           description: |
-            为 `true` 时新的问答返回 503 `AGT-UPSTREAM-003`；登录、上传、提醒与审计查询不受影响。
+            为 `true` 时新的问答返回 503 `AGT-UPSTREAM-003`；登录、上传与审计查询不受影响。
             状态事实是 Redis 键的存在性，本字段由网关读取并受 30 秒本地缓存影响。
           example: false
         updatedAt:
@@ -6588,9 +4988,7 @@ components:
             USR-IDEMPOTENCY-001；
             DOC-VALIDATION-001..004、DOC-NOT_FOUND-001、DOC-CONFLICT-001；
             AGT-VALIDATION-001..003、AGT-NOT_FOUND-001、AGT-CONFLICT-001..002；
-            AGT-UPSTREAM-001..004、AGT-INTERNAL-001；
-            REM-VALIDATION-001..003、REM-NOT_FOUND-001、
-            REM-CONFLICT-001..004。
+            AGT-UPSTREAM-001..004、AGT-INTERNAL-001。
 
             本清单与 `common` 模块的 `ErrorCode` 枚举**逐项一致**：新增码必须同时改这里、
             改枚举、改 `ErrorCodeTest` 的枚举总数断言，三处不同步时测试即红。
@@ -7027,7 +5425,7 @@ components:
         `HttpOnly` + `SameSite=Lax` + `Path=/api/v1/auth` + `Max-Age=1209600`（14 天），
         `Secure` 只由部署变量 `DOCQA_COOKIE_SECURE` 决定（默认 `true`，仅本机 http 演示允许 `false`）。
 
-        `Path` 收窄到 `/api/v1/auth`，使刷新凭据不随对文档、提醒、问答等接口的每次请求一起发出；
+        `Path` 收窄到 `/api/v1/auth`，使刷新凭据不随对文档、问答等接口的每次请求一起发出；
         `SameSite` 取 `Lax` 而非 `Strict`：本契约的前端与 API 在同源部署（含 vite dev 代理）下工作，
         `Lax` 已足以阻断「跨站 POST 携带凭据」这一 CSRF 面，而 `Strict` 会让用户从外部链接点进来后
         的首个写请求不带 Cookie，表现为「刚登录就掉线」。
@@ -7337,22 +5735,6 @@ components:
                 code: AGT-CONFLICT-002
                 traceId: 4bf92f3577b34da6a3ce929d0e0e4736
 
-    ReminderConflict:
-      description: 同一幂等键对应不同提醒请求
-      content:
-        application/problem+json:
-          schema:
-            $ref: '#/components/schemas/ProblemDetail'
-          examples:
-            idempotencyConflict:
-              value:
-                type: https://docqa.example/problems/reminder-conflict
-                title: Reminder idempotency conflict
-                status: 409
-                detail: 同一 Idempotency-Key 已用于不同请求。
-                instance: /api/v1/reminders
-                code: REM-CONFLICT-001
-                traceId: 4bf92f3577b34da6a3ce929d0e0e4736
 
     PayloadTooLarge:
       description: 文件超过 50MiB
@@ -7405,186 +5787,12 @@ components:
                 code: DOC-VALIDATION-004
                 traceId: 4bf92f3577b34da6a3ce929d0e0e4736
 
-    ReminderValidation:
-      description: RRULE、时区、时间或 EXDATE 非法
-      content:
-        application/problem+json:
-          schema:
-            $ref: '#/components/schemas/ProblemDetail'
-          examples:
-            invalidRule:
-              value:
-                type: https://docqa.example/problems/reminder-validation
-                title: Reminder rule validation failed
-                status: 422
-                detail: RRULE 或时区非法，请检查后重试。
-                instance: /api/v1/reminders
-                code: REM-VALIDATION-001
-                traceId: 4bf92f3577b34da6a3ce929d0e0e4736
-            icsStructureError:
-              summary: ICS 结构缺陷（2.2.0）
-              value:
-                type: https://docqa.example/problems/reminder-validation
-                title: Reminder rule validation failed
-                status: 422
-                detail: ICS 解析失败，共 3 处问题，整批未导入。
-                instance: /api/v1/reminders/ics/import
-                code: REM-VALIDATION-001
-                traceId: 4bf92f3577b34da6a3ce929d0e0e4736
-                errors:
-                  - field: file.line.37
-                    message: missing END:VEVENT for UID linear-algebra-2026-fall-mon-0800
-                  - field: file.line.52
-                    message: unsupported property RDATE is rejected, use RRULE with EXDATE
-                  - field: file.line.61
-                    message: UID exceeds 255 characters
-      x-usage-note: |
-        同一个组件服务两类 422：手工创建提醒时的规则非法，以及课表导入时的 ICS 解析缺陷。
-        两者对调用方的动作相同（改正文件/请求再重试），因此不拆错误码；差异体现在 `errors[].field`：
-        ICS 侧固定形如 `file.line.<物理行号>` 或 `file.uid.<UID>`，行号是**折行展开前**的原始行号，
-        客户端可以据此在文本框里定位。`errors` 受 `maxItems: 20` 约束，
-        超出部分只在 `detail` 里给出总数，不截断成「看起来只有 20 个问题」。
 
-    ScheduleTooLarge:
-      description: ICS 课表文件超过 2 MiB
-      content:
-        application/problem+json:
-          schema:
-            $ref: '#/components/schemas/ProblemDetail'
-          examples:
-            tooLarge:
-              value:
-                type: https://docqa.example/problems/schedule-too-large
-                title: Schedule file too large
-                status: 413
-                detail: 课表文件不能超过 2 MiB。
-                instance: /api/v1/reminders/ics/import
-                code: REM-VALIDATION-002
-                traceId: 4bf92f3577b34da6a3ce929d0e0e4736
-      x-usage-note: |
-        与 `PayloadTooLarge`（50 MiB，文档上传）不共用：两个上限、两套客户端动作，
-        合并会让前端无法决定该提示用户「删掉一些课」还是「换个文件」。
-        业务侧字节判定与容器侧超限异常都返回本码；后者额外带一条 `errors[].field = file`，
-        因为容器只知道「哪个 Part 太大」，而业务判定连字节数都能给出。
 
-    ScheduleContentType:
-      description: 上传部分的媒体类型不是 ICS/日历文本
-      content:
-        application/problem+json:
-          schema:
-            $ref: '#/components/schemas/ProblemDetail'
-          examples:
-            unsupported:
-              value:
-                type: https://docqa.example/problems/schedule-content-type
-                title: Unsupported schedule content type
-                status: 415
-                detail: 课表文件必须是 ICS 文本（text/calendar 或 application/octet-stream）。
-                instance: /api/v1/reminders/ics/preview
-                code: REM-VALIDATION-003
-                traceId: 4bf92f3577b34da6a3ce929d0e0e4736
-      x-usage-note: |
-        只检查 `file` 部分的 Content-Type，不做扩展名判定：浏览器对 `.ics` 给出的类型在不同
-        内核上分别是 `text/calendar`、`application/octet-stream` 或空值，只认 `text/calendar`
-        会在 Safari 上稳定误拒。真正的格式合法性由解析器以 422 表达，本条只拦「传错了文件」。
-        本码还覆盖**信封解析不开**这一种报文残缺：boundary 非法、Part 头缺失等 multipart 自身
-        解析失败，`errors[].field` 为 `request`。必需 Part 缺失**不在此码**，按 400
-        `COM-VALIDATION-001` 报告并把 Part 名放进 `errors[].field`（见 `ScheduleImportRequest`）。
-        纯媒体类型拒绝没有 `errors`——此时客户端错的是「哪个文件」而不是「哪个字段」。
 
-    ScheduleSourceConflict:
-      description: 并发导入命中同一 (user_id, source_type, source_uid) 唯一键
-      content:
-        application/problem+json:
-          schema:
-            $ref: '#/components/schemas/ProblemDetail'
-          examples:
-            sourceConflict:
-              value:
-                type: https://docqa.example/problems/schedule-source-conflict
-                title: Schedule source conflict
-                status: 409
-                detail: 同一课程的导入请求正在进行，请稍后重试。
-                instance: /api/v1/reminders/ics/import
-                code: REM-CONFLICT-002
-                traceId: 4bf92f3577b34da6a3ce929d0e0e4736
-      x-usage-note: |
-        与 `ReminderConflict`（`REM-CONFLICT-001`，幂等键复用）都是 409 但动作不同：
-        本条是**唯一键竞态**，重试即可；`REM-CONFLICT-001` 要求调用方换 key 或换请求体。
-        之所以单列一个码，是因为若不在异常处理里显式映射 `DuplicateKeyException`，
-        它会落到 `Exception` 兜底变成 500，把一次可重试的并发冲突报成服务端故障。
 
-    ReminderNotFound:
-      description: 提醒不存在或不属于当前用户；统一返回 404，不暴露资源是否存在
-      content:
-        application/problem+json:
-          schema:
-            $ref: '#/components/schemas/ProblemDetail'
-          examples:
-            notFound:
-              value:
-                type: https://docqa.example/problems/reminder-not-found
-                title: Reminder not found
-                status: 404
-                detail: 提醒不存在。
-                instance: /api/v1/reminders/0192f3a4-7b2c-7d10-9e8f-1234567890ae
-                code: REM-NOT_FOUND-001
-                traceId: 4bf92f3577b34da6a3ce929d0e0e4736
-      x-usage-note: |
-        REM 域此前没有 404：2.2.0 及之前的提醒路径只有创建、看板列表与课表导入，
-        「按 ID 操作单个资源」在 2.3.0 才第一次出现。「ID 不存在」与「ID 存在但属于别人」
-        返回**同一状态同一码**，与 `DocumentNotFound`（`DOC-NOT_FOUND-001`）同口径，
-        否则调用方可以用状态码差异枚举他人的提醒 ID。`detail` 不含提醒标题或任何字段值。
 
-    ReminderVersionConflict:
-      description: 提交的 `version` 与当前行不一致，本次状态写入未发生
-      content:
-        application/problem+json:
-          schema:
-            $ref: '#/components/schemas/ProblemDetail'
-          examples:
-            versionConflict:
-              value:
-                type: https://docqa.example/problems/reminder-version-conflict
-                title: Reminder version conflict
-                status: 409
-                detail: 提醒已被更新，请刷新后重试。
-                instance: /api/v1/reminders/0192f3a4-7b2c-7d10-9e8f-1234567890ae
-                code: REM-CONFLICT-003
-                traceId: 4bf92f3577b34da6a3ce929d0e0e4736
-      x-usage-note: |
-        本码是**乐观锁失败**，与 `ReminderConflict`（`REM-CONFLICT-001`，幂等键复用）和
-        `ReminderStateConflict`（`REM-CONFLICT-004`，非法状态边）都是 409 但动作互不相同：
-        本码要求「重读再决定」，`REM-CONFLICT-001` 要求「换 key 或换请求体」，
-        `REM-CONFLICT-004` 要求「接受当前状态」。合并成一条会让前端只能弹一句万能文案。
-        两种真实成因（别处改过 / 调度器刚推进过同一条提醒的 `version`）在此不区分：
-        区分需要额外暴露触发时刻信息，而客户端动作完全一致，写在响应里只会被误当成可依赖的语义。
 
-    ReminderStateConflict:
-      description: 请求的状态迁移无法成立（终态出边或恢复时规则已无未来 occurrence），本次状态写入未发生
-      content:
-        application/problem+json:
-          schema:
-            $ref: '#/components/schemas/ProblemDetail'
-          examples:
-            terminalEdge:
-              value:
-                type: https://docqa.example/problems/reminder-state-transition
-                title: Reminder state transition conflict
-                status: 409
-                detail: 该提醒当前状态不允许此变更。
-                instance: /api/v1/reminders/0192f3a4-7b2c-7d10-9e8f-1234567890ae
-                code: REM-CONFLICT-004
-                traceId: 4bf92f3577b34da6a3ce929d0e0e4736
-      x-usage-note: |
-        两种成因：①「终态改为其它状态」的六种请求（`COMPLETED`/`CANCELLED` → 另外三种非自身状态）；
-        ② `PAUSED → ACTIVE` 但规则已无不早于当前时刻的 occurrence，恢复没有可满足的未来状态。
-        同态提交是 200 no-op，版本过期是 `REM-CONFLICT-003`，两者都不落到本码。
-        ①② 的判定都**先于** CAS，因此一条已完成的提醒即使带着正确的 `version` 也只会得到 409 本码，
-        不会出现「版本对得上就允许把已完成改回进行中」这种倒退；② 不落库，提醒行保持 `PAUSED`。
-        两种成因共用一个码是因为客户端动作相同：接受当前状态（②可选择把它完成或取消）。
-        本码不用 422：请求体本身合法（`status` 是合法枚举值），错的是服务器上的当前状态与规则历史，
-        而「客户端改不了、需要重读」的情形按既有口径一律 409。
 
     PiiBlocked:
       description: Python 第二层检测到 Java 漏脱敏，阻断本次 AI 调用
@@ -7664,7 +5872,7 @@ components:
                 title: Internal server error
                 status: 500
                 detail: 服务暂不可用，请稍后重试。
-                instance: /api/v1/reminders
+                instance: /api/v1/documents
                 code: COM-INTERNAL-001
                 traceId: 4bf92f3577b34da6a3ce929d0e0e4736
 

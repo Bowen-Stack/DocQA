@@ -96,7 +96,7 @@ class PythonResponseValidatorTest {
     void rejectsUnsupportedProtocolVersion() {
         PythonAskResponse response = new PythonAskResponse(
                 "2.0", TRACE_ID, "答案", List.of(citation(DOCUMENT_ID, 0, 0.9, "片段")),
-                0.9, "OK", 10, 0, 1, auditEvents(), NOW, null);
+                0.9, "OK", 10, 0, 1, auditEvents(), NOW, null, false);
 
         assertViolation(response, budget(10, 0, 1));
     }
@@ -104,7 +104,7 @@ class PythonResponseValidatorTest {
     @Test
     void rejectsBlankAnswer() {
         PythonAskResponse response = new PythonAskResponse(
-                "1.0", TRACE_ID, " ", List.of(), 0.9, "OK", 10, 0, 1, auditEvents(), NOW, null);
+                "1.0", TRACE_ID, " ", List.of(), 0.9, "OK", 10, 0, 1, auditEvents(), NOW, null, false);
 
         assertViolation(response, budget(10, 0, 1));
     }
@@ -117,7 +117,7 @@ class PythonResponseValidatorTest {
     @Test
     void rejectsMissingFinishedAt() {
         PythonAskResponse response = new PythonAskResponse(
-                "1.0", TRACE_ID, "答案", List.of(), 0.9, "OK", 10, 0, 1, auditEvents(), null, null);
+                "1.0", TRACE_ID, "答案", List.of(), 0.9, "OK", 10, 0, 1, auditEvents(), null, null, false);
 
         assertViolation(response, budget(10, 0, 1));
     }
@@ -167,7 +167,7 @@ class PythonResponseValidatorTest {
     void rejectsMissingAuditEvents() {
         PythonAskResponse response = new PythonAskResponse(
                 "1.0", TRACE_ID, "答案", List.of(citation(DOCUMENT_ID, 0, 0.9, "片段")),
-                0.9, "OK", 10, 0, 1, List.of(), NOW, null);
+                0.9, "OK", 10, 0, 1, List.of(), NOW, null, false);
 
         assertViolation(response, budget(10, 0, 1));
     }
@@ -180,7 +180,7 @@ class PythonResponseValidatorTest {
                 List.of(new PythonAuditEvent(
                         UUID.randomUUID(), "RAG_RETRIEVED", "rag", "INFO", NOW,
                         Map.of("question", "完整问题"))),
-                NOW, null);
+                NOW, null, false);
 
         ValidatedAnswer answer = validator.validate(
                 response, TRACE_ID, USER_ID, CONVERSATION_ID,
@@ -191,6 +191,40 @@ class PythonResponseValidatorTest {
                 .extracting(AuditEvent::eventType)
                 .containsExactly("RAG_RETRIEVED", "AUDIT_PAYLOAD_REJECTED");
         assertThat(answer.auditEvents().get(0).payloadRedacted()).isEmpty();
+    }
+
+    @Test
+    void acceptsRefusedAnswerWithoutCitations() {
+        PythonAskResponse response = new PythonAskResponse(
+                "1.0", TRACE_ID, "资料不足，无法回答", List.of(), 0.0, "LOW_CONFIDENCE",
+                10, 0, 1, auditEvents(), NOW, null, true);
+
+        ValidatedAnswer answer = validator.validate(
+                response, TRACE_ID, USER_ID, CONVERSATION_ID,
+                List.of(new AuthorizedDocument(DOCUMENT_ID, "v1")),
+                budget(10, 0, 1));
+
+        assertThat(answer.refused()).isTrue();
+        assertThat(answer.budgetStatus()).isEqualTo("LOW_CONFIDENCE");
+        assertThat(answer.citations()).isEmpty();
+    }
+
+    @Test
+    void rejectsRefusedAnswerCarryingCitations() {
+        PythonAskResponse response = new PythonAskResponse(
+                "1.0", TRACE_ID, "资料不足", List.of(citation(DOCUMENT_ID, 0, 0.9, "片段")),
+                0.9, "LOW_CONFIDENCE", 10, 0, 1, auditEvents(), NOW, null, true);
+
+        assertViolation(response, budget(10, 0, 1));
+    }
+
+    @Test
+    void rejectsRefusedAnswerWithOkBudgetStatus() {
+        PythonAskResponse response = new PythonAskResponse(
+                "1.0", TRACE_ID, "资料不足", List.of(), 0.0, "OK",
+                10, 0, 1, auditEvents(), NOW, null, true);
+
+        assertViolation(response, budget(10, 0, 1));
     }
 
     private void assertViolation(PythonAskResponse response, BudgetSnapshot budget) {
@@ -222,7 +256,7 @@ class PythonResponseValidatorTest {
             String traceId) {
         return new PythonAskResponse(
                 "1.0", traceId, "答案", citations, confidence, budgetStatus,
-                tokenUsed, toolCalls, rounds, auditEvents(), NOW, null);
+                tokenUsed, toolCalls, rounds, auditEvents(), NOW, null, false);
     }
 
     private List<PythonAuditEvent> auditEvents() {

@@ -17,7 +17,6 @@ x-java-env: &java-env
   DOCQA_MINIO_ENDPOINT: http://minio:${DOCQA_MINIO_CONTAINER_PORT:-9100}
   DOCQA_USER_SERVICE_URI: http://user-service:8081
   DOCQA_DOCUMENT_SERVICE_URI: http://document-service:8082
-  DOCQA_REMINDER_SERVICE_URI: http://reminder-service:8083
   DOCQA_PYTHON_BASE_URL: http://ai-python:18000
   DOCQA_COOKIE_SECURE: "false"
   # JVM 默认永久缓存 DNS：上游容器重建换 IP 后，下游仍连旧地址（网关曾因此
@@ -69,11 +68,13 @@ x-java-secrets: &java-secrets
   DOCQA_LLM_ALLOW_PRIVATE: ${DOCQA_LLM_ALLOW_PRIVATE:-false}
   DOCQA_LANGFUSE_BASE_URL: ${DOCQA_LANGFUSE_BASE_URL:-}
   DOCQA_AI_INTERNAL_TOKEN: ${DOCQA_AI_INTERNAL_TOKEN:-}
+  DOCQA_AI_INTERNAL_HMAC_SECRET: ${DOCQA_AI_INTERNAL_HMAC_SECRET:-}
   DOCQA_PLATFORM_OPERATOR_IDS: ${DOCQA_PLATFORM_OPERATOR_IDS:-}
 
 x-python-secrets: &python-secrets
   # 与 Java 侧同理：所有 bool/int/枚举变量补源码默认值，避免空串覆盖 Pydantic 默认值。
   DOCQA_AI_INTERNAL_TOKEN: ${DOCQA_AI_INTERNAL_TOKEN:-}
+  DOCQA_AI_INTERNAL_HMAC_SECRET: ${DOCQA_AI_INTERNAL_HMAC_SECRET:-}
   DOCQA_AI_ENVIRONMENT: ${DOCQA_AI_ENVIRONMENT:-dev}
   DOCQA_AI_MINIO_ACCESS_KEY: ${DOCQA_AI_MINIO_ACCESS_KEY:-}
   DOCQA_AI_MINIO_SECRET_KEY: ${DOCQA_AI_MINIO_SECRET_KEY:-}
@@ -82,6 +83,7 @@ x-python-secrets: &python-secrets
   DOCQA_AI_LLM_BASE_URL: ${DOCQA_AI_LLM_BASE_URL:-}
   DOCQA_AI_LLM_API_KEY: ${DOCQA_AI_LLM_API_KEY:-}
   DOCQA_AI_LLM_MODEL: ${DOCQA_AI_LLM_MODEL:-offline-extractive}
+  DOCQA_AI_LLM_TIMEOUT_MS: ${DOCQA_AI_LLM_TIMEOUT_MS:-15000}
   DOCQA_AI_EMBEDDING_PROVIDER: ${DOCQA_AI_EMBEDDING_PROVIDER:-offline}
   DOCQA_AI_EMBEDDING_BASE_URL: ${DOCQA_AI_EMBEDDING_BASE_URL:-}
   DOCQA_AI_EMBEDDING_API_KEY: ${DOCQA_AI_EMBEDDING_API_KEY:-}
@@ -93,6 +95,11 @@ x-python-secrets: &python-secrets
   DOCQA_AI_RERANK_MODEL: ${DOCQA_AI_RERANK_MODEL:-offline-noop}
   DOCQA_AI_EXPERIMENT_BUDGET: ${DOCQA_AI_EXPERIMENT_BUDGET:-0}
   DOCQA_AI_EXPERIMENT_TOKEN_BUDGET: ${DOCQA_AI_EXPERIMENT_TOKEN_BUDGET:-0}
+  DOCQA_AI_AGENT_GRAPH: ${DOCQA_AI_AGENT_GRAPH:-baseline}
+  DOCQA_AI_AGENT_GRAPH_SUPPORT_THRESHOLD: ${DOCQA_AI_AGENT_GRAPH_SUPPORT_THRESHOLD:-0.72}
+  DOCQA_AI_AGENT_GRAPH_MAX_ROUNDS: ${DOCQA_AI_AGENT_GRAPH_MAX_ROUNDS:-2}
+  DOCQA_AI_AGENT_GRAPH_TOP_K: ${DOCQA_AI_AGENT_GRAPH_TOP_K:-5}
+  DOCQA_AI_STREAM_QUEUE_SIZE: ${DOCQA_AI_STREAM_QUEUE_SIZE:-256}
   DOCQA_AI_MODEL_CONNECTIONS_ENABLED: ${DOCQA_AI_MODEL_CONNECTIONS_ENABLED:-false}
   DOCQA_CRED_MASTER_KEY: ${DOCQA_CRED_MASTER_KEY:-}
   DOCQA_CRED_MASTER_KEY_PREVIOUS: ${DOCQA_CRED_MASTER_KEY_PREVIOUS:-}
@@ -104,6 +111,9 @@ x-python-secrets: &python-secrets
   DOCQA_AI_LANGFUSE_SECRET_KEY: ${DOCQA_AI_LANGFUSE_SECRET_KEY:-}
   DOCQA_LLM_ALLOWED_HOSTS: ${DOCQA_LLM_ALLOWED_HOSTS:-}
   DOCQA_LLM_ALLOW_PRIVATE: ${DOCQA_LLM_ALLOW_PRIVATE:-false}
+  DOCQA_AI_TOOL_PROTOCOL: ${DOCQA_AI_TOOL_PROTOCOL:-json}
+  DOCQA_AI_MAX_OBSERVATION_CHARS: ${DOCQA_AI_MAX_OBSERVATION_CHARS:-4000}
+  DOCQA_AI_HIGH_RISK_TOOLS: ${DOCQA_AI_HIGH_RISK_TOOLS:-}
   DOCQA_AI_TOOL_APPROVAL_ENABLED: ${DOCQA_AI_TOOL_APPROVAL_ENABLED:-false}
   DOCQA_AI_CHECKPOINT_ENABLED: ${DOCQA_AI_CHECKPOINT_ENABLED:-false}
 
@@ -127,7 +137,7 @@ services:
         # indicator 误判 DOWN → document-service readiness 503。预建即消除这个假阴性。
         for t in parse-requested parse-completed parse-failed vector-change-requested vector-change-completed audit-event \
                  '%RETRY%document-service-parse-result' '%RETRY%document-vector-result' \
-                 '%RETRY%audit-service-audit-event' '%RETRY%reminder-service-reminder-due' \
+                 '%RETRY%audit-service-audit-event' \
                  '%RETRY%ai-python-parse-worker' '%RETRY%ai-python-vector-worker'; do
           ok=false
           for i in $$(seq 1 18); do
@@ -219,32 +229,6 @@ services:
         condition: service_healthy
       minio:
         condition: service_started
-      mq-init:
-        condition: service_completed_successfully
-
-  reminder-service:
-    image: ghcr.io/Bowen-Stack/docqa-reminder-service:${DOCQA_IMAGE_TAG:-2.2.2}
-    build:
-      context: ..
-      dockerfile: Dockerfile
-      target: java-service
-      args:
-        JAR_PATH: /out/reminder-service.jar
-    container_name: docqa-reminder
-    # 覆盖镜像内置 8080 探针：本服务实际监听 8083
-    healthcheck:
-      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8083/actuator/health/readiness || exit 1"]
-      interval: 15s
-      timeout: 5s
-      start_period: 45s
-      retries: 5
-    environment:
-      <<: [*java-env, *java-secrets]
-    depends_on:
-      mysql:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
       mq-init:
         condition: service_completed_successfully
 
@@ -357,8 +341,6 @@ services:
       user-service:
         condition: service_healthy
       document-service:
-        condition: service_healthy
-      reminder-service:
         condition: service_healthy
       audit-service:
         condition: service_healthy

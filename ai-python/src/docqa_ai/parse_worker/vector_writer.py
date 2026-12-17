@@ -118,7 +118,7 @@ class PgVectorWriter:
             "index_version = EXCLUDED.index_version, "
             "tenant_id = EXCLUDED.tenant_id"
         )
-        # CON-3：一次 executemany 代替逐行 INSERT 的网络往返；参数列表与 INSERT 占位符逐位对齐。
+        # 一次 executemany 代替逐行 INSERT 的网络往返；参数列表与 INSERT 占位符逐位对齐。
         rows: list[tuple[Any, ...]] = [
             (
                 record.vector_id,

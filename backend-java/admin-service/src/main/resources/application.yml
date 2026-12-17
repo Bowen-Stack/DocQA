@@ -1,0 +1,58 @@
+server:
+  port: ${DOCQA_ADMIN_SERVICE_PORT:8083}
+
+spring:
+  application:
+    name: admin-service
+  jackson:
+    deserialization:
+      fail-on-unknown-properties: true
+  datasource:
+    url: ${DOCQA_DB_URL:jdbc:mysql://127.0.0.1:3306/docqa?useSSL=false&allowPublicKeyRetrieval=true&connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true&characterEncoding=utf8}
+    username: ${DOCQA_APP_DB_USERNAME:${DOCQA_DB_USERNAME:}}
+    password: ${DOCQA_APP_DB_PASSWORD:${DOCQA_DB_PASSWORD:}}
+    hikari:
+      maximum-pool-size: 5
+      connection-init-sql: "SET time_zone = '+00:00'"
+  flyway:
+    enabled: false
+  data:
+    redis:
+      host: ${DOCQA_REDIS_HOST:127.0.0.1}
+      port: ${DOCQA_REDIS_PORT:6379}
+      password: ${DOCQA_REDIS_PASSWORD:}
+      database: ${DOCQA_REDIS_DATABASE:0}
+      timeout: 3s
+      connect-timeout: 3s
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
+
+docqa:
+  jwt:
+    issuer: docqa-user-service
+    audience: docqa-api
+    secret: ${DOCQA_JWT_SECRET:}
+  python:
+    base-url: ${DOCQA_PYTHON_BASE_URL:http://127.0.0.1:8000}
+    connect-timeout: 2s
+    response-timeout: 15500ms
+    deadline: 15s
+    internal-hmac-secret: ${DOCQA_AI_INTERNAL_HMAC_SECRET:}
+  ai:
+    internal-token: ${DOCQA_AI_INTERNAL_TOKEN:}
+  observability:
+    langfuse-base-url: ${DOCQA_LANGFUSE_BASE_URL:}
+
+logging:
+  level:
+    com.docqa.adminservice: INFO
+  pattern:
+    console: "%d{yyyy-MM-dd'T'HH:mm:ss.SSSXXX} %5p ${PID:- } --- [%15.15t] %-40.40logger{39} traceId=%X{traceId:-} tenantId=%X{tenantId:-} : %m%n"

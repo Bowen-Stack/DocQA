@@ -25,7 +25,7 @@ import org.springframework.stereotype.Service;
 /**
  * 管理面用户操作。每个写操作都是「读-判定-写」，调用者的身份只由 Controller 传入的令牌视图决定。
  *
- * <p>租户边界（P1）：所有方法的首参 tenantId 必须来自已验签 JWT 的 tenant_id claim，
+ * <p>租户边界：所有方法的首参 tenantId 必须来自已验签 JWT 的 tenant_id claim，
  * 由 Controller 传入，不再回落到默认租户，也不接受请求体里的租户字段。
  * 幂等 scope 与指纹同样带 tenantId，避免跨租户重放管理操作。
  */

@@ -1,6 +1,6 @@
 """HTTP transport that binds every connection to pre-validated IP addresses.
 
-The request origin deliberately remains the validated hostname.  Only the TCP
+The request origin deliberately remains the validated hostname. Only the TCP
 backend substitutes an approved address, preserving the HTTP Host header and
 TLS SNI/certificate hostname while preventing a second, attacker-controlled
 DNS answer from selecting the actual peer.

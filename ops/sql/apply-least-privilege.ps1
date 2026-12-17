@@ -125,11 +125,17 @@ if (($historyRows -join '') -ne '1') {
 }
 Write-Note "库 $Schema 与迁移账本都在位；管理员账号 $AdminUser"
 
+# tenant 与 cursor 表同属「目标态无 DELETE」的特例：仍列在业务表清单里做未纳管检查，
+# 但 Get-DesiredPrivileges 会把它们的目标权限收敛为 SELECT/INSERT/UPDATE。
 $businessTables = @(
     'agent_execution', 'ai_quota', 'app_user', 'app_user_role', 'chunk', 'conversation',
     'document', 'document_tag', 'document_tag_link', 'message', 'model_connection',
-    'refresh_token', 'reminder', 'reminder_trigger', 'tenant', 'vector_cleanup_task'
+    'refresh_token', 'tenant', 'vector_cleanup_task'
 )
+# 已退役表：提醒面随 reminder-service 在 v3.0.0 移除，但历史 Flyway 迁移仍保留这两张表的结构。
+# 运行期没有任何服务读写它们，因此这里不授予 ss_app 权限；对账仍会对它们执行，遗留授权会被撤销。
+# 未纳管表预检必须放行它们，否则正常存量库会被拒绝执行。
+$retiredTables = @('reminder', 'reminder_trigger')
 # audit_relay_cursor 也是业务表，但目标态没有 DELETE（模板按 upsert 覆盖单行，没有删除路径），
 # 和 audit_event 一样属于「按表特例授权」，所以不进 $businessTables。
 $specialTables = @('audit_event', 'audit_relay_cursor')
@@ -137,7 +143,7 @@ $liveTables = @(Invoke-Query "SELECT TABLE_NAME FROM information_schema.TABLES W
     Where-Object { $_ -ne 'flyway_schema_history' })
 # 未纳管 = 库里存在但两份清单都没覆盖；这种表连 ss_app 都读不到，运行时会以
 # ERROR 1142 → SQLState 42000 → BadSqlGrammarException 出现，日志只剩一行异常类型名。
-$drift = @($liveTables | Where-Object { $_ -notin $businessTables -and $_ -notin $specialTables })
+$drift = @($liveTables | Where-Object { $_ -notin $businessTables -and $_ -notin $specialTables -and $_ -notin $retiredTables })
 if ($drift.Count -gt 0) {
     Write-Note "警告：库里有未纳入授权清单的表：$($drift -join ', ')"
     Write-Note '     apply 不会自动授权新表；确认后把表名同时加进 least-privilege.sql.tmpl 与 $businessTables。'
@@ -211,6 +217,9 @@ $AppendOnly = @('SELECT', 'INSERT')
 # 游标表按 upsert 覆盖单行，没有删除路径；模板故意不给 DELETE，对账目标态必须一致，
 # 否则这里会把 DELETE 当成「多余授权」撤掉，与模板互相打架。
 $CursorUpsert = @('SELECT', 'INSERT', 'UPDATE')
+# tenant 注销走软删（UPDATE deleted_at），模板刻意不给 DELETE；目标态不含 DELETE，
+# 否则对账会把现网多出来的 DELETE 当成合法授权保留。
+$TenantReadWrite = @('SELECT', 'INSERT', 'UPDATE')
 
 function Get-DesiredPrivileges {
     param([string]$Account, [string]$Scope, [string]$TableName)
@@ -223,6 +232,7 @@ function Get-DesiredPrivileges {
         'ss_app' {
             if ($Scope -eq 'TABLE' -and $TableName -eq 'audit_event') { return $AppendOnly }
             if ($Scope -eq 'TABLE' -and $TableName -eq 'audit_relay_cursor') { return $CursorUpsert }
+            if ($Scope -eq 'TABLE' -and $TableName -eq 'tenant') { return $TenantReadWrite }
             if ($Scope -eq 'TABLE' -and $businessTables -contains $TableName) { return $FullDml }
             return @()
         }

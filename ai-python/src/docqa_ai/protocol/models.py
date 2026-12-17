@@ -115,6 +115,8 @@ class AgentAskResponse(StrictModel):
     rounds_used: int = Field(alias="roundsUsed", ge=0, le=3)
     audit_events: list[AuditEvent] = Field(alias="auditEvents", min_length=1, max_length=50)
     finished_at: datetime = Field(alias="finishedAt")
+    # 证据不足时服务端主动拒答：answer 为固定拒答文案、citations 为空。
+    refused: bool = Field(default=False)
     # 非 None 时图挂在 interrupt：回答为挂起提示，thread 保留待审批续跑。
     pending_approval: PendingApproval | None = Field(alias="pendingApproval", default=None)
 

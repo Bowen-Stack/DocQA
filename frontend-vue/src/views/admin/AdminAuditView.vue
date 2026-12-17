@@ -23,7 +23,7 @@ const expandedId = ref<string | null>(null);
 /**
  * 载荷是开放对象（契约 `additionalProperties: true`），这里的白名单只决定「有没有中文标签」，
  * 不决定「显不显示」：未知键照样出现，只是显示原始键名。反过来把它当校验就会把服务端新加的
- * 治理字段静默吞掉，而那是 US-08 可追溯性的一部分。
+ * 治理字段静默吞掉，而那是可追溯性的一部分。
  */
 function payloadEntries(event: AuditEventItem): { key: string; label: string; value: string; known: boolean }[] {
   return Object.keys(event.payload)

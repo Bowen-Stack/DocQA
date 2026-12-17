@@ -113,6 +113,16 @@ class Settings(BaseSettings):
     max_prompt_chars: int = Field(default=32000, ge=1000, le=100000)
     max_observation_chars: int = Field(default=6000, ge=1000, le=20000)
 
+    # 图臂选择（LangGraph/LangChain 升级）：baseline 保持默认，行为字节级不变；
+    # agentic/langchain 是 opt-in，需要真实 LLM provider（llm_provider=openai 且配齐
+    # base_url/api_key/model），启动期校验，缺配置直接拒绝而不是请求期才失败或静默降级。
+    agent_graph_mode: Literal["baseline", "agentic", "langchain"] = "baseline"
+    # 闭环图参数：默认值沿用 S4/预注册协议（阈值 0.72 是同集观察工作点，不是跨数据集
+    # 泛化结论；换题集/换模型需重新校准，故暴露为配置而不是写死在工厂里）。
+    agent_graph_support_threshold: float = Field(default=0.72, ge=0.0, le=1.0)
+    agent_graph_max_rounds: int = Field(default=2, ge=1, le=4)
+    agent_graph_top_k: int = Field(default=5, ge=1, le=20)
+
     # MCP 默认关闭。关闭时不构造任何客户端 ⇒ 结构上零外呼。
     mcp_enabled: bool = False
     mcp_servers: list[McpServerSettings] = Field(default_factory=list, max_length=8)
@@ -159,6 +169,10 @@ class Settings(BaseSettings):
     llm_api_key: SecretStr = SecretStr("")
     llm_timeout_ms: int = Field(default=10000, ge=100, le=30000)
     llm_max_output_tokens: int = Field(default=1024, ge=16, le=4096)
+    # ask_stream 的生产者/消费者队列容量。有界才有背压：慢消费者时 sink 的
+    # await queue.put 会反压到 graph 的 astream 读取，上游 LLM 流随之被节流；
+    # 无界队列 + put_nowait 会让断连客户端对应的图继续把整段答案堆进内存。
+    stream_queue_size: int = Field(default=32, ge=1, le=1024)
     # 工具调用协议：json=提示词约束的 JSON action（默认，行为不变）；
     # native=OpenAI 兼容 function tools（tool_calls），终答仍走 JSON 以保留引用治理。
     tool_protocol: Literal["json", "native"] = "json"
@@ -280,13 +294,13 @@ class Settings(BaseSettings):
     # 打开后在既有 OTLP processor 之后追加一个独立的 BatchSpanProcessor，同 spans 同 sampler。
     langfuse_tracing_enabled: bool = False
     langfuse_otlp_endpoint: str = "http://127.0.0.1:13000/api/public/otel/v1/traces"
-    # 与 compose 首启 bootstrap 的项目密钥对同一取值；SecretStr 保证不进日志与 redacted_summary。
+    # compose 首启 bootstrap 的项目密钥对同一取值；SecretStr 保证不进日志与 redacted_summary。
     langfuse_public_key: SecretStr = SecretStr("")
     langfuse_secret_key: SecretStr = SecretStr("")
     # 非回环 endpoint 需要显式放行（照 llm_allow_private 的口径）；生产保持 false。
     langfuse_allow_private: bool = False
 
-    # §4.2 的 9 项 Python 侧业务指标经独立端口的 /metrics 以 Prometheus 文本格式导出。
+    # 9 项 Python 侧业务指标经独立端口的 /metrics 以 Prometheus 文本格式导出。
     # 默认关闭（生产默认 metrics_exposed=False 语义不变）：打开时 main() 才在
     # metrics_host:metrics_port（默认 loopback 9090）起一个只含 /metrics 的最小 app，
     # 主业务端口不再注册任何指标端点。
@@ -294,7 +308,7 @@ class Settings(BaseSettings):
     metrics_host: str = "127.0.0.1"
     metrics_port: int = Field(default=9090, ge=1, le=65535)
 
-    # 方案 4.2 步 3：内部鉴权升级为 HMAC 签名请求（时间戳 + body）。
+    # 方案 4.2 步 3：内部鉴权升级为 HMAC 签名请求（method/path/query/时间戳/nonce/body）。
     # 非空时以签名为唯一凭据，静态 X-Internal-Token 头不再单独放行；空时保留上一轮的
     # 静态 token 兼容期（Java WebClient 尚未接入签名，属跨服务业务边界，本轮不硬改）。
     # 生产 fail-fast 仍只校验 internal_token，语义不变。
@@ -319,6 +333,16 @@ class Settings(BaseSettings):
             raise ValueError("embedding_base_url is required when embedding_provider=openai")
         if self.llm_provider == "openai" and not self.llm_base_url:
             raise ValueError("llm_base_url is required when llm_provider=openai")
+        if self.agent_graph_mode != "baseline":
+            # agentic/langchain 臂直接复用 Settings 的 LLM provider 配置（与 planner 同一套
+            # DOCQA_AI_LLM_* 变量），不复用评测面的 DOCQA_ANSWER_*，避免两套凭据面漂移。
+            if self.llm_provider != "openai":
+                raise ValueError(
+                    f"agent_graph_mode={self.agent_graph_mode!r} requires llm_provider=openai "
+                    "(the closed-loop arms call the LLM directly)"
+                )
+            if not self.llm_api_key.get_secret_value():
+                raise ValueError("llm_api_key is required when agent_graph_mode is agentic or langchain")
         if self.rerank_provider == "dashscope" and not self.rerank_base_url:
             raise ValueError("rerank_base_url is required when rerank_provider=dashscope")
         if self.rerank_provider == "dashscope" and not self.rerank_api_key.get_secret_value():

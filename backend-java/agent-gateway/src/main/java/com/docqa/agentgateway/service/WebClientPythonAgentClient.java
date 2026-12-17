@@ -69,7 +69,7 @@ public class WebClientPythonAgentClient implements PythonAgentClient {
     public PythonAskResponse ask(PythonAskRequest request, String traceId) {
         if (!circuitBreaker.tryAcquirePermission()) {
             // 未取得许可不是「执行失败」，resilience4j 侧不该记 onError；但对外仍是一次失败的
-            // Python 调用，§4.2 的 python_requests_total 必须把它算进分母。
+            // Python 调用，python_requests_total 必须把它算进分母。
             metrics.pythonRequest("FAILED", ErrorCode.AGT_UPSTREAM_001.code());
             recordBreakerState(circuitBreaker, CIRCUIT_BREAKER_NAME);
             throw new PythonCallException(
@@ -120,7 +120,7 @@ public class WebClientPythonAgentClient implements PythonAgentClient {
                     .header("X-Trace-Id", traceId)
                     .header("traceparent", traceparent(traceId))
                     .headers(h -> HmacRequestSigner.apply(h, properties.getInternalHmacSecret(),
-                            "POST", STREAM_ENDPOINT,
+                            "POST", STREAM_ENDPOINT, "",
                             HmacRequestSigner.bodyBytes(objectMapper, request)))
                     .bodyValue(request)
                     .exchangeToMono(response -> {
@@ -156,7 +156,7 @@ public class WebClientPythonAgentClient implements PythonAgentClient {
     /**
      * 把 SSE body 的订阅搬进 exchange 回调**内部**。
      *
-     * <p>缺陷复现（真实链路）：原实现 {@code return Mono.just(response.bodyToFlux(...))}
+     * <p>缺陷复现（真实链路）：原实现 {@code return Mono.just(response.bodyToFlux)}
      * 把 body 的 Flux 带出了 exchange 回调，而 {@code exchangeToMono} 的契约是「回调完成即释放
      * body」。结果：Python 侧的图真的跑完了（Redis 预算键 {@code roundsUsed=1}、
      * {@code tokensUsed≈3.8k}），网关却收到 0 个 delta、0 个 done，最终以 AGT-UPSTREAM-004
@@ -184,7 +184,7 @@ public class WebClientPythonAgentClient implements PythonAgentClient {
     }
 
     /**
-     * 失败记账。超时单独再计一笔 {@code python_request_timeout_total}：§4.2 要求超时率的分母
+     * 失败记账。超时单独再计一笔 {@code python_request_timeout_total}：要求超时率的分母
      * 是全部请求，所以这里既计 status=FAILED 也不跳过 timeout 序列，两条序列互为子集关系。
      */
     private void recordPythonFailure(String endpoint, PythonCallException failure) {
@@ -220,7 +220,7 @@ public class WebClientPythonAgentClient implements PythonAgentClient {
                     .header("X-Trace-Id", traceId)
                     .header("traceparent", traceparent(traceId))
                     .headers(h -> HmacRequestSigner.apply(h, properties.getInternalHmacSecret(),
-                            "POST", SYNC_ENDPOINT,
+                            "POST", SYNC_ENDPOINT, "",
                             HmacRequestSigner.bodyBytes(objectMapper, request)))
                     .bodyValue(request)
                     .retrieve()

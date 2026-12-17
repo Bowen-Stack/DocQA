@@ -184,7 +184,7 @@ async def test_ledger_failure_is_not_swallowed_by_the_gate() -> None:
 
 
 async def test_the_ledger_holds_only_counters_never_the_outgoing_text() -> None:
-    """§1.11 的数据面声明：账本键里只有两个整数，外发正文一个字节都不落 Redis（PII 红线）。"""
+    """数据面声明：账本键里只有两个整数，外发正文一个字节都不落 Redis（PII 红线）。"""
 
     inner = RecordingEmbedder()
     store = InMemoryExperimentBudgetStore(10, 100_000)

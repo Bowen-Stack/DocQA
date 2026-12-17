@@ -24,7 +24,7 @@ class MigrationV10ContractTest {
         String storage = normalize(sqlBlock(readRepoFile("docs/02-design/storage.md"), "### 2.18 tenant"));
 
         assertThat(migration)
-                .as("V10 迁移必须与存储设计文档 §2.18 的 DDL 逐字一致")
+                .as("V10 迁移必须与存储设计文档的 DDL 逐字一致")
                 .isEqualTo(storage);
     }
 

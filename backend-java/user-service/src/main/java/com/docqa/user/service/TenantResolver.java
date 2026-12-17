@@ -12,13 +12,13 @@ import java.util.UUID;
 import org.springframework.stereotype.Service;
 
 /**
- * 登录/注册的租户解析入口（P1）。
+ * 登录/注册的租户解析入口。
  *
  * <p>安全边界：tenant 身份只允许在这两个「尚无 JWT」的入口由请求体显式给出；
  * 一旦令牌签发，后续所有请求的 tenantId 一律取自已验签的 {@code tenant_id} claim，
  * Header / Body 里的租户字段不参与任何授权判断（见 TenantContext 的约定）。
  *
- * <p>兼容性：slug 缺省时回落到 V10 回填的默认租户，保证 P0 既有客户端与存量账号
+ * <p>兼容性：slug 缺省时回落到 V10 回填的默认租户，保证既有客户端与存量账号
  * 不需改动即可继续登录。显式给出 slug 时，未知或非可登录状态一律返回与「口令错误」
  * 相同的通用 401，避免把租户清单变成可枚举接口。
  */

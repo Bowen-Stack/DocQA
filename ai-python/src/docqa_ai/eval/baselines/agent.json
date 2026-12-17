@@ -1,5 +1,5 @@
 {
-  "case_count": 8,
+  "case_count": 9,
   "pass_rate": 1.0,
   "cases": [
     "citations_scope_and_cap",
@@ -9,6 +9,7 @@
     "round_fallback",
     "loop_fallback",
     "tool_then_final_audit",
-    "kill_switch"
+    "kill_switch",
+    "low_confidence_refusal"
   ]
 }

@@ -148,7 +148,7 @@ public class AskService {
 
     public AskData ask(UUID userId, UUID conversationId, String idempotencyKey, AskRequest request) {
         // 计时起点取方法入口而不是 prepare 之后：限流拒绝、校验失败、幂等冲突同样是「问答请求的
-        // 一种终态」，漏掉它们会让 §4.3 的失败率分母偏小。prepare 自行抛异常时 prepared 为 null，
+        // 一种终态」，漏掉它们会让失败率分母偏小。prepare 自行抛异常时 prepared 为 null，
         // 锁已由 prepare 内部释放，这里不能重复 unlock。
         Instant requestStartedAt = clock.instant();
         PreparedAsk prepared = null;
@@ -414,7 +414,7 @@ public class AskService {
                 conversationRepository.touch(prepared.tenantId(), prepared.conversationId(), userMessageAt);
             });
         } catch (DuplicateKeyException ex) {
-            // DQ-07：Redis 幂等记录丢失（IN_PROGRESS 过期 + completeIdempotency 失败），
+            // Redis 幂等记录丢失（IN_PROGRESS 过期 + completeIdempotency 失败），
             // 但 DB 已有 user message + assistant message。从 DB 兜底重建 Redis 缓存，
             // 返回 empty 让调用方走 replayOrConflict 正确重放。
             java.util.Optional<StoredMessage> assistant = messageRepository.findAssistantByClientRequestId(
@@ -423,14 +423,14 @@ public class AskService {
                 StoredMessage msg = assistant.get();
                 AskData replay = new AskData(
                         prepared.conversationId(), msg.id(), msg.content(),
-                        List.of(), 0.0, "OK", 0, 0, 0, false, true, msg.createdAt(), null);
+                        List.of(), 0.0, "OK", 0, 0, 0, false, true, msg.createdAt(), null, false);
                 try {
                     idempotencyStore.complete(
                             prepared.userId(), prepared.conversationId(), prepared.key(),
                             prepared.fingerprint(), replay, clock.instant());
-                    LOGGER.info("DQ-07: recovered idempotency from DB for key={}", prepared.key());
+                    LOGGER.info("recovered idempotency from DB for key={}", prepared.key());
                 } catch (RuntimeException redisEx) {
-                    LOGGER.warn("DQ-07: DB recovery succeeded but Redis write failed");
+                    LOGGER.warn("DB recovery succeeded but Redis write failed");
                 }
                 return Optional.empty();
             }
@@ -487,7 +487,8 @@ public class AskService {
                 true,
                 false,
                 assistantMessageAt,
-                null);
+                null,
+                false);
         List<AuditEvent> events = List.of(
                 auditEventFactory.cacheHit(prepared.traceId(), prepared.userId(), prepared.conversationId()),
                 auditEventFactory.completed(
@@ -604,7 +605,8 @@ public class AskService {
                 false,
                 assistantAt,
                 response.pendingApproval() == null ? null
-                        : new PendingApprovalData(response.pendingApproval().tool(), response.pendingApproval().input()));
+                        : new PendingApprovalData(response.pendingApproval().tool(), response.pendingApproval().input()),
+                validated.refused());
     }
 
     private void cacheResult(PreparedAsk prepared, PythonAskResponse response, ValidatedAnswer validated) {
@@ -800,7 +802,11 @@ public class AskService {
     }
 
     private boolean isUsable(CachedAnswer cached) {
-        return cached.answer() != null && !cached.answer().isBlank() && cached.citations() != null;
+        return cached.answer() != null
+                && !cached.answer().isBlank()
+                && cached.citations() != null
+                && !cached.citations().isEmpty()
+                && cached.confidence() >= agentProperties.getLowConfidenceThreshold();
     }
 
     private AskData replayOrConflict(IdempotencyRecord record, String fingerprint) {
@@ -821,7 +827,8 @@ public class AskService {
                     original.cacheHit(),
                     true,
                     original.createdAt(),
-                    original.pendingApproval());
+                    original.pendingApproval(),
+                    original.refused());
         }
         String detail = record.status() == IdempotencyStatus.IN_PROGRESS
                 ? "The same Idempotency-Key is still in progress"
@@ -878,7 +885,7 @@ public class AskService {
     }
 
     /**
-     * 一次问答的终态记账（§4.2 的 qa_requests_total / qa_latency_seconds）。
+     * 一次问答的终态记账（qa_requests_total / qa_latency_seconds）。
      *
      * <p>{@code data == null} 表示请求在拿到结果之前就失败了——限流、校验、幂等冲突、上游异常
      * 都走这里，一律记 {@code FAILED}。这正是「按终态计数」的含义：失败率的分母必须包含全部

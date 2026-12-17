@@ -117,6 +117,17 @@ jobs:
           --health-interval 10s
           --health-timeout 5s
           --health-retries 10
+      redis:
+        # 预算 WATCH/MULTI 与工具限流 INCR 的并发语义只有真 Redis 能验证；
+        # 未提供该 service 时 tests/test_redis_contract.py 会整文件跳过。
+        image: redis:7-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
+        ports:
+          - "6379:6379"
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
     defaults:
       run:
         working-directory: ai-python
@@ -138,11 +149,21 @@ jobs:
         run: ruff check .
       - name: Ruff format check
         run: ruff format --check .
+      - name: mypy 类型检查（基线门禁）
+        # 基线登记在 scripts/mypy_baseline.json：错误总数或单文件错误数超出基线即失败。
+        run: |
+          pip install "mypy==2.5.0"
+          python ../scripts/check_mypy_baseline.py
       - name: Pytest with branch coverage and baseline threshold
         id: pytest
         env:
           DOCQA_TEST_PG_DSN: postgresql://docqa:docqa_test_pw@localhost:5432/docqa_test
+          DOCQA_TEST_REDIS_URL: redis://localhost:6379/0
         run: pytest -p no:warnings -q
+      - name: Coverage gate (per module, branch)
+        # 全局 50% 挡不住 agent/rag/eval 退化，这里是分模块分支覆盖门禁。
+        # 参数是 .coverage 所在目录：门禁自己渲染报告，不读 pytest-cov 那份会缺数据的 json。
+        run: python ../ops/check_module_coverage.py .
       - name: Upload Python coverage reports
         if: ${{ always() && steps.pytest.outcome == 'success' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -174,10 +195,10 @@ jobs:
               errors += int(suite.get("errors", 0))
               skipped += int(suite.get("skipped", 0))
           print(f"PG contract junit: tests={tests} failures={failures} errors={errors} skipped={skipped}")
-          if skipped > 0 or tests != 3 or failures + errors > 0:
-              print("PG contract gate FAILED: expected 3 PASS on real pgvector, got a skip/failure/error.", file=sys.stderr)
+          if skipped > 0 or tests != 5 or failures + errors > 0:
+              print("PG contract gate FAILED: expected 5 PASS on real pgvector, got a skip/failure/error.", file=sys.stderr)
               sys.exit(1)
-          print("PG contract gate OK: 3/3 passed on real pgvector PostgreSQL.")
+          print("PG contract gate OK: 5/5 passed on real pgvector PostgreSQL.")
           PY
       - name: Eval baseline gate (offline, no secrets)
         # 检索指标下限 + agent 治理用例，全部离线确定性；基线在 eval/baselines/*.json。
@@ -215,13 +236,17 @@ jobs:
           retention-days: 14
       - name: Build
         run: npm run build
+      - name: Install Playwright browser
+        run: npx playwright install --with-deps chromium
+      - name: Browser smoke + axe accessibility scan
+        run: npm run test:e2e
 
   # 新增跨服务 e2e job。无 if 条件 —— push main / PR / workflow_dispatch
   # 一律必跑，主分支当然在内。三条边界都用真实依赖与真实测试产物，不是恒真断言：
   #   1) Java↔Python 的 MQ 信封契约（ParseWorkerProtocolContractTest，真实 JUnit）；
   #   2) Python↔PG 的真实 SQL 契约（test_pg_contract.py + 真实 pgvector service）；
   #   3) Frontend↔Java 的 OpenAPI 契约漂移（真实 vitest）。
-  # 诚实边界：五个 Java 服务 + Python + MQ 的完整 HTTP 全链（含第二个真实租户）
+  # 诚实边界：四个 Java 服务 + Python + MQ 的完整 HTTP 全链（含第二个真实租户）
   # 仍是 scripts/e2e-dual-tenant-drill.sh 的本地演练，需要真实中间件；本 job 不
   # 假装已覆盖该全链，但把「三端各自全绿、跨进程边界却无人验证」的真空补上。
   cross-service-e2e:
@@ -287,8 +312,8 @@ jobs:
               errors += int(suite.get("errors", 0))
               skipped += int(suite.get("skipped", 0))
           print(f"cross-service PG boundary: tests={tests} failures={failures} errors={errors} skipped={skipped}")
-          if not suites or skipped > 0 or tests != 3 or failures + errors > 0:
-              print("跨服务 PG 边界失败：期望 3/3 真实执行通过。", file=sys.stderr)
+          if not suites or skipped > 0 or tests != 5 or failures + errors > 0:
+              print("跨服务 PG 边界失败：期望 5/5 真实执行通过。", file=sys.stderr)
               sys.exit(1)
           PY
 

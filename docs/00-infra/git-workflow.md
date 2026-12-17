@@ -17,7 +17,7 @@
 ```text
 feature/101-document-upload
 feature/107-rag-ask-contract
-feature/112-rrule-reminder
+feature/112-hybrid-retrieval
 ```
 
 规则：
@@ -69,7 +69,7 @@ git push -u origin feature/101-document-upload
 
 约束：
 
-- `scope` 使用模块名：`common`、`user`、`document`、`agent`、`reminder`、`audit`、`infra`、`frontend`。
+- `scope` 使用模块名：`common`、`user`、`document`、`agent`、`audit`、`infra`、`frontend`。
 - `subject` 使用祈使句、描述结果，不超过 72 个字符，不使用"update code""fix bug"这类无信息描述。
 - 一个提交只表达一个意图；格式化与业务改动分开提交。
 - 破坏性变更使用 `feat!:` 或 `fix!:`，并在 footer 写 `BREAKING CHANGE:` 及迁移方式。

@@ -132,7 +132,7 @@ public class LlmEgressPolicy {
     }
 
     /**
-     * 与 Python {@code is_forbidden_address} 对齐的私网/保留地址判定。
+     * Python {@code is_forbidden_address} 对齐的私网/保留地址判定。
      *
      * <p>JDK 的 {@code isSiteLocalAddress} 只覆盖 IPv4 的三段私网，不覆盖 IPv6 唯一本地
      * （fc00::/7）与 IPv4 的 0/8、100.64/10、240/4；这几段必须显式补上，

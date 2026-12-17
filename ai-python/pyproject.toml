@@ -55,6 +55,7 @@ dev = [
     "fakeredis>=2.24",
     "respx>=0.21",
     "ruff>=0.7",
+    "mypy>=1.11",
 ]
 
 [project.scripts]
@@ -71,17 +72,29 @@ asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 testpaths = ["tests"]
 pythonpath = ["src"]
-addopts = "-q --cov=docqa_ai --cov-branch --cov-report=term-missing --cov-report=xml --cov-report=html --cov-fail-under=50"
+addopts = "-q --cov=docqa_ai --cov-branch --cov-report=term-missing --cov-report=xml --cov-report=html --cov-fail-under=75"
 
 [tool.coverage.run]
 source = ["docqa_ai"]
 relative_files = true
+branch = true
+# 与 AgentFlow 一致锁定 C tracer：Python 3.14 的 sys.monitoring 内核会丢分支
+# 事件，让覆盖率闸门结果不可复现。
+core = "ctrace"
 
 [tool.coverage.xml]
 output = "coverage.xml"
 
 [tool.coverage.html]
 directory = "htmlcov"
+
+[tool.mypy]
+python_version = "3.12"
+files = ["src/docqa_ai"]
+ignore_missing_imports = true
+# pydantic-settings 的 BaseSettings 子类在实例化时接受 _env_file 等内部参数，
+# 不开插件会对每处 Settings(...) 误报 unexpected keyword argument。
+plugins = "pydantic.mypy"
 
 [tool.ruff]
 line-length = 120
@@ -94,3 +107,5 @@ ignore = ["B008"]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["B011"]
+# 语料生成脚本里是成段的中文题干与答案字符串，超长行无法再折行。
+"scripts/build_corpus_v3.py" = ["E501"]

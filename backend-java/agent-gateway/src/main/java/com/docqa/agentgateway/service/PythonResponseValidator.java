@@ -82,6 +82,12 @@ public class PythonResponseValidator {
 
         List<Citation> citations = validateCitations(response.citations(), documents);
         validateBudgetSnapshot(response, budget);
+        if (response.refused() && !citations.isEmpty()) {
+            throw violation("refused answer must not carry citations");
+        }
+        if (response.refused() && !"LOW_CONFIDENCE".equals(response.budgetStatus())) {
+            throw violation("refused answer must use LOW_CONFIDENCE budget status");
+        }
 
         List<com.docqa.agentgateway.dto.AuditEvent> auditEvents = auditEventValidator.validateResponse(
                 response.auditEvents(),
@@ -90,7 +96,8 @@ public class PythonResponseValidator {
                 conversationId);
 
         String effectiveBudgetStatus = effectiveBudgetStatus(response, citations);
-        return new ValidatedAnswer(citations, auditEvents, effectiveBudgetStatus);
+        boolean refused = response.refused() || "LOW_CONFIDENCE".equals(effectiveBudgetStatus);
+        return new ValidatedAnswer(citations, auditEvents, effectiveBudgetStatus, refused);
     }
 
     private void validateBudgetSnapshot(PythonAskResponse response, BudgetSnapshot budget) {

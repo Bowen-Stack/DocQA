@@ -172,7 +172,7 @@ onMounted(() => {
     >
       <p class="error-text">
         确认开启 Kill Switch？开启后所有新的问答请求返回 503 AGT-UPSTREAM-003；
-        登录、文档、提醒与审计查询不受影响。网关本地缓存 30 秒、Python 侧缓存 5 秒，
+        登录、文档与审计查询不受影响。网关本地缓存 30 秒、Python 侧缓存 5 秒，
         因此各实例最长 30 秒内收敛，不是「瞬时全停」。
       </p>
       <div class="admin__toolbar">

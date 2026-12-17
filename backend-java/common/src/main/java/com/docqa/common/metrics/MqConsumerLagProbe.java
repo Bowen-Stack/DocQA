@@ -11,10 +11,10 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * 消费者 lag 探针（{@code 指标口径文档} §4.2 的 {@code docqa_mq_consumer_lag_messages}）。
+ * 消费者 lag 探针（{@code 指标口径文档} {@code docqa_mq_consumer_lag_messages}）。
  *
  * <p><b>为什么自带线程池而不是 {@code @Scheduled}</b>：Spring 的默认调度器是
- * {@code ThreadPoolTaskScheduler}，默认池大小 1，且本项目已经有其他定时任务在用（提醒扫描、
+ * {@code ThreadPoolTaskScheduler}，默认池大小 1，且本项目已经有其他定时任务在用（例如
  * 审计 outbox relay）。{@code examineConsumeStats} 是同步 RPC，broker 慢的时候会把整个调度器
  * 占住——这正是 {@code -M1} 暴露过的形态（两个不相干的定时任务共用一个小池子，一个慢
  * 全拖死）。观测设施不该有能力拖慢业务线程，所以这里起一个只有自己的、daemon 的单线程调度器。
@@ -25,7 +25,7 @@ import org.slf4j.LoggerFactory;
  *
  * <p><b>异常必须就地吞掉</b>：{@code scheduleWithFixedDelay} 的任务一旦抛出未捕获异常，
  * 后续轮次会被静默取消（{@code ScheduledFuture} 变完成态，日志里只有一条堆栈），表现为
- * 「探针上了线，跑了几小时后再也不更新」。因此 {@link #pollQuietly()} 兜住 {@code Throwable}。
+ * 「探针上了线，跑了几小时后再也不更新」。因此 {@link #pollQuietly} 兜住 {@code Throwable}。
  */
 public final class MqConsumerLagProbe implements AutoCloseable {
 

@@ -36,6 +36,8 @@ class ToolSpec:
     source: str
     description: str
     input_hint: str
+    # 可选 JSON Schema（MCP 工具发现时带回）；有则用于入参运行时校验与 planner 工具声明。
+    input_schema: dict[str, object] | None = None
 
 
 class Tool(Protocol):

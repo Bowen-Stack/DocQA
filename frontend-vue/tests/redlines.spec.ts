@@ -67,37 +67,6 @@ const CONTRACT_TARGET_IDENTITY = [
   },
 ];
 
-/**
- * 取出 `import { a, type B } from '<spec>'` 里的说明符名（跨行声明一并覆盖，`type` 前缀剥掉）。
- */
-function importSpecifiers(text: string, specPattern: RegExp): string[] {
-  const names: string[] = [];
-  for (const match of text.matchAll(/import\s*(?:type\s*)?\{([^}]+)\}\s*from\s*(['"])([^'"]+)\2/g)) {
-    if (!specPattern.test(match[3] ?? '')) {
-      continue;
-    }
-    for (const raw of (match[1] ?? '').split(',')) {
-      const name = raw.trim().replace(/^type\s+/, '').trim();
-      if (name !== '') {
-        names.push(name);
-      }
-    }
-  }
-  return names;
-}
-
-/** `src/api/http.ts` 导出的传输动词；模块路径可能是 `./http` 或 `../api/http`。 */
-const HTTP_SPEC = /(^|\/)http$/;
-const HTTP_VERBS = ['get', 'post', 'postWithTrace', 'postFormWithTrace', 'postNoContent', 'put', 'patch', 'deleteNoContent'];
-
-/** 某个文件从 http 层引用的动词，排序后返回。 */
-function verbsUsedFrom(file: string): string[] {
-  const verbs = importSpecifiers(readFileSync(join(ROOT, file), 'utf8'), HTTP_SPEC).filter((name) =>
-    HTTP_VERBS.includes(name),
- );
-  return [...verbs].sort();
-}
-
 function sourceFiles(dir: string): string[] {
   return readdirSync(dir).flatMap((entry) => {
     const absolute = join(dir, entry);
@@ -120,7 +89,7 @@ function hits(files: string[], needles: string[]): string[] {
 }
 
 /**
- *  的判据来源：dev 服务器只按 `BACKENDS` 的 context 前缀匹配请求，少一条不报错、
+ * 判据来源：dev 服务器只按 `BACKENDS` 的 context 前缀匹配请求，少一条不报错、
  * 而是走 SPA fallback 返回 `index.html`，页面于是拿到 HTML 却只表现为「请求失败」。
  * 所以这里要的不是「代理里有哪些前缀」，而是「前端调用过哪些前缀」——后者只能从调用点导出。
  */
@@ -210,7 +179,7 @@ describe('红线扫描', () => {
     const tags = scripts.map((script) =>
       [...script.attributes].map((attr) => `${attr.name}="${attr.value}"`).join(' ')
     );
-    // CT-7：config.js 是唯一允许的非 module 脚本（运行时配置必须在应用代码之前注入），
+    // config.js 是唯一允许的非 module 脚本（运行时配置必须在应用代码之前注入），
     // 且用相对地址引用，才能随相对 base 挂在任意子路径。它不执行任何内联代码，
     // 只设置 window.__APP_CONFIG__，因此不违反「禁止内联脚本 / script-src 'self'」这两条红线。
     const runtimeTags = tags.filter((attrs) => !attrs.includes('type="module"'));
@@ -229,12 +198,12 @@ describe('红线扫描', () => {
     const csp = /content="([^"]*)"/.exec(cspMeta)?.[1] ?? '';
     expect(csp).toContain("script-src 'self'");
     expect(/script-src[^;]*unsafe-inline/.test(csp)).toBe(false);
-    // CT-5：style-src 的 unsafe-inline 与 connect-src 的两个 dev HMR websocket 白名单已移除。
+    // style-src 的 unsafe-inline 与 connect-src 的两个 dev HMR websocket 白名单已移除。
     expect(/style-src[^;]*unsafe-inline/.test(csp)).toBe(false);
     expect(/connect-src[^;]*ws:/.test(csp)).toBe(false);
   });
 
-  it('delegates frame-ancestors, nosniff and HSTS to the hosting layer (CT-5)', () => {
+  it('delegates frame-ancestors, nosniff and HSTS to the hosting layer', () => {
     // meta 形式不支持 frame-ancestors / HSTS，必须由响应头下发；这里对账样例的实际内容，
     // 而不是只断言文件存在——否则「加了空文件」也能骗过这条红线。
     const sample = readFileSync(join(ROOT, 'nginx.conf.example'), 'utf8');
@@ -246,7 +215,7 @@ describe('红线扫描', () => {
     expect(hosting).toContain('Strict-Transport-Security');
   });
 
-  it('keeps the storage bucket out of build-time constants (CT-7)', () => {
+  it('keeps the storage bucket out of build-time constants', () => {
     const documents = readFileSync(join(ROOT, 'src/api/documents.ts'), 'utf8');
     expect(documents).not.toContain('import.meta.env.VITE_MINIO_BUCKET');
     const runtime = readFileSync(join(ROOT, 'src/config/runtime.ts'), 'utf8');
@@ -255,7 +224,7 @@ describe('红线扫描', () => {
     expect(readFileSync(join(ROOT, 'public/config.js'), 'utf8')).toContain('storageBucket');
   });
 
-  it('injects build.base and pins the no-store / immutable hosting policy (CT-8)', () => {
+  it('injects build.base and pins the no-store / immutable hosting policy', () => {
     const config = readFileSync(join(ROOT, 'vite.config.ts'), 'utf8');
     expect(config).toContain('VITE_APP_BASE');
     const sample = readFileSync(join(ROOT, 'nginx.conf.example'), 'utf8');
@@ -265,13 +234,13 @@ describe('红线扫描', () => {
     expect(sample).toContain('/assets/');
   });
 
-  it('keeps the dev proxy pointed only at the four Java services and the object storage', () => {
+  it('keeps the dev proxy pointed only at the three Java services and the object storage', () => {
     const config = readFileSync(join(ROOT, 'vite.config.ts'), 'utf8');
     expect(config).not.toContain(':8000');
     expect(config).not.toContain('/agent/');
     expect(config).toContain('127.0.0.1:8081');
     expect(config).toContain('127.0.0.1:8082');
-    expect(config).toContain('127.0.0.1:8083');
+    expect(config).not.toContain(':8083');
     expect(config).toContain('127.0.0.1:8080');
     expect(config).toContain('127.0.0.1:9000');
   });
@@ -289,7 +258,7 @@ describe('红线扫描', () => {
   });
 
   it('keeps the dev proxy, runtime default and shipped config on the same bucket', () => {
-    // CT-7：默认桶名不再烘焙进产物，改为「运行时配置 + dev 代理」两处声明。
+    // 默认桶名不再烘焙进产物，改为「运行时配置 + dev 代理」两处声明。
     // 三方（vite dev 代理 / runtime.ts 默认 / public/config.js 默认值）必须逐字一致，
     // 否则本地开发的分片 PUT 会被白名单判为非法、而生产却正常——这类偏差只会在 dev 暴露。
     const config = readFileSync(join(ROOT, 'vite.config.ts'), 'utf8');
@@ -336,39 +305,4 @@ describe('红线扫描', () => {
     }
   });
 
-  it('keeps the reminder and notification surfaces on the contract verbs', () => {
-    // 契约 2.5.0 在这两个模块上只给三种动词：看板与通知列表 GET，创建/课表预览导入/标记已读 POST，
-    // 状态机 PATCH（该操作面自 2.3.0 引入状态机以来未变）。没有改标题（PUT）也没有删除（DELETE），
-    // 因此这两个出口一旦出现在下面两张表里就是越界。
-    const apiVerbs: Record<string, string[]> = {
-      'src/api/reminders.ts': ['get', 'patch', 'postFormWithTrace', 'postWithTrace'],
-      'src/api/notifications.ts': ['get', 'post'],
-    };
-    for (const [file, expected] of Object.entries(apiVerbs)) {
-      expect(verbsUsedFrom(file), `${file} 使用的传输动词与契约给出的操作面不符`).toEqual(
-        [...expected].sort(),
-     );
-    }
-
-    // 视图、组件与 store 一律经 api 层发请求：绕过它就会绕过「幂等键绑定 reminderId|status|version」这一处实现。
-    const consumers = [
-      'src/stores/reminders.ts',
-      'src/stores/notifications.ts',
-      'src/stores/scheduleImport.ts',
-      'src/components/ScheduleImportPanel.vue',
-      'src/components/NotificationPanel.vue',
-      'src/views/RemindersView.vue',
-    ];
-    const offenders = consumers
-      .filter((file) => verbsUsedFrom(file).length > 0)
-      .map((file) => `${file} -> ${verbsUsedFrom(file).join(', ')}`);
-    expect(offenders, `这些模块直接引用了传输动词，请求应当只经 src/api/ 发出：${offenders.join(' | ')}`).toEqual([]);
-  });
-
-  it('leaves recurrence expansion to the Java calculator', () => {
-    // 前端只做输入格式预检，不重实现 RRULE 展开，也不因此多一个依赖。
-    expect(readFileSync(join(ROOT, 'package.json'), 'utf8')).not.toContain('rrule');
-    const store = readFileSync(join(ROOT, 'src/stores/reminders.ts'), 'utf8');
-    expect(store).not.toContain('UNTIL');
-  });
 });

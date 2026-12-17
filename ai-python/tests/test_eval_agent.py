@@ -21,7 +21,7 @@ from docqa_ai.eval.runner import baseline_violations, main, run_eval, update_bas
 
 def test_agent_suite_all_cases_pass() -> None:
     payload = asyncio.run(run_agent_eval())
-    assert payload["case_count"] == 8
+    assert payload["case_count"] == 9
     assert payload["pass_rate"] == 1.0
     for case in payload["cases"]:
         assert case["passed"], f"{case['case_id']}: {case['detail']}"
@@ -35,6 +35,7 @@ def test_agent_suite_locks_governance_outcomes() -> None:
     assert "AGT-VALIDATION-003" in details["pii_blocked"]
     assert "AGT-UPSTREAM-003" in details["kill_switch"]
     assert "TOOL_EXECUTED + AGENT_COMPLETED" in details["tool_then_final_audit"]
+    assert "refused=True" in details["low_confidence_refusal"]
 
 
 def test_agent_baseline_check_is_green() -> None:

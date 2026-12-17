@@ -5,6 +5,23 @@
 
 ## [Unreleased]
 
+### Security
+
+- 内部 HMAC 签名规范串纳入原始查询串（`method/path/query/timestamp/nonce/sha256(body)`），Java 网关与 Python 数据面同步；网关与数据面必须同版本部署。
+
+### Changed
+
+- 移除提醒、通知与课表导入域（接口契约 `3.0.0`）：删除 `reminder-service` 模块与网关路由、前端相关页面/状态/接口、
+  提醒域接口与业务表授权（历史 Flyway 迁移与需求/设计记录保留并标注），并同步清理活跃文档与运维脚本。
+- RAG 图臂配置复用服务侧 `DOCQA_AI_LLM_*` 与 `DOCQA_AI_AGENT_GRAPH_*`：`agentic` / `langchain` 启动期校验 provider 与凭据，
+  不再读取评测面 `DOCQA_ANSWER_*`；RAG 两臂每次 LLM 外呼前接入实验账本与每请求 token 预算，额度拒绝或超限映射为预算耗尽响应。
+
+### Fixed
+
+- 评测引用指标明确为 gold-answer grounded 确定性检索地基指标：新增 `gold_answer_citation_support_rate` /
+  `gold_answer_citation_checked_count`，保留 `citation_support_rate` / `citation_checked_count` 兼容键；
+  0.72 阈值标注为同集观察工作点，不作跨数据集泛化门禁。
+
 ## [2.2.2] - 2026-12-02
 
 ### Security

@@ -201,55 +201,7 @@ public enum ErrorCode {
             HttpStatus.SERVICE_UNAVAILABLE,
             "audit-unavailable",
             "Audit unavailable",
-            "审计存储暂不可用，本次回答未返回，请稍后重试。"),
-    REM_VALIDATION_001(
-            "REM-VALIDATION-001",
-            HttpStatus.UNPROCESSABLE_ENTITY,
-            "reminder-validation",
-            "Reminder rule validation failed",
-            "RRULE 或时区非法，请检查后重试。"),
-    REM_CONFLICT_001(
-            "REM-CONFLICT-001",
-            HttpStatus.CONFLICT,
-            "reminder-conflict",
-            "Reminder idempotency conflict",
-            "同一 Idempotency-Key 已用于不同请求。"),
-    REM_VALIDATION_002(
-            "REM-VALIDATION-002",
-            HttpStatus.PAYLOAD_TOO_LARGE,
-            "schedule-too-large",
-            "Schedule file too large",
-            "课表文件不能超过 2 MiB。"),
-    REM_VALIDATION_003(
-            "REM-VALIDATION-003",
-            HttpStatus.UNSUPPORTED_MEDIA_TYPE,
-            "schedule-content-type",
-            "Unsupported schedule content type",
-            "课表文件必须是 ICS 文本（text/calendar 或 application/octet-stream）。"),
-    REM_CONFLICT_002(
-            "REM-CONFLICT-002",
-            HttpStatus.CONFLICT,
-            "schedule-source-conflict",
-            "Schedule source conflict",
-            "同一课程的导入请求正在进行，请稍后重试。"),
-    REM_NOT_FOUND_001(
-            "REM-NOT_FOUND-001",
-            HttpStatus.NOT_FOUND,
-            "reminder-not-found",
-            "Reminder not found",
-            "提醒不存在。"),
-    REM_CONFLICT_003(
-            "REM-CONFLICT-003",
-            HttpStatus.CONFLICT,
-            "reminder-version-conflict",
-            "Reminder version conflict",
-            "提醒已被更新，请刷新后重试。"),
-    REM_CONFLICT_004(
-            "REM-CONFLICT-004",
-            HttpStatus.CONFLICT,
-            "reminder-state-transition",
-            "Reminder state transition conflict",
-            "该提醒当前状态不允许此变更。");
+            "审计存储暂不可用，本次回答未返回，请稍后重试。");
 
     private static final Map<String, ErrorCode> BY_CODE = Arrays.stream(values())
             .collect(Collectors.toUnmodifiableMap(ErrorCode::code, Function.identity()));

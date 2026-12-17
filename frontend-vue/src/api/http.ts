@@ -224,15 +224,6 @@ export function postWithTrace<T>(
 }
 
 /**
- * `multipart/form-data` 提交（契约上唯一的 multipart 操作面：ICS 课表导入）。
- * 这里**不设** `Content-Type`：手写 `multipart/form-data` 会丢掉浏览器生成的 `boundary`，
- * 服务端连信封都解不开，只能拿到 415。
- */
-export function postFormWithTrace<T>(path: string, form: FormData, idempotencyKey?: string): Promise<Traced<T>> {
-  return requestWithTrace<T>({ method: 'post', url: path, data: form, headers: keyHeaders(idempotencyKey) });
-}
-
-/**
  * 无响应体的写接口（204）。`bearerToken` 用于登出：本地会话已经先清空，
  * 但服务端仍需要它来吊销这一个 `jti`。
  */

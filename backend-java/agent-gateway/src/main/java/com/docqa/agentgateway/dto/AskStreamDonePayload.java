@@ -18,6 +18,7 @@ public record AskStreamDonePayload(
         boolean cacheHit,
         boolean idempotentReplay,
         Instant createdAt,
+        boolean refused,
         String traceId) {
 
     public static AskStreamDonePayload of(AskData data, String traceId) {
@@ -34,6 +35,7 @@ public record AskStreamDonePayload(
                 data.cacheHit(),
                 data.idempotentReplay(),
                 data.createdAt(),
+                data.refused(),
                 traceId);
     }
 }

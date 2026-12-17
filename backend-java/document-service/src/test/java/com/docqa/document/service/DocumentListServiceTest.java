@@ -214,8 +214,8 @@ class DocumentListServiceTest {
                 .extracting("errorCode")
                 .isEqualTo(ErrorCode.COM_VALIDATION_001);
 
-        String reminderStyleToken = KeysetCursor.of(null, USER_ID).encode();
-        assertThatThrownBy(() -> documentService.list(USER_ID, null, null, null, reminderStyleToken, 20))
+        String nonCanonicalToken = KeysetCursor.of(null, USER_ID).encode();
+        assertThatThrownBy(() -> documentService.list(USER_ID, null, null, null, nonCanonicalToken, 20))
                 .isInstanceOf(BusinessException.class)
                 .extracting("errorCode")
                 .isEqualTo(ErrorCode.COM_VALIDATION_001);

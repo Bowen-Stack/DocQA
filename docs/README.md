@@ -24,6 +24,8 @@
 | [tdd.md](01-requirements/tdd.md) | 测试驱动开发计划 |
 | [uml.md](01-requirements/uml.md) | 用例图、时序图与领域模型 |
 
+> **ADR 索引**：[adr-eval-protocol.md](02-design/adr-eval-protocol.md)（检索/评测口径，v2.1 单一事实源为 eval-protocol.md）。
+
 ## 02-design · 设计
 
 | 文档 | 内容 |
@@ -36,6 +38,8 @@
 | [retrieval-eval.md](02-design/retrieval-eval.md) | 检索质量评估 harness（Recall@k / MRR / nDCG@k 离线回归） |
 | [retrieval-golden-set.md](02-design/retrieval-golden-set.md) | 可溯源语料黄金集设计与覆盖说明 |
 | [performance-baseline.md](02-design/performance-baseline.md) | 本地离线检索压测基线与复现方法 |
+| [rag-closed-loop-protocol.md](02-design/rag-closed-loop-protocol.md) | S4 Agentic RAG 闭环预注册对照（baseline vs 闭环，含 keep 判定与边界） |
+| [rag-three-arm-protocol.md](02-design/rag-three-arm-protocol.md) | S5 三臂预注册对照（baseline / agentic / langchain），组件层替换保真判定 |
 | [migration-comment-codes.md](02-design/migration-comment-codes.md) | 历史迁移注释代号索引（仅供追溯） |
 
 ## 其他

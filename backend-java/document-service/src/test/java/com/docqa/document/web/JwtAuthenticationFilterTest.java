@@ -10,8 +10,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.docqa.common.error.BusinessException;
 import com.docqa.common.error.ErrorCode;
 import com.docqa.common.tenant.TenantContext;
-import com.docqa.document.service.AuthenticatedUser;
-import com.docqa.document.service.JwtAuthenticator;
+import com.docqa.common.security.AuthenticatedUser;
+import com.docqa.common.security.JwtAuthenticator;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -115,7 +115,7 @@ class JwtAuthenticationFilterTest {
     @Test
     void pathsOutsideTheDocumentsPrefixAreFiltered() throws Exception {
         when(jwtAuthenticator.authenticateIdentity(null)).thenThrow(new BusinessException(ErrorCode.USR_AUTH_001));
-        MockHttpServletRequest request = apiRequest("GET", "/api/v1/reminders");
+        MockHttpServletRequest request = apiRequest("GET", "/api/v1/other-business-prefix");
         MockHttpServletResponse response = new MockHttpServletResponse();
         MockFilterChain chain = new MockFilterChain();
 

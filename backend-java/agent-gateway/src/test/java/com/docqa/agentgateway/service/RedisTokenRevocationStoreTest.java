@@ -3,6 +3,7 @@ package com.docqa.agentgateway.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.when;
 
+import com.docqa.common.security.TokenRevocationStore;
 import java.time.Instant;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;

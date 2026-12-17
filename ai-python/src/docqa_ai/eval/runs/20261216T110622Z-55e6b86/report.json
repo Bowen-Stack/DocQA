@@ -1,0 +1,332 @@
+{
+  "suite": "three_arm",
+  "protocol": "docs/02-design/rag-three-arm-protocol.md",
+  "model": "qwen-plus",
+  "top_k": 5,
+  "store": "pg",
+  "table": "chunk_embedding_1024_text_embedding_v4",
+  "catalog_version": "2.1",
+  "catalog_verification": {
+    "verified": 56,
+    "total": 56,
+    "verified_ratio": 1.0,
+    "machine_prelabeled_majority": false
+  },
+  "params": {
+    "support_threshold": 0.72,
+    "max_rounds": 2,
+    "top_k": 5,
+    "on_insufficient": "answer",
+    "answer_model": "qwen-plus",
+    "answer_temperature": 0
+  },
+  "baseline": {
+    "query_count": 48,
+    "negative_query_count": 8,
+    "recall_at_k": {
+      "1": 0.8125,
+      "3": 0.9583,
+      "5": 0.9583
+    },
+    "mrr": 0.9236,
+    "ndcg_at_k": {
+      "1": 0.8542,
+      "3": 0.9212,
+      "5": 0.9212
+    },
+    "full_evidence_at_5_count": 44,
+    "full_evidence_at_5_rate": 0.9167,
+    "by_question_type": {
+      "hard_negative": {
+        "query_count": 2,
+        "recall_at_1": 0.5,
+        "recall_at_3": 0.75,
+        "recall_at_5": 0.75,
+        "mrr": 0.6666,
+        "ndcg_at_5": 0.6533,
+        "full_evidence_at_5_count": 1,
+        "full_evidence_at_5_rate": 0.5
+      },
+      "multi_hop": {
+        "query_count": 6,
+        "recall_at_1": 0.3333,
+        "recall_at_3": 0.75,
+        "recall_at_5": 0.75,
+        "mrr": 0.8333,
+        "ndcg_at_5": 0.7311,
+        "full_evidence_at_5_count": 3,
+        "full_evidence_at_5_rate": 0.5
+      },
+      "single_hop": {
+        "query_count": 34,
+        "recall_at_1": 0.9118,
+        "recall_at_3": 1.0,
+        "recall_at_5": 1.0,
+        "mrr": 0.9559,
+        "ndcg_at_5": 0.9674,
+        "full_evidence_at_5_count": 34,
+        "full_evidence_at_5_rate": 1.0
+      },
+      "table": {
+        "query_count": 6,
+        "recall_at_1": 0.8333,
+        "recall_at_3": 1.0,
+        "recall_at_5": 1.0,
+        "mrr": 0.9167,
+        "ndcg_at_5": 0.9385,
+        "full_evidence_at_5_count": 6,
+        "full_evidence_at_5_rate": 1.0
+      }
+    },
+    "refusal_accuracy": 1.0,
+    "missed_negative_ids": [],
+    "false_refusal_count": 0,
+    "false_refusal_rate": 0.0,
+    "false_refusal_ids": [],
+    "citation_support_rate": 0.9362,
+    "citation_checked_count": 47,
+    "invalid_citation_ids": [
+      "q-mh-3"
+    ],
+    "dropped_citation_count": 0,
+    "error_ids": [],
+    "rounds": {
+      "mean": 0.0,
+      "max": 0,
+      "multi_round_count": 0
+    },
+    "uncertain_count": 0,
+    "latency_ms": {
+      "p50": 1114.6,
+      "p95": 2760.9,
+      "retrieval_p50": 86.5,
+      "retrieval_p95": 109.6
+    }
+  },
+  "agentic": {
+    "query_count": 48,
+    "negative_query_count": 8,
+    "recall_at_k": {
+      "1": 0.7917,
+      "3": 0.9792,
+      "5": 0.9896
+    },
+    "mrr": 0.9271,
+    "ndcg_at_k": {
+      "1": 0.8542,
+      "3": 0.9314,
+      "5": 0.9363
+    },
+    "full_evidence_at_5_count": 47,
+    "full_evidence_at_5_rate": 0.9792,
+    "by_question_type": {
+      "hard_negative": {
+        "query_count": 2,
+        "recall_at_1": 0.75,
+        "recall_at_3": 1.0,
+        "recall_at_5": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_5": 1.0,
+        "full_evidence_at_5_count": 2,
+        "full_evidence_at_5_rate": 1.0
+      },
+      "multi_hop": {
+        "query_count": 6,
+        "recall_at_1": 0.4167,
+        "recall_at_3": 0.8333,
+        "recall_at_5": 0.9167,
+        "mrr": 0.9167,
+        "ndcg_at_5": 0.8595,
+        "full_evidence_at_5_count": 5,
+        "full_evidence_at_5_rate": 0.8333
+      },
+      "single_hop": {
+        "query_count": 34,
+        "recall_at_1": 0.8235,
+        "recall_at_3": 1.0,
+        "recall_at_5": 1.0,
+        "mrr": 0.9118,
+        "ndcg_at_5": 0.9349,
+        "full_evidence_at_5_count": 34,
+        "full_evidence_at_5_rate": 1.0
+      },
+      "table": {
+        "query_count": 6,
+        "recall_at_1": 1.0,
+        "recall_at_3": 1.0,
+        "recall_at_5": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_5": 1.0,
+        "full_evidence_at_5_count": 6,
+        "full_evidence_at_5_rate": 1.0
+      }
+    },
+    "refusal_accuracy": 1.0,
+    "missed_negative_ids": [],
+    "false_refusal_count": 0,
+    "false_refusal_rate": 0.0,
+    "false_refusal_ids": [],
+    "citation_support_rate": 0.9574,
+    "citation_checked_count": 47,
+    "invalid_citation_ids": [],
+    "dropped_citation_count": 0,
+    "error_ids": [],
+    "rounds": {
+      "mean": 2.0,
+      "max": 2,
+      "multi_round_count": 56
+    },
+    "uncertain_count": 56,
+    "latency_ms": {
+      "p50": 3684.3,
+      "p95": 6047.8,
+      "retrieval_p50": 243.3,
+      "retrieval_p95": 427.2
+    }
+  },
+  "langchain": {
+    "query_count": 48,
+    "negative_query_count": 8,
+    "recall_at_k": {
+      "1": 0.7917,
+      "3": 0.9792,
+      "5": 0.9896
+    },
+    "mrr": 0.9271,
+    "ndcg_at_k": {
+      "1": 0.8542,
+      "3": 0.9314,
+      "5": 0.9363
+    },
+    "full_evidence_at_5_count": 47,
+    "full_evidence_at_5_rate": 0.9792,
+    "by_question_type": {
+      "hard_negative": {
+        "query_count": 2,
+        "recall_at_1": 0.75,
+        "recall_at_3": 1.0,
+        "recall_at_5": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_5": 1.0,
+        "full_evidence_at_5_count": 2,
+        "full_evidence_at_5_rate": 1.0
+      },
+      "multi_hop": {
+        "query_count": 6,
+        "recall_at_1": 0.4167,
+        "recall_at_3": 0.8333,
+        "recall_at_5": 0.9167,
+        "mrr": 0.9167,
+        "ndcg_at_5": 0.8595,
+        "full_evidence_at_5_count": 5,
+        "full_evidence_at_5_rate": 0.8333
+      },
+      "single_hop": {
+        "query_count": 34,
+        "recall_at_1": 0.8529,
+        "recall_at_3": 1.0,
+        "recall_at_5": 1.0,
+        "mrr": 0.9265,
+        "ndcg_at_5": 0.9457,
+        "full_evidence_at_5_count": 34,
+        "full_evidence_at_5_rate": 1.0
+      },
+      "table": {
+        "query_count": 6,
+        "recall_at_1": 0.8333,
+        "recall_at_3": 1.0,
+        "recall_at_5": 1.0,
+        "mrr": 0.9167,
+        "ndcg_at_5": 0.9385,
+        "full_evidence_at_5_count": 6,
+        "full_evidence_at_5_rate": 1.0
+      }
+    },
+    "refusal_accuracy": 1.0,
+    "missed_negative_ids": [],
+    "false_refusal_count": 0,
+    "false_refusal_rate": 0.0,
+    "false_refusal_ids": [],
+    "citation_support_rate": 0.9574,
+    "citation_checked_count": 47,
+    "invalid_citation_ids": [
+      "q-mh-3"
+    ],
+    "dropped_citation_count": 1,
+    "error_ids": [],
+    "rounds": {
+      "mean": 2.0,
+      "max": 2,
+      "multi_round_count": 56
+    },
+    "uncertain_count": 56,
+    "latency_ms": {
+      "p50": 3596.1,
+      "p95": 6253.0,
+      "retrieval_p50": 246.8,
+      "retrieval_p95": 357.3
+    }
+  },
+  "comparison_baseline_vs_agentic": {
+    "primary_improved": true,
+    "improvements": [
+      "multi_hop full-evidence@5 3->5",
+      "multi_hop nDCG@5 0.7311->0.8595"
+    ],
+    "regressions": [],
+    "keep": true
+  },
+  "comparison_agentic_vs_langchain": {
+    "primary_improved": false,
+    "improvements": [],
+    "regressions": [],
+    "keep": false
+  },
+  "decision": {
+    "keep_langchain": true,
+    "rule": "预注册 §6：langchain 主终点不低于 agentic、R@5 不回归、误拒≤0.10",
+    "regressions": []
+  },
+  "cost": {
+    "by_tag": {
+      "baseline_answer": {
+        "calls": 56,
+        "prompt_tokens": 37793,
+        "completion_tokens": 2566,
+        "failures": 0
+      },
+      "langchain_answer": {
+        "calls": 56,
+        "prompt_tokens": 38424,
+        "completion_tokens": 2586,
+        "failures": 0
+      },
+      "loop_answer": {
+        "calls": 56,
+        "prompt_tokens": 38437,
+        "completion_tokens": 2508,
+        "failures": 0
+      },
+      "rewrite": {
+        "calls": 112,
+        "prompt_tokens": 60754,
+        "completion_tokens": 4458,
+        "failures": 0
+      },
+      "understand": {
+        "calls": 112,
+        "prompt_tokens": 31946,
+        "completion_tokens": 3098,
+        "failures": 0
+      }
+    },
+    "total": {
+      "calls": 392,
+      "prompt_tokens": 207354,
+      "completion_tokens": 15216,
+      "total_tokens": 222570
+    },
+    "note": "取接口返回的真实 usage，非估算"
+  },
+  "git_sha": "55e6b86"
+}

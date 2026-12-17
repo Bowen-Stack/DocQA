@@ -219,7 +219,7 @@ class RetrievalService:
     ) -> RetrievalResult:
         """检索入口：只做计时外壳，真正的流程在 `_retrieve`。
 
-        `result` 取值收敛为四个（`OK` / `FALLBACK` / `EMPTY` / `ERROR`）：§4.3 的「RAG 慢查询」
+        `result` 取值收敛为四个（`OK` / `FALLBACK` / `EMPTY` / `ERROR`）：「RAG 慢查询」
         要按**是否走了降级通道**分别设阈值，混在一个标签里会被词法/重排回退稀释。
         `index_version` 只取首个作用域——跨作用域时多文档版本本就可能不同，取全量会让
         该标签的取值集合随文档数膨胀（这是唯一一处有意的有损折叠）。
@@ -269,8 +269,11 @@ class RetrievalService:
             span.set_attribute("retrieval.top_k", output_limit)
             span.set_attribute("retrieval.scope_count", len(scopes))
             embedding = await self._embed(question, deadline)
-            vector_hits = await self._search_vector(embedding, scopes, candidate_limit, tenant_id)
-            lexical = await self._search_lexical(question, scopes, candidate_limit, deadline, tenant_id)
+            # 向量与词法两路互不依赖，并行发出：串行会让延迟变成两路之和。
+            vector_hits, lexical = await asyncio.gather(
+                self._search_vector(embedding, scopes, candidate_limit, tenant_id),
+                self._search_lexical(question, scopes, candidate_limit, deadline, tenant_id),
+            )
             with self._tracer.start_as_current_span("retrieval.fuse") as fuse_span:
                 fuse_span.set_attribute("fusion_rrf_k", self._fusion_rrf_k)
                 fuse_span.set_attribute("vector.candidate_count", len(vector_hits))

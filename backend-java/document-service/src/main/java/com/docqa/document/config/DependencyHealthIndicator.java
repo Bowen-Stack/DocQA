@@ -18,7 +18,7 @@ import org.springframework.boot.actuate.health.HealthIndicator;
  *
  * <p>探测在调用时（而非启动时）执行，并用独立 daemon 线程 + 超时包裹：下游 TCP 半开连接
  * 不能拖住 health endpoint，探针建连也不能把服务启动卡死。失败只回显异常类型，不打 URL /
- * 凭据 / 堆栈（§4.3 结构化日志脱敏）。
+ * 凭据 / 堆栈（结构化日志脱敏）。
  */
 public final class DependencyHealthIndicator implements HealthIndicator, AutoCloseable {
 

@@ -9,19 +9,18 @@ import java.nio.file.Path;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 
-/** 方案 4.2 步 4：三份 Fingerprints 必须只剩薄委托，算法实现单一来源在 common。 */
+/** 各服务 Fingerprints 必须只剩薄委托，算法实现单一来源在 common。 */
 class FingerprintsConsolidationTest {
 
     private static final Map<String, String> MODULE_PACKAGES = Map.of(
             "document-service", "document",
-            "reminder-service", "reminder",
             "user-service", "user");
 
     private static final String KNOWN_SHA256_ABC =
             "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
 
     @Test
-    void allThreeCopiesDelegateToCommonAndDropTheirOwnDigestImplementation() throws IOException {
+    void allCopiesDelegateToCommonAndDropTheirOwnDigestImplementation() throws IOException {
         // surefire 的工作目录是模块 basedir（backend-java/document-service），其父目录是 reactor 根。
         Path backend = Path.of(System.getProperty("user.dir")).getParent();
         for (Map.Entry<String, String> entry : MODULE_PACKAGES.entrySet()) {

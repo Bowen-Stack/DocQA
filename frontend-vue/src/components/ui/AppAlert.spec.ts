@@ -65,9 +65,9 @@ describe('AppAlert', () => {
   });
 
   it('forwards the host test id onto the alert paragraph', () => {
-    const wrapper = mountAlert({ detail: '失败' }, { 'data-testid': 'ics-error' });
+    const wrapper = mountAlert({ detail: '失败' }, { 'data-testid': 'form-error' });
 
-    expect(wrapper.get('p').attributes('data-testid')).toBe('ics-error');
+    expect(wrapper.get('p').attributes('data-testid')).toBe('form-error');
     expect(mountAlert({ detail: '失败' }).get('p').attributes('data-testid')).toBeUndefined();
   });
 });

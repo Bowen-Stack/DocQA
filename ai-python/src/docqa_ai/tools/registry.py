@@ -27,6 +27,7 @@ class ToolRegistry:
                 source=tool.source,
                 description=tool.description,
                 input_hint=tool.input_hint,
+                input_schema=getattr(tool, "input_schema", None),
             )
             for tool in self.resolve(allowed)
         )

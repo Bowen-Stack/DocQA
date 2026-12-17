@@ -39,7 +39,7 @@ const CONTRAST_PAIRS: readonly { fg: string; bg: string; why: string }[] = [
   { fg: '--color-on-primary', bg: '--color-primary', why: '主按钮前景压主色填充' },
   { fg: '--color-on-danger', bg: '--color-danger', why: '危险按钮前景压危险填充' },
   { fg: '--color-ok-text', bg: '--color-ok-bg', why: '治理徽章' },
-  { fg: '--color-warn-text', bg: '--color-warn-bg', why: '课表冲突徽章' },
+  { fg: '--color-warn-text', bg: '--color-warn-bg', why: '告警徽章' },
 ];
 
 function read(path: string): string {

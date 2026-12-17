@@ -12,8 +12,8 @@ import org.junit.jupiter.api.Test;
 /**
  * 指标契约测试。
  *
- * <p>判据一律取自 {@code registry.scrape()} 的**导出文本**，而不是 registry 里的 meter 名：
- * §4.2 与 §4.3 的告警表达式引用的是 Prometheus 侧的序列名，中间隔着 Micrometer 的命名
+ * <p>判据一律取自 {@code registry.scrape} 的**导出文本**，而不是 registry 里的 meter 名：
+ * 告警表达式引用的是 Prometheus 侧的序列名，中间隔着 Micrometer 的命名
  * 规范化（Timer 补 {@code _seconds}、Counter 补 {@code _total}）。只断言 meter 名会漏掉
  * 「{@code _seconds_seconds}」这类真实可踩的坑。
  */
@@ -102,7 +102,7 @@ class BusinessMetricsTest {
     }
 
     @Test
-    @DisplayName("其余九个 Java 侧序列名与 §4.2 逐字一致")
+    @DisplayName("其余 Java 侧序列名与文档约定逐字一致")
     void remainingSequencesMatchDocumentedNames() {
         metrics.pythonRequest("SUCCESS", "OK");
         metrics.pythonRequest("FAILED", "AGT-UPSTREAM-001");
@@ -110,7 +110,6 @@ class BusinessMetricsTest {
         metrics.mqDlq("parse-failed", "DOC-PARSE-001");
         metrics.documentParse(Duration.ofMillis(3200), "INDEXED");
         metrics.documentParseFailure("DOC-PARSE-002", true);
-        metrics.reminderDuePublished("PUBLISHED");
 
         String scrape = registry.scrape();
         assertThat(scrape).contains("docqa_python_requests_total{");
@@ -118,7 +117,6 @@ class BusinessMetricsTest {
         assertThat(scrape).contains("docqa_mq_dlq_total{");
         assertThat(scrape).contains("docqa_document_parse_duration_seconds_count");
         assertThat(scrape).contains("docqa_document_parse_failures_total{");
-        assertThat(scrape).contains("docqa_reminder_due_published_total{");
         assertThat(scrape).doesNotContain("docqa_document_parse_duration_seconds_seconds");
     }
 

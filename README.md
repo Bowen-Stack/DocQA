@@ -4,6 +4,9 @@
 
 **上传课件与文档，异步解析并建立向量索引，用带引用溯源的 RAG Agent 回答基于文档内容的问题。**
 
+> **这个项目不是什么**：不是通用 Agent 平台，也不是扫描件 OCR 系统。核心是**文档解析 + 混合检索 +
+> 引用溯源 + 可复现检索评测**；并在此之上实现了有同集对照证据的 Agentic RAG 闭环，但不宣称对任意开放域问题有效。
+
 [![CI](https://github.com/Bowen-Stack/DocQA/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Bowen-Stack/DocQA/actions/workflows/ci.yml)
 [![eval-nightly](https://github.com/Bowen-Stack/DocQA/actions/workflows/eval-nightly.yml/badge.svg)](https://github.com/Bowen-Stack/DocQA/actions/workflows/eval-nightly.yml)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue?style=flat-square)](LICENSE)
@@ -13,12 +16,37 @@
 
 </div>
 
-LangGraph 决策循环 + pgvector 混合检索（向量 + 词法）+ rerank + 引用溯源；MCP 工具接入带
-白名单 / 掩码 / 预算 / 限流 / 审计治理；控制面（Java）与数据面（Python）分离，租户隔离全链路强过滤。
-工具调用协议支持 json / native tool_calls 双通道（`DOCQA_AI_TOOL_PROTOCOL`，默认 json）。
-Agent 侧以 LangGraph 决策循环驱动检索与工具，支持 Postgres checkpoint 断点续跑、高风险工具的人在回路审批，以及按用户命名空间隔离的长期记忆（默认关）。
+## 问题
 
-## 真实模型评测（2026-11-25，DashScope，跨文档）
+上传课件和文档后，使用者想知道「答案在第几页、哪一段」，通用聊天模型给不出可核对的出处，企业内网也不允许把整库文档直接交给外部 API。DocQA 把「文档解析 → 混合检索 → 带引用作答 → 证据不足时拒答」做成一条可审计的链路。
+
+## 做法
+
+- **检索**：PDF / Word / PPTX / TXT 异步解析分块写入 pgvector；向量与词法两路**并行**召回，RRF 融合后 rerank，引用带 chunk 溯源。
+- **作答与拒答**：LangGraph 决策循环（默认 `baseline` plan/tool 两节点；`agentic` 为六节点 Agentic RAG 闭环，`langchain` 为同流程换 `langchain-core` 组件）；证据为空或置信度低于阈值时返回 `refused=true`、空引用与固定拒答文案，不让模型硬编。
+- **治理**：Java 控制面（Spring Boot 多模块）+ Python 数据面（FastAPI）分离；MCP 与内置工具统一过白名单、PII 掩码、预算账本、限流、审计；租户隔离贯穿 JWT、业务表强过滤、pgvector 谓词与缓存键。
+- **数据/指令边界**：文档片段与改写证据都包进 `<untrusted source="…">` 并转义，系统提示声明区内是数据不是指令；MCP 工具参数按 `inputSchema` 在调用前做 JSON Schema 校验。
+
+## 数字（2026-12-17 本机实测，方法与环境见 [docs/perf.md](docs/perf.md)）
+
+| 指标 | 数值 | 口径 |
+|---|---|---|
+| 检索两路并行 | 串行 61.8 ms → 并行 31.2 ms（p95 32.2 ms） | 两通道各 20 ms 桩延迟，30 次采样，`ai-python/benchmarks/bench_retrieval_parallel.py` |
+| Python 测试 / 覆盖率 | 1140 条用例（1125 passed / 15 skipped）；覆盖率 81.15% | 离线跑；需真 PG / Redis 的用例由 CI service container 跑；门槛 75% |
+| Java 测试 / 行覆盖率 | 1109 passed；行覆盖 75.41% | 离线跑，排除需 Docker 的真库迁移用例；模块门禁 0.50 |
+| 引用溯源与拒答 | 8/8 无答案题拒答、0 误拒答、citation_support_rate 0.9787 | 56 题人工核验集真实模型 run（2026-12-14，DashScope，仓库记录） |
+| 检索质量（同集） | R@1 0.8229、R@5 0.9792、MRR 0.9340、nDCG@5 0.9352 | 56 题 v2.1，`runs/20261214T120426Z-55e6b86/` |
+
+图臂切换：`DOCQA_AI_AGENT_GRAPH=baseline|agentic|langchain`（默认 `baseline`）。`agentic` 含 `interrupt()` 人工复核与 PG checkpointer；`agentic` 与 `langchain` 两臂需真实 LLM provider（`DOCQA_AI_LLM_PROVIDER=openai` 并配齐 base_url / api_key / model），缺配置启动即拒绝、不静默降级。三臂同集对照协议见 [rag-three-arm-protocol.md](docs/02-design/rag-three-arm-protocol.md)。
+
+## 评测口径
+
+- 当前口径固定为 56 题 v2.1 人工核验集（`human_verified`）+ 真实 PG 混合检索（向量 + 词法 + RRF）+ 真实 rerank；协议与 run 产物见 [eval-protocol.md](docs/02-design/eval-protocol.md)、[rag-closed-loop-protocol.md](docs/02-design/rag-closed-loop-protocol.md)、[rag-three-arm-protocol.md](docs/02-design/rag-three-arm-protocol.md)。
+- 闭环对照（两次独立 run）：multi-hop `full_evidence@5` 5/6 → 6/6；三臂对照（1 次 run `20261216T110622Z`）：baseline / agentic / langchain 的 multi-hop `full_evidence@5` = 3 / 5 / 5，agentic 与 langchain 逐指标一致。
+- 离线确定性基线（无网络无密钥，CI 门禁）：`agent.json` 9 个治理用例 pass_rate=1.0（含低置信拒答用例）；`retrieval.json` 21 题 R@1=0.7857、R@5=1.0、MRR=0.8889（特征哈希向量，与语义检索不同空间，只作链路回归基线）。
+- 样本量限制：56 题仍不足以证明泛化能力；faithfulness 的 judge 与生成模型同源（qwen-plus），存在 self-judging 宽容偏差，独立 judge 对照随黄金集扩充更新。
+
+### 早期小样本结果（2026-11-25，DashScope，跨文档；仅作历史沿革，不是当前口径）
 
 | 指标 | 数值 | 口径 |
 |---|---|---|
@@ -33,8 +61,9 @@ Agent 侧以 LangGraph 决策循环驱动检索与工具，支持 Postgres check
 Nightly 的 R@1 下限已按这次小样本结果评审为 **0.92**（MRR 仍为 0.95）：它用于防止低于当前公开基线，
 并不表示 0.929 已达到泛化质量目标；扩充黄金集后必须重新评审阈值。未据此声称远端 nightly 已通过。
 **数据集仍是内置标注集、样本量不足以证明泛化能力**；评测已覆盖跨文档召回（候选池混入
-干扰文档）与「文档无答案」负例（3 条，观察误召回率与 top_score 分布）。真实 PDF 课件
-黄金集（30~50 条）扩充中，offline/real 对照表见
+干扰文档）与「文档无答案」负例（观察误召回率与 top_score 分布）。真实 PDF 课件黄金集已扩充至
+56 题并完成人工核验（v2.1，`human_verified`），口径单一事实源见
+[docs/02-design/eval-protocol.md](docs/02-design/eval-protocol.md)；offline/real 对照表见
 [docs/02-design/retrieval-eval.md](docs/02-design/retrieval-eval.md)。
 
 > 口径说明：recall 系列在全语料 scope（含跨文档干扰文档）下测得，未启用词法通道（纯向量 + rerank）；
@@ -57,7 +86,6 @@ flowchart LR
     FE[frontend-vue] -->|/api/v1| GW[agent-gateway 8080]
     GW --> US[user-service 8081]
     GW --> DS[document-service 8082]
-    GW --> RS[reminder-service 8083]
     GW -->|/agent| AI[ai-python 18000]
     DS -->|parse-requested| MQ[(RocketMQ)]
     MQ --> PW[parse-worker / vector-worker]
@@ -69,7 +97,6 @@ flowchart LR
     DS --> MINIO[(MinIO)]
     US --> MYSQL[(MySQL)]
     DS --> MYSQL
-    RS --> MYSQL
     GW --> MQ
 ```
 
@@ -86,7 +113,7 @@ flowchart LR
 # 仅首次：生成项目内配置（gitignored）
 Copy-Item ops/env/local.env.example ops/env/local.env
 
-# 全容器一条命令（中间件 + 6 服务 + 解析/向量 worker + 前端）
+# 全容器一条命令（中间件 + 5 服务 + 解析/向量 worker + 前端）
 .\scripts\start-dev.ps1 -Containers
 # 网关 http://127.0.0.1:18080 / 前端 http://127.0.0.1:18090
 
@@ -117,7 +144,7 @@ docker compose -f ops/docker-compose.infra.yml -f ops/docker-compose.app.yml up 
 
 ## 技术栈
 
-Spring Boot 3.3 多模块 + Spring Cloud Gateway MVC / FastAPI + LangGraph 1.x（checkpoint-postgres）/
+Spring Boot 3.5 多模块 + Spring Cloud Gateway MVC / FastAPI + LangGraph 1.x（checkpoint-postgres）/
 pgvector 混合检索 / DashScope 与 OpenAI 兼容 provider / MCP SDK / RocketMQ / MySQL + Flyway /
 Redis / MinIO / Vue 3 + Pinia + TypeScript / OpenTelemetry + Prometheus + LangFuse /
 Docker 多阶段 + GHCR / GitHub Actions 三端门禁 + 真库契约测试。

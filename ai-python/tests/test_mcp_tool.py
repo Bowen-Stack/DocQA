@@ -180,3 +180,50 @@ async def test_input_pii_that_breaks_json_after_masking_is_never_sent() -> None:
     with pytest.raises(ToolError):
         await tool(client).run('{"limit": 13800138000}', context())
     assert client.calls == []
+
+
+_SCHEMA: dict[str, object] = {
+    "type": "object",
+    "properties": {
+        "word": {"type": "string", "minLength": 1},
+        "limit": {"type": "integer", "minimum": 1},
+    },
+    "required": ["word"],
+    "additionalProperties": False,
+}
+
+
+def _schema_tool(client: FakeMcpClient, schema: dict[str, object]) -> McpTool:
+    definition = McpToolDefinition(
+        name="lookup",
+        description="查询词典释义",
+        required_arguments=("word",),
+        input_schema=schema,
+    )
+    return McpTool("dict", definition, client)
+
+
+async def test_input_schema_is_enforced_before_calling_the_server() -> None:
+    client = FakeMcpClient()
+    adapted = _schema_tool(client, _SCHEMA)
+    assert adapted.input_schema == _SCHEMA
+    for bad in ('{"word": 123}', '{"word": "hi", "extra": true}', "{}", '{"word": ""}'):
+        with pytest.raises(ToolError):
+            await adapted.run(bad, context())
+    assert client.calls == []
+
+
+async def test_input_matching_schema_reaches_the_server() -> None:
+    client = FakeMcpClient()
+    adapted = _schema_tool(client, _SCHEMA)
+    await adapted.run('{"word": "hi", "limit": 2}', context())
+    assert client.calls[0][1] == {"word": "hi", "limit": 2}
+
+
+def test_invalid_oversized_or_non_object_schema_is_ignored() -> None:
+    client = FakeMcpClient()
+    assert _schema_tool(client, {"type": "object", "properties": {"a": {"type": "bogus-type"}}}).input_schema is None
+    assert (
+        _schema_tool(client, {"type": "object", "properties": {"a": {"description": "x" * 9000}}}).input_schema is None
+    )
+    assert _schema_tool(client, {"type": "string"}).input_schema is None

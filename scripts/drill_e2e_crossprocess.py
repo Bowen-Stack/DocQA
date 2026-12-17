@@ -135,7 +135,7 @@ def run(args: argparse.Namespace) -> int:
     r.add("upload_document", 200 <= code < 300 and bool(doc_id), f"HTTP {code}, documentId={doc_id!r}")
 
     # TODO(wait_indexed)：真实实现应查询 PG（DOCQA_AI_PG_DSN），断言
-    #   SELECT count(*) FROM chunk_embedding_1024 WHERE document_id=%s AND tenant_id=%s
+    # SELECT count(*) FROM chunk_embedding_1024 WHERE document_id=%s AND tenant_id=%s
     #   且 tenant_id <> ''。骨架不内嵌 DB 依赖，标记为待接线。
     r.add("wait_indexed", False, "TODO: 接真实 PG 查询/轮询，本骨架不内嵌 DB 客户端")
 

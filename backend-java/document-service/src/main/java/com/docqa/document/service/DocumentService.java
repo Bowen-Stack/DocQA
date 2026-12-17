@@ -934,7 +934,7 @@ public class DocumentService {
 
     private String completeFingerprint(UUID uploadId, CompleteUploadRequest request) {
         StringBuilder value = new StringBuilder();
-        // DQ-03：uploadId 纳入指纹，防止同 key 跨上传重放错误结果
+        // uploadId 纳入指纹，防止同 key 跨上传重放错误结果
         value.append(uploadId).append('|');
         if (request.parts() != null) {
             for (CompletedPart part : request.parts()) {

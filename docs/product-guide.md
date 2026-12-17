@@ -4,7 +4,7 @@
 
 **上传课件与文档，异步解析并建立向量索引，用 RAG 回答基于文档内容的问题。**
 
-同时支持课表导入、作业截止提醒与自定义提醒，面向大学生的本地智能学习工作台。
+支持文档解析、混合检索、引用溯源与可复现评测的本地 RAG 工作台。
 
 [![CI](https://github.com/Bowen-Stack/DocQA/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Bowen-Stack/DocQA/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue?style=flat-square)](LICENSE)
@@ -46,8 +46,8 @@
 > 因此**默认配置下「检索质量数字不存在」**——命中率、精度、`LOW_CONFIDENCE` 误判率都尚未被测过，
 > 真实 embedding / LLM / rerank **一次也未发出过请求**。
 >
-> 要获得真实的语义检索 + 生成式回答，需把 `DOCQA_EMBEDDING_PROVIDER` / `DOCQA_LLM_PROVIDER` /
-> `DOCQA_RERANK_PROVIDER` 切到真实 provider（`openai` / `dashscope`）并配置 `DOCQA_EXPERIMENT_BUDGET > 0`
+> 要获得真实的语义检索 + 生成式回答，需把 `DOCQA_AI_EMBEDDING_PROVIDER` / `DOCQA_AI_LLM_PROVIDER` /
+> `DOCQA_AI_RERANK_PROVIDER` 切到真实 provider（`openai` / `dashscope`）并配置 `DOCQA_AI_EXPERIMENT_BUDGET > 0`
 > （详见 [`docs/02-design/cross-language-protocol.md`](02-design/cross-language-protocol.md) 的 S6 里程碑）。
 > 这不是缺陷，而是当前**明确未完成的边界**，请勿把「CI 全绿」误读为「已具备语义问答能力」。
 
@@ -68,7 +68,6 @@
 | 文档智能问答 | PDF / Word / 文本上传，后台异步解析、分块、向量化；RAG 问答支持同步与 SSE 流式，回答附带引用溯源 |
 | 认证与 RBAC | JWT 无状态认证、刷新令牌轮换、USER / ADMIN 角色 |
 | 文档管理 | 分片上传、MD5 秒传、重命名、标签、软删除、失败重试、重建索引 |
-| 课表与提醒 | ICS 日历导入、作业截止提醒、自定义提醒、站内通知 |
 | 治理与可观测 | AI 调用开关、按用户配额、审计事件、用量统计、Prometheus 指标 |
 | 模型连接 | 管理员在界面选厂商预设、填自己的 API Key、测试连通性后设为生效；凭据 AES-256-GCM 密文落库且不回显，切换模型无需重启服务 |
 
@@ -83,7 +82,6 @@ flowchart LR
     FE[frontend-vue] -->|/api/v1| GW[agent-gateway 8080]
     GW --> US[user-service 8081]
     GW --> DS[document-service 8082]
-    GW --> RS[reminder-service 8083]
     GW -->|/agent| AI[ai-api 8000]
     DS -->|parse-requested| MQ[(RocketMQ)]
     MQ --> PW[parse-worker]
@@ -95,7 +93,6 @@ flowchart LR
     DS --> MINIO[(MinIO)]
     US --> MYSQL[(MySQL)]
     DS --> MYSQL
-    RS --> MYSQL
     GW --> MQ
 ```
 
@@ -106,20 +103,22 @@ flowchart LR
 Python 数据面 `ai-api` 的端口**不得对公网或不可信网络可达**：该端口接收的 `tenantId` / `userId` /
 `documentScopes` 由调用方给出，身份结论以 Java 网关为准。生产部署必须同时满足：
 
-1. 网关与 Python 之间配置共享密钥 `DOCQA_AI_INTERNAL_TOKEN`（`X-Internal-Token` 头，常量时间比较）；
+1. 网关与 Python 之间配置共享密钥 `DOCQA_AI_INTERNAL_TOKEN`（`X-Internal-Token` 头，常量时间比较），或配置
+   `DOCQA_AI_INTERNAL_HMAC_SECRET` 启用 HMAC 签名（规范串 `method/path/query/timestamp/nonce/sha256(body)`，两侧须同版本部署）；
    未配置时为本地开发模式、不启用校验，**生产环境留空会启动 fail-fast**。
 2. 网络层只允许 `agent-gateway` 访问 Python 端口（容器网络 / 安全组 / 防火墙），`/metrics` 同样不对外。
-3. Java 业务服务端口（8081~8083）与 MySQL / PostgreSQL / Redis / MinIO / RocketMQ 同样仅限内网。
+3. Java 服务端口（8080~8082）与 MySQL / PostgreSQL / Redis / MinIO / RocketMQ 同样仅限内网。
 4. JWT 为 HS256 对称密钥：签发能力应只保留在 `user-service`，其余服务仅验签；密钥泄露等于可伪造任意
    ADMIN，必须经密钥管理注入并定期轮换。
 
 隔离是「网关授权 + 数据面纵深过滤 + 网络边界」三层，任何一层单独都不构成「全链路隔离」的承诺。
 
-5. 六个 Java 服务共享同一个 MySQL schema（`agent-gateway` 直接读写 `conversation` / `message` /
+5. 四个 Java 服务共享同一个 MySQL schema（`agent-gateway` 直接读写 `conversation` / `message` /
    `agent_execution` / `document` / `audit_event` 表），这是有意的「单体库多服务」取舍；
    表结构演进必须同时核对全部引用方（V9 / V10 的复合键改造即按此执行），不要假设服务间有库级隔离。
-6. `ai-python` 用 LangGraph 搭的是两节点线性循环（`plan → tool / END`），保留它是为后续扩展工具链，
-   代价是需要持续跟踪 `langgraph` / `langchain-core` / `langsmith` 的安全基线；这是已知依赖取舍，不是架构缺口。
+6. `ai-python` 默认图（`DOCQA_AI_AGENT_GRAPH=baseline`）仍是 `plan → tool / END` 两节点循环，另有 opt-in 的
+   `agentic` / `langchain` 闭环图臂；代价是需要持续跟踪 `langgraph` / `langchain-core` / `langsmith` 的安全基线，
+   这是已知依赖取舍，不是架构缺口。
 
 
 ## 技术栈
@@ -142,7 +141,6 @@ DocQA/
 │   ├── user-service/    #   认证与用户（8081）
 │   ├── document-service/#   文档上传·解析·索引（8082）
 │   ├── agent-gateway/   #   统一网关与 AI 治理（8080）
-│   ├── reminder-service/#   提醒与通知（8083）
 │   └── audit-service/   #   审计（纯 MQ 消费者）
 ├── ai-python/           # Python 数据面（FastAPI）
 │   └── src/docqa_ai/

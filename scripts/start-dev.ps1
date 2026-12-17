@@ -2,7 +2,7 @@
 #
 # 顺序：读 ops/env/local.env 注入进程作用域 + 预检 → docker compose up → 等 MySQL 健康
 #       → 预建 MQ topic → 幂等重放最小权限授权 → 幂等重放 pgvector 结构
-#       → mvn package → 起 5 个 Java 服务
+#       → mvn package → 起 4 个 Java 服务
 #       → 起 Python 数据面 API(:18000) → 起前端 dev server(:5173)
 # 停止：scripts/stop-dev.ps1（-Infra 连容器一起 down，卷保留）
 #
@@ -279,7 +279,7 @@ $topics = @('parse-requested', 'parse-completed', 'parse-failed',
             # examineConsumeStats 读位点时会查 %RETRY%<group> 路由；冷启动无重试消息时
             # topic 不存在 → CODE 17 → document-service 的 mq health indicator 误判 DOWN。
             '%RETRY%document-service-parse-result', '%RETRY%document-vector-result',
-            '%RETRY%audit-service-audit-event', '%RETRY%reminder-service-reminder-due',
+            '%RETRY%audit-service-audit-event',
             '%RETRY%ai-python-parse-worker', '%RETRY%ai-python-vector-worker')
 foreach ($t in $topics) {
     $ok = $false
@@ -560,10 +560,11 @@ if (-not $NoBuild) {
 if ($WithLangfuse) {
     $env:DOCQA_LANGFUSE_BASE_URL = ('http://127.0.0.1:{0}' -f (Get-Conf 'DOCQA_LANGFUSE_PORT'))
 }
+if (-not $env:DOCQA_ADMIN_SERVICE_URI) { $env:DOCQA_ADMIN_SERVICE_URI = 'http://127.0.0.1:18083' }
 $javaServices = @(
     @{ Name = 'user-service';     Port = 18081 },
     @{ Name = 'document-service'; Port = 18082 },
-    @{ Name = 'reminder-service'; Port = 18083 },
+    @{ Name = 'admin-service';    Port = 18083 },
     @{ Name = 'audit-service';    Port = 0 },
     @{ Name = 'agent-gateway';    Port = 18080 }
 )
@@ -684,7 +685,6 @@ $node = (Get-Command node -ErrorAction SilentlyContinue).Source
 if (-not $node) { throw '未找到 node；请安装 Node.js 22+ 并确保它在 PATH 中。' }
 $env:VITE_PROXY_AUTH_URL     = ('http://127.0.0.1:{0}' -f $svcPort['user-service'])
 $env:VITE_PROXY_DOCUMENT_URL = ('http://127.0.0.1:{0}' -f $svcPort['document-service'])
-$env:VITE_PROXY_REMINDER_URL = ('http://127.0.0.1:{0}' -f $svcPort['reminder-service'])
 $env:VITE_PROXY_GATEWAY_URL  = ('http://127.0.0.1:{0}' -f $svcPort['agent-gateway'])
 $env:VITE_MINIO_URL          = ('http://127.0.0.1:{0}' -f (Get-Conf 'DOCQA_MINIO_PORT'))
 Start-Process -FilePath $node -ArgumentList @($viteJs, '--host', '127.0.0.1') -WorkingDirectory $web `

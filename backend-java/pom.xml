@@ -14,6 +14,8 @@
 
     <modules>
         <module>common</module>
+        <module>common-security</module>
+        <module>admin-service</module>
         <!--
           RocketMQ admin 客户端适配层。单独立模块而不是塞进 common：common 的架构测试
           明确禁止依赖 org.apache.rocketmq..（见 CommonArchitectureTest），
@@ -24,7 +26,6 @@
         <module>user-service</module>
         <module>document-service</module>
         <module>agent-gateway</module>
-        <module>reminder-service</module>
         <module>audit-service</module>
     </modules>
 
@@ -35,8 +36,8 @@
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
 
-        <spring-boot.version>3.3.13</spring-boot.version>
-        <spring-cloud.version>2023.0.6</spring-cloud.version>
+        <spring-boot.version>3.5.16</spring-boot.version>
+        <spring-cloud.version>2025.0.3</spring-cloud.version>
         <!--
           RocketMQ 不在 Boot BOM 的管理范围内，版本只能自己管。历史教训是「同一个库
           在多个模块里各写一份版本」迟早会漂：统一提到父 POM，子模块只引用属性。
@@ -63,6 +64,8 @@
         <maven-checkstyle-plugin.version>3.6.0</maven-checkstyle-plugin.version>
         <maven-enforcer-plugin.version>3.7.0</maven-enforcer-plugin.version>
         <jacoco.version>0.8.13</jacoco.version>
+        <!-- 各模块 JaCoCo 行覆盖率下限；mq-support 仅 50 行适配代码，单独在子模块里下调 -->
+        <jacoco.line.minimum>0.50</jacoco.line.minimum>
     </properties>
 
     <dependencyManagement>
@@ -210,7 +213,7 @@
                                         <limit>
                                             <counter>LINE</counter>
                                             <value>COVEREDRATIO</value>
-                                            <minimum>0.20</minimum>
+                                            <minimum>${jacoco.line.minimum}</minimum>
                                         </limit>
                                     </limits>
                                 </rule>

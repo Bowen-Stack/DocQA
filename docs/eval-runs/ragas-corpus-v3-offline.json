@@ -1,0 +1,5005 @@
+{
+  "suite": "ragas",
+  "mode": "offline-retrieval",
+  "dataset": {
+    "name": "DocQA 多文档类型评测集 v3（法规 + 8 类业务/技术文档）",
+    "version": "3.0",
+    "documents": 14,
+    "queries": 238,
+    "negativeQueries": 20,
+    "docTypes": [
+      "compliance_guide",
+      "finance_policy",
+      "financial_report",
+      "hr_policy",
+      "incident_report",
+      "legal_statute",
+      "runbook",
+      "security_baseline",
+      "technical_manual"
+    ]
+  },
+  "generatedAt": "2026-12-17T05:04:18.014359+00:00",
+  "topK": 5,
+  "metrics": {
+    "context_precision": {
+      "mean": 0.9013,
+      "ci95": [
+        0.869,
+        0.93
+      ],
+      "n": 238
+    },
+    "context_recall": {
+      "mean": 0.9622,
+      "ci95": [
+        0.9391,
+        0.9832
+      ],
+      "n": 238
+    },
+    "mrr": {
+      "mean": 0.9076,
+      "ci95": [
+        0.8768,
+        0.9356
+      ],
+      "n": 238
+    }
+  },
+  "byDocType": {
+    "compliance_guide": {
+      "n": 22,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    "finance_policy": {
+      "n": 24,
+      "context_precision": 0.9792,
+      "context_recall": 1.0,
+      "mrr": 0.9792
+    },
+    "financial_report": {
+      "n": 28,
+      "context_precision": 0.9643,
+      "context_recall": 1.0,
+      "mrr": 0.9643
+    },
+    "hr_policy": {
+      "n": 28,
+      "context_precision": 0.9167,
+      "context_recall": 1.0,
+      "mrr": 0.9167
+    },
+    "incident_report": {
+      "n": 22,
+      "context_precision": 0.7121,
+      "context_recall": 0.8182,
+      "mrr": 0.7121
+    },
+    "legal_statute": {
+      "n": 48,
+      "context_precision": 0.7326,
+      "context_recall": 0.8958,
+      "mrr": 0.7639
+    },
+    "runbook": {
+      "n": 16,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    "security_baseline": {
+      "n": 22,
+      "context_precision": 0.9773,
+      "context_recall": 1.0,
+      "mrr": 0.9773
+    },
+    "technical_manual": {
+      "n": 28,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    }
+  },
+  "negative": {
+    "count": 20,
+    "threshold": 0.5,
+    "falsePositiveRate": 0.0,
+    "meanTopScore": 0.2941
+  },
+  "generator": null,
+  "judge": null,
+  "perQuery": [
+    {
+      "query_id": "q-lcl19-1",
+      "question": "劳动合同期限一年半，试用期最长能约定多久？",
+      "question_type": "single_hop",
+      "doc_type": "legal_statute",
+      "retrieved": [
+        "lcl-19",
+        "eh-09",
+        "lcl-82",
+        "lcl-21",
+        "lcl-46"
+      ],
+      "relevant": [
+        "lcl-19"
+      ],
+      "topScore": 0.7163,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "q-lcl19-2",
+      "question": "三年以上固定期限劳动合同，试用期上限是几个月？",
+      "question_type": "single_hop",
+      "doc_type": "legal_statute",
+      "retrieved": [
+        "lcl-19",
+        "eh-09",
+        "lcl-82",
+        "lcl-21",
+        "lcl-47"
+      ],
+      "relevant": [
+        "lcl-19"
+      ],
+      "topScore": 0.748,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "q-lcl19-3",
+      "question": "同一家用人单位可以给同一个劳动者约定几次试用期？",
+      "question_type": "single_hop",
+      "doc_type": "legal_statute",
+      "retrieved": [
+        "lcl-19",
+        "lcl-39",
+        "lcl-38",
+        "lcl-21",
+        "lcl-40"
+      ],
+      "relevant": [
+        "lcl-19"
+      ],
+      "topScore": 0.6105,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "q-lcl19-4",
+      "question": "劳动合同期限不满三个月，可以约定试用期吗？",
+      "question_type": "single_hop",
+      "doc_type": "legal_statute",
+      "retrieved": [
+        "lcl-19",
+        "eh-09",
+        "lcl-82",
+        "lcl-21",
+        "lcl-48"
+      ],
+      "relevant": [
+        "lcl-19"
+      ],
+      "topScore": 0.8095,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "q-lcl19-5",
+      "question": "以完成一定工作任务为期限的劳动合同，能约定试用期吗？",
+      "question_type": "single_hop",
+      "doc_type": "legal_statute",
+      "retrieved": [
+        "lcl-19",
+        "lcl-40",
+        "lcl-82",
+        "lcl-39",
+        "eh-09"
+      ],
+      "relevant": [
+        "lcl-19"
+      ],
+      "topScore": 0.7235,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "q-lcl20-1",
+      "question": "试用期工资最低不能低于约定工资的百分之多少？",
+      "question_type": "single_hop",
+      "doc_type": "legal_statute",
+      "retrieved": [
+        "dist-labor-1",
+        "lcl-20",
+        "eh-05",
+        "eh-09",
+        "lcl-47"
+      ],
+      "relevant": [
+        "lcl-20"
+      ],
+      "topScore": 0.7303,
+      "context_precision": 0.5,
+      "context_recall": 1.0,
+      "mrr": 0.5
+    },
+    {
+      "query_id": "q-lcl21-1",
+      "question": "用人单位在试用期解除劳动合同，需要向劳动者说明理由吗？",
+      "question_type": "single_hop",
+      "doc_type": "legal_statute",
+      "retrieved": [
+        "lcl-21",
+        "lcl-48",
+        "lcl-38",
+        "dist-labor-2",
+        "lcl-46"
+      ],
+      "relevant": [
+        "lcl-21"
+      ],
+      "topScore": 0.7016,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "q-lcl39-1",
+      "question": "劳动者严重违反用人单位的规章制度，用人单位可以解除劳动合同吗？",
+      "question_type": "single_hop",
+      "doc_type": "legal_statute",
+      "retrieved": [
+        "lcl-39",
+        "lcl-38",
+        "lcl-48",
+        "lcl-40",
+        "lcl-46"
+      ],
+      "relevant": [
+        "lcl-39"
+      ],
+      "topScore": 0.7196,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "q-lcl39-2",
+      "question": "试用期间被证明不符合录用条件，用人单位可以解除劳动合同吗？",
+      "question_type": "single_hop",
+      "doc_type": "legal_statute",
+      "retrieved": [
+        "lcl-21",
+        "lcl-39",
+        "lcl-19",
+        "lcl-48",
+        "lcl-38"
+      ],
+      "relevant": [
+        "lcl-39"
+      ],
+      "topScore": 0.564,
+      "context_precision": 0.5,
+      "context_recall": 1.0,
+      "mrr": 0.5
+    },
+    {
+      "query_id": "q-lcl40-1",
+      "question": "劳动者不能胜任工作，经过培训仍不能胜任，用人单位解除合同要履行什么程序？",
+      "question_type": "single_hop",
+      "doc_type": "legal_statute",
+      "retrieved": [
+        "lcl-40",
+        "lcl-48",
+        "lcl-39",
+        "lcl-38",
+        "lcl-82"
+      ],
+      "relevant": [
+        "lcl-40"
+      ],
+      "topScore": 0.5883,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "q-lcl40-2",
+      "question": "订立合同时所依据的客观情况发生重大变化致合同无法履行，用人单位怎么解除？",
+      "question_type": "single_hop",
+      "doc_type": "legal_statute",
+      "retrieved": [
+        "lcl-39",
+        "lcl-40",
+        "lcl-48",
+        "lcl-46",
+        "pc-02"
+      ],
+      "relevant": [
+        "lcl-40"
+      ],
+      "topScore": 0.4206,
+      "context_precision": 0.5,
+      "context_recall": 1.0,
+      "mrr": 0.5
+    },
+    {
+      "query_id": "q-lcl42-1",
+      "question": "女职工在孕期，用人单位可以依照第四十条解除劳动合同吗？",
+      "question_type": "single_hop",
+      "doc_type": "legal_statute",
+      "retrieved": [
+        "lcl-21",
+        "lcl-46",
+        "lcl-48",
+        "lcl-39",
+        "lcl-38"
+      ],
+      "relevant": [
+        "lcl-42"
+      ],
+      "topScore": 0.6125,
+      "context_precision": 0.0,
+      "context_recall": 0.0,
+      "mrr": 0.0
+    },
+    {
+      "query_id": "q-lcl42-2",
+      "question": "劳动者在本单位患职业病并被确认部分丧失劳动能力，用人单位能裁减吗？",
+      "question_type": "single_hop",
+      "doc_type": "legal_statute",
+      "retrieved": [
+        "lcl-42",
+        "lcl-40",
+        "lcl-38",
+        "lcl-48",
+        "lcl-39"
+      ],
+      "relevant": [
+        "lcl-42"
+      ],
+      "topScore": 0.4854,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "q-lcl46-1",
+      "question": "固定期限劳动合同期满终止，什么情况下用人单位要支付经济补偿？",
+      "question_type": "single_hop",
+      "doc_type": "legal_statute",
+      "retrieved": [
+        "lcl-19",
+        "lcl-82",
+        "lcl-48",
+        "lcl-46",
+        "lcl-40"
+      ],
+      "relevant": [
+        "lcl-46"
+      ],
+      "topScore": 0.5327,
+      "context_precision": 0.25,
+      "context_recall": 1.0,
+      "mrr": 0.25
+    },
+    {
+      "query_id": "q-lcl46-2",
+      "question": "协商一致解除劳动合同，用人单位要不要支付经济补偿？",
+      "question_type": "single_hop",
+      "doc_type": "legal_statute",
+      "retrieved": [
+        "lcl-46",
+        "lcl-48",
+        "lcl-21",
+        "lcl-39",
+        "lcl-38"
+      ],
+      "relevant": [
+        "lcl-46"
+      ],
+      "topScore": 0.5082,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "q-lcl47-1",
+      "question": "劳动者工作满三年，经济补偿按什么标准计算？",
+      "question_type": "single_hop",
+      "doc_type": "legal_statute",
+      "retrieved": [
+        "lcl-47",
+        "lcl-40",
+        "dist-labor-0",
+        "lcl-82",
+        "lcl-87"
+      ],
+      "relevant": [
+        "lcl-47"
+      ],
+      "topScore": 0.4964,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "q-lcl47-2",
+      "question": "劳动者月工资高于当地上年度职工月平均工资三倍，经济补偿怎么封顶？",
+      "question_type": "single_hop",
+      "doc_type": "legal_statute",
+      "retrieved": [
+        "lcl-47",
+        "dist-labor-1",
+        "lcl-20",
+        "eh-04",
+        "lcl-82"
+      ],
+      "relevant": [
+        "lcl-47"
+      ],
+      "topScore": 0.6596,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "q-lcl47-3",
+      "question": "计算经济补偿时的月工资指哪段时间的平均工资？",
+      "question_type": "single_hop",
+      "doc_type": "legal_statute",
+      "retrieved": [
+        "lcl-47",
+        "eh-05",
+        "lcl-20",
+        "dist-labor-1",
+        "eh-06"
+      ],
+      "relevant": [
+        "lcl-47"
+      ],
+      "topScore": 0.5868,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "q-lcl48-1",
+      "question": "用人单位违法解除劳动合同，劳动者要求继续履行，用人单位必须继续履行吗？",
+      "question_type": "single_hop",
+      "doc_type": "legal_statute",
+      "retrieved": [
+        "lcl-48",
+        "lcl-38",
+        "lcl-39",
+        "lcl-46",
+        "lcl-40"
+      ],
+      "relevant": [
+        "lcl-48"
+      ],
+      "topScore": 0.7942,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "q-lcl82-1",
+      "question": "用人单位自用工之日起超过一个月不满一年未订立书面劳动合同，要承担什么责任？",
+      "question_type": "single_hop",
+      "doc_type": "legal_statute",
+      "retrieved": [
+        "lcl-82",
+        "lcl-40",
+        "lcl-19",
+        "lcl-39",
+        "eh-09"
+      ],
+      "relevant": [
+        "lcl-82"
+      ],
+      "topScore": 0.6234,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "q-lcl87-1",
+      "question": "用人单位违法解除劳动合同，赔偿金是经济补偿标准的几倍？",
+      "question_type": "single_hop",
+      "doc_type": "legal_statute",
+      "retrieved": [
+        "lcl-87",
+        "dist-labor-0",
+        "lcl-39",
+        "lcl-48",
+        "dist-labor-2"
+      ],
+      "relevant": [
+        "lcl-87"
+      ],
+      "topScore": 0.5848,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "q-civ1064-1",
+      "question": "哪些债务属于夫妻共同债务？",
+      "question_type": "single_hop",
+      "doc_type": "legal_statute",
+      "retrieved": [
+        "civ-1064",
+        "civ-1089",
+        "gw-01",
+        "pc-01",
+        "pi-04"
+      ],
+      "relevant": [
+        "civ-1064"
+      ],
+      "topScore": 0.6358,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "q-civ1064-2",
+      "question": "夫妻一方以个人名义超出家庭日常生活需要所负的债务，是否属于共同债务？",
+      "question_type": "single_hop",
+      "doc_type": "legal_statute",
+      "retrieved": [
+        "civ-1064",
+        "civ-1089",
+        "pc-01",
+        "pc-02",
+        "gw-01"
+      ],
+      "relevant": [
+        "civ-1064"
+      ],
+      "topScore": 0.7679,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "q-civ1064-3",
+      "question": "夫妻双方共同签名的债务属于夫妻共同债务吗？",
+      "question_type": "single_hop",
+      "doc_type": "legal_statute",
+      "retrieved": [
+        "civ-1064",
+        "civ-1089",
+        "pc-01",
+        "lcl-39",
+        "pi-04"
+      ],
+      "relevant": [
+        "civ-1064"
+      ],
+      "topScore": 0.7587,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "q-civ1089-1",
+      "question": "离婚时夫妻共同债务怎么偿还？",
+      "question_type": "single_hop",
+      "doc_type": "legal_statute",
+      "retrieved": [
+        "civ-1064",
+        "civ-1089",
+        "pi-04",
+        "sb-06",
+        "pi-10"
+      ],
+      "relevant": [
+        "civ-1089"
+      ],
+      "topScore": 0.545,
+      "context_precision": 0.5,
+      "context_recall": 1.0,
+      "mrr": 0.5
+    },
+    {
+      "query_id": "q-civ1089-2",
+      "question": "共同财产不足清偿共同债务时怎么处理？",
+      "question_type": "single_hop",
+      "doc_type": "legal_statute",
+      "retrieved": [
+        "civ-1089",
+        "civ-1064",
+        "pc-02",
+        "sb-06",
+        "pc-07"
+      ],
+      "relevant": [
+        "civ-1089"
+      ],
+      "topScore": 0.5599,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "q-traf91-1",
+      "question": "饮酒后驾驶机动车怎么处罚？",
+      "question_type": "single_hop",
+      "doc_type": "legal_statute",
+      "retrieved": [
+        "traf-91",
+        "dist-traf-2",
+        "tx-04",
+        "lcl-38",
+        "gw-10"
+      ],
+      "relevant": [
+        "traf-91"
+      ],
+      "topScore": 0.6637,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "q-traf91-2",
+      "question": "醉酒驾驶机动车，几年内不得重新取得机动车驾驶证？",
+      "question_type": "single_hop",
+      "doc_type": "legal_statute",
+      "retrieved": [
+        "traf-91",
+        "dist-traf-2",
+        "tx-04",
+        "dist-labor-1",
+        "lcl-20"
+      ],
+      "relevant": [
+        "traf-91"
+      ],
+      "topScore": 0.7144,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "q-traf91-3",
+      "question": "醉酒驾驶机动车会被吊销机动车驾驶证吗？",
+      "question_type": "single_hop",
+      "doc_type": "legal_statute",
+      "retrieved": [
+        "traf-91",
+        "dist-traf-2",
+        "tx-04",
+        "dist-traf-1",
+        "lcl-38"
+      ],
+      "relevant": [
+        "traf-91"
+      ],
+      "topScore": 0.7418,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "q-traf91-4",
+      "question": "饮酒后驾驶机动车，驾驶证会被暂扣多久？",
+      "question_type": "single_hop",
+      "doc_type": "legal_statute",
+      "retrieved": [
+        "traf-91",
+        "dist-traf-2",
+        "tx-04",
+        "gw-10",
+        "sb-02"
+      ],
+      "relevant": [
+        "traf-91"
+      ],
+      "topScore": 0.669,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "q-pit3-1",
+      "question": "综合所得适用什么税率？",
+      "question_type": "single_hop",
+      "doc_type": "legal_statute",
+      "retrieved": [
+        "pit-3",
+        "pit-6",
+        "pit-rate-table-2",
+        "pit-rate-table-1",
+        "lcl-19"
+      ],
+      "relevant": [
+        "pit-3"
+      ],
+      "topScore": 0.5553,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "q-pit3-2",
+      "question": "经营所得适用什么税率？",
+      "question_type": "single_hop",
+      "doc_type": "legal_statute",
+      "retrieved": [
+        "pit-3",
+        "pit-rate-table-2",
+        "pit-6",
+        "pit-rate-table-1",
+        "pc-03"
+      ],
+      "relevant": [
+        "pit-3"
+      ],
+      "topScore": 0.5276,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "q-pit6-1",
+      "question": "居民个人综合所得每年的基本减除费用是多少？",
+      "question_type": "single_hop",
+      "doc_type": "legal_statute",
+      "retrieved": [
+        "pit-6",
+        "lcl-47",
+        "pc-02",
+        "pit-3",
+        "lcl-39"
+      ],
+      "relevant": [
+        "pit-6"
+      ],
+      "topScore": 0.4225,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "q-pit6-2",
+      "question": "计算综合所得应纳税所得额时可以减除专项附加扣除吗？",
+      "question_type": "single_hop",
+      "doc_type": "legal_statute",
+      "retrieved": [
+        "pit-6",
+        "pit-3",
+        "pit-rate-table-2",
+        "ar-09",
+        "pit-rate-table-1"
+      ],
+      "relevant": [
+        "pit-6"
+      ],
+      "topScore": 0.6865,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "q-pittab1-1",
+      "question": "综合所得全年应纳税所得额30万元，适用哪一档税率和速算扣除数？",
+      "question_type": "table",
+      "doc_type": "legal_statute",
+      "retrieved": [
+        "pit-6",
+        "pit-3",
+        "pit-rate-table-2",
+        "pit-rate-table-1",
+        "ar-02"
+      ],
+      "relevant": [
+        "pit-rate-table-1"
+      ],
+      "topScore": 0.5744,
+      "context_precision": 0.25,
+      "context_recall": 1.0,
+      "mrr": 0.25
+    },
+    {
+      "query_id": "q-pittab1-2",
+      "question": "综合所得最高一档税率是多少？",
+      "question_type": "table",
+      "doc_type": "legal_statute",
+      "retrieved": [
+        "pit-3",
+        "pit-6",
+        "dist-labor-1",
+        "lcl-20",
+        "sb-01"
+      ],
+      "relevant": [
+        "pit-rate-table-1"
+      ],
+      "topScore": 0.413,
+      "context_precision": 0.0,
+      "context_recall": 0.0,
+      "mrr": 0.0
+    },
+    {
+      "query_id": "q-pittab1-3",
+      "question": "综合所得全年应纳税所得额不超过36000元的部分，税率是多少？",
+      "question_type": "table",
+      "doc_type": "legal_statute",
+      "retrieved": [
+        "pit-rate-table-2",
+        "pit-rate-table-1",
+        "pit-3",
+        "pit-6",
+        "tx-09"
+      ],
+      "relevant": [
+        "pit-rate-table-1"
+      ],
+      "topScore": 0.6256,
+      "context_precision": 0.5,
+      "context_recall": 1.0,
+      "mrr": 0.5
+    },
+    {
+      "query_id": "q-pittab1-4",
+      "question": "综合所得全年应纳税所得额70万元，速算扣除数是多少？",
+      "question_type": "table",
+      "doc_type": "legal_statute",
+      "retrieved": [
+        "pit-6",
+        "pit-rate-table-2",
+        "pit-3",
+        "pit-rate-table-1",
+        "pc-10"
+      ],
+      "relevant": [
+        "pit-rate-table-1"
+      ],
+      "topScore": 0.5536,
+      "context_precision": 0.25,
+      "context_recall": 1.0,
+      "mrr": 0.25
+    },
+    {
+      "query_id": "q-pittab2-1",
+      "question": "经营所得全年应纳税所得额20万元，适用哪一档税率和速算扣除数？",
+      "question_type": "table",
+      "doc_type": "legal_statute",
+      "retrieved": [
+        "pit-6",
+        "pit-3",
+        "pit-rate-table-2",
+        "pit-rate-table-1",
+        "lcl-20"
+      ],
+      "relevant": [
+        "pit-rate-table-2"
+      ],
+      "topScore": 0.546,
+      "context_precision": 0.3333,
+      "context_recall": 1.0,
+      "mrr": 0.3333
+    },
+    {
+      "query_id": "q-pittab2-2",
+      "question": "经营所得最高一档税率是多少？",
+      "question_type": "table",
+      "doc_type": "legal_statute",
+      "retrieved": [
+        "pit-3",
+        "dist-labor-1",
+        "lcl-20",
+        "pit-rate-table-2",
+        "pit-6"
+      ],
+      "relevant": [
+        "pit-rate-table-2"
+      ],
+      "topScore": 0.3887,
+      "context_precision": 0.25,
+      "context_recall": 1.0,
+      "mrr": 0.25
+    },
+    {
+      "query_id": "q-mh-1",
+      "question": "用人单位违法解除劳动合同，劳动者不要求继续履行，赔偿金怎么计算？",
+      "question_type": "multi_hop",
+      "doc_type": "legal_statute",
+      "retrieved": [
+        "lcl-48",
+        "lcl-38",
+        "dist-labor-2",
+        "lcl-46",
+        "lcl-40"
+      ],
+      "relevant": [
+        "lcl-87",
+        "lcl-47"
+      ],
+      "topScore": 0.7654,
+      "context_precision": 0.0,
+      "context_recall": 0.0,
+      "mrr": 0.0
+    },
+    {
+      "query_id": "q-mh-2",
+      "question": "劳动合同到期终止，哪些情形用人单位要支付经济补偿？",
+      "question_type": "multi_hop",
+      "doc_type": "legal_statute",
+      "retrieved": [
+        "lcl-48",
+        "lcl-46",
+        "dist-labor-0",
+        "lcl-38",
+        "lcl-39"
+      ],
+      "relevant": [
+        "lcl-46",
+        "lcl-44"
+      ],
+      "topScore": 0.4767,
+      "context_precision": 0.25,
+      "context_recall": 0.5,
+      "mrr": 0.5
+    },
+    {
+      "query_id": "q-mh-3",
+      "question": "劳动者在医疗期内，用人单位能否以不能胜任工作为由解除劳动合同？",
+      "question_type": "multi_hop",
+      "doc_type": "legal_statute",
+      "retrieved": [
+        "lcl-40",
+        "lcl-38",
+        "lcl-48",
+        "lcl-21",
+        "lcl-82"
+      ],
+      "relevant": [
+        "lcl-42",
+        "lcl-40"
+      ],
+      "topScore": 0.7016,
+      "context_precision": 0.5,
+      "context_recall": 0.5,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "q-mh-4",
+      "question": "试用期解除劳动合同，用人单位除了说明理由还要提前通知吗？",
+      "question_type": "multi_hop",
+      "doc_type": "legal_statute",
+      "retrieved": [
+        "lcl-21",
+        "lcl-48",
+        "dist-labor-2",
+        "lcl-39",
+        "lcl-38"
+      ],
+      "relevant": [
+        "lcl-21",
+        "lcl-39"
+      ],
+      "topScore": 0.5734,
+      "context_precision": 0.75,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "q-mh-5",
+      "question": "用人单位未订立书面劳动合同又违法解除，劳动者可以主张哪些款项？",
+      "question_type": "multi_hop",
+      "doc_type": "legal_statute",
+      "retrieved": [
+        "lcl-38",
+        "lcl-82",
+        "lcl-48",
+        "lcl-46",
+        "lcl-40"
+      ],
+      "relevant": [
+        "lcl-82",
+        "lcl-87"
+      ],
+      "topScore": 0.6213,
+      "context_precision": 0.25,
+      "context_recall": 0.5,
+      "mrr": 0.5
+    },
+    {
+      "query_id": "q-mh-6",
+      "question": "离婚时一方以个人名义所负债务，什么情况下要用共同财产偿还？",
+      "question_type": "multi_hop",
+      "doc_type": "legal_statute",
+      "retrieved": [
+        "civ-1064",
+        "civ-1089",
+        "pc-02",
+        "lcl-39",
+        "pi-04"
+      ],
+      "relevant": [
+        "civ-1064",
+        "civ-1089"
+      ],
+      "topScore": 0.4884,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "q-hn-1",
+      "question": "劳动者主动辞职，用人单位还要给经济补偿吗？",
+      "question_type": "hard_negative",
+      "doc_type": "legal_statute",
+      "retrieved": [
+        "dist-labor-0",
+        "lcl-38",
+        "lcl-48",
+        "lcl-39",
+        "lcl-40"
+      ],
+      "relevant": [
+        "lcl-46",
+        "lcl-38"
+      ],
+      "topScore": 0.601,
+      "context_precision": 0.25,
+      "context_recall": 0.5,
+      "mrr": 0.5
+    },
+    {
+      "query_id": "q-hn-2",
+      "question": "用人单位违法解除劳动合同，要支付赔偿金还是补偿金？",
+      "question_type": "hard_negative",
+      "doc_type": "legal_statute",
+      "retrieved": [
+        "dist-labor-2",
+        "lcl-48",
+        "lcl-87",
+        "dist-labor-0",
+        "lcl-46"
+      ],
+      "relevant": [
+        "lcl-87"
+      ],
+      "topScore": 0.5643,
+      "context_precision": 0.3333,
+      "context_recall": 1.0,
+      "mrr": 0.3333
+    },
+    {
+      "query_id": "emp-q01",
+      "question": "入职满 1 年不满 10 年的员工年假有几天？",
+      "question_type": "single_hop",
+      "doc_type": "hr_policy",
+      "retrieved": [
+        "eh-04",
+        "lcl-47",
+        "eh-06",
+        "eh-05",
+        "eh-09"
+      ],
+      "relevant": [
+        "eh-04"
+      ],
+      "topScore": 0.7678,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "emp-q02",
+      "question": "入职满 10 年不满 20 年每年有几天年假？",
+      "question_type": "single_hop",
+      "doc_type": "hr_policy",
+      "retrieved": [
+        "eh-04",
+        "eh-09",
+        "eh-06",
+        "lcl-47",
+        "eh-05"
+      ],
+      "relevant": [
+        "eh-04"
+      ],
+      "topScore": 0.8561,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "emp-q03",
+      "question": "未休年假最晚可以顺延到什么时候？",
+      "question_type": "single_hop",
+      "doc_type": "hr_policy",
+      "retrieved": [
+        "eh-04",
+        "eh-05",
+        "eh-06",
+        "eh-02",
+        "eh-08"
+      ],
+      "relevant": [
+        "eh-04"
+      ],
+      "topScore": 0.3372,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "emp-q04",
+      "question": "远程办公每月最多几个工作日？",
+      "question_type": "single_hop",
+      "doc_type": "hr_policy",
+      "retrieved": [
+        "eh-03",
+        "pc-08",
+        "tx-10",
+        "pc-04",
+        "ob-05"
+      ],
+      "relevant": [
+        "eh-03"
+      ],
+      "topScore": 0.7143,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "emp-q05",
+      "question": "申请远程办公需要提前多久在 OA 提交申请？",
+      "question_type": "single_hop",
+      "doc_type": "hr_policy",
+      "retrieved": [
+        "eh-03",
+        "tx-01",
+        "ob-08",
+        "ob-03",
+        "gw-08"
+      ],
+      "relevant": [
+        "eh-03"
+      ],
+      "topScore": 0.4747,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "emp-q06",
+      "question": "连续远程办公不得超过几个工作日？",
+      "question_type": "single_hop",
+      "doc_type": "hr_policy",
+      "retrieved": [
+        "eh-03",
+        "eh-11",
+        "eh-06",
+        "eh-09",
+        "tx-09"
+      ],
+      "relevant": [
+        "eh-03"
+      ],
+      "topScore": 0.722,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "emp-q07",
+      "question": "公司标准工时制下每日和每周的有效工时是多少？",
+      "question_type": "numerical",
+      "doc_type": "hr_policy",
+      "retrieved": [
+        "eh-02",
+        "eh-11",
+        "eh-03",
+        "lcl-47",
+        "eh-05"
+      ],
+      "relevant": [
+        "eh-02"
+      ],
+      "topScore": 0.5272,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "emp-q08",
+      "question": "弹性打卡的时间范围是几点到几点？",
+      "question_type": "single_hop",
+      "doc_type": "hr_policy",
+      "retrieved": [
+        "eh-02",
+        "eh-04",
+        "lcl-47",
+        "eh-05",
+        "ar-02"
+      ],
+      "relevant": [
+        "eh-02"
+      ],
+      "topScore": 0.2525,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "emp-q09",
+      "question": "午休时间是几点到几点？",
+      "question_type": "single_hop",
+      "doc_type": "hr_policy",
+      "retrieved": [
+        "eh-02",
+        "gw-01",
+        "pi-05",
+        "pi-10",
+        "gw-05"
+      ],
+      "relevant": [
+        "eh-02"
+      ],
+      "topScore": 0.1863,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "emp-q10",
+      "question": "连续病假几天以上需要提供二级及以上医院证明？",
+      "question_type": "single_hop",
+      "doc_type": "hr_policy",
+      "retrieved": [
+        "eh-05",
+        "ob-02",
+        "eh-08",
+        "eh-04",
+        "eh-12"
+      ],
+      "relevant": [
+        "eh-05"
+      ],
+      "topScore": 0.5651,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "emp-q11",
+      "question": "病假工资按基本工资的多少计发？",
+      "question_type": "numerical",
+      "doc_type": "hr_policy",
+      "retrieved": [
+        "eh-05",
+        "lcl-47",
+        "eh-06",
+        "dist-labor-1",
+        "lcl-20"
+      ],
+      "relevant": [
+        "eh-05"
+      ],
+      "topScore": 0.6101,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "emp-q12",
+      "question": "事假全年累计不超过多少个工作日？",
+      "question_type": "single_hop",
+      "doc_type": "hr_policy",
+      "retrieved": [
+        "eh-06",
+        "eh-03",
+        "eh-09",
+        "eh-11",
+        "eh-04"
+      ],
+      "relevant": [
+        "eh-06"
+      ],
+      "topScore": 0.7515,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "emp-q13",
+      "question": "工作日延时加班的加班费倍数是多少？",
+      "question_type": "numerical",
+      "doc_type": "hr_policy",
+      "retrieved": [
+        "eh-07",
+        "eh-03",
+        "eh-02",
+        "eh-11",
+        "lcl-47"
+      ],
+      "relevant": [
+        "eh-07"
+      ],
+      "topScore": 0.6042,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "emp-q14",
+      "question": "休息日加班的加班费倍数是多少？",
+      "question_type": "numerical",
+      "doc_type": "hr_policy",
+      "retrieved": [
+        "eh-07",
+        "sb-01",
+        "sb-08",
+        "pc-04",
+        "pit-6"
+      ],
+      "relevant": [
+        "eh-07"
+      ],
+      "topScore": 0.63,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "emp-q15",
+      "question": "法定节假日加班的加班费倍数是多少？",
+      "question_type": "numerical",
+      "doc_type": "hr_policy",
+      "retrieved": [
+        "eh-07",
+        "lcl-44",
+        "lcl-42",
+        "pit-6",
+        "eh-05"
+      ],
+      "relevant": [
+        "eh-07"
+      ],
+      "topScore": 0.6117,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "emp-q16",
+      "question": "调休必须在多长时间内使用？",
+      "question_type": "single_hop",
+      "doc_type": "hr_policy",
+      "retrieved": [
+        "sb-10",
+        "pi-07",
+        "eh-07",
+        "ob-05",
+        "sb-06"
+      ],
+      "relevant": [
+        "eh-07"
+      ],
+      "topScore": 0.3274,
+      "context_precision": 0.3333,
+      "context_recall": 1.0,
+      "mrr": 0.3333
+    },
+    {
+      "query_id": "emp-q17",
+      "question": "迟到或早退 30 分钟以内每次扣减当月绩效多少分？",
+      "question_type": "numerical",
+      "doc_type": "hr_policy",
+      "retrieved": [
+        "eh-08",
+        "ob-06",
+        "pi-01",
+        "pc-10",
+        "pit-6"
+      ],
+      "relevant": [
+        "eh-08"
+      ],
+      "topScore": 0.5805,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "emp-q18",
+      "question": "旷工 1 天扣发几天工资？",
+      "question_type": "single_hop",
+      "doc_type": "hr_policy",
+      "retrieved": [
+        "eh-08",
+        "eh-06",
+        "dist-labor-1",
+        "eh-05",
+        "eh-04"
+      ],
+      "relevant": [
+        "eh-08"
+      ],
+      "topScore": 0.5375,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "emp-q19",
+      "question": "连续旷工多少天视为严重违纪？",
+      "question_type": "single_hop",
+      "doc_type": "hr_policy",
+      "retrieved": [
+        "eh-08",
+        "eh-05",
+        "dist-labor-1",
+        "lcl-20",
+        "eh-06"
+      ],
+      "relevant": [
+        "eh-08"
+      ],
+      "topScore": 0.4898,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "emp-q20",
+      "question": "三年以上固定期限劳动合同的试用期上限是多久？",
+      "question_type": "single_hop",
+      "doc_type": "hr_policy",
+      "retrieved": [
+        "lcl-19",
+        "eh-09",
+        "lcl-82",
+        "lcl-38",
+        "lcl-21"
+      ],
+      "relevant": [
+        "eh-09"
+      ],
+      "topScore": 0.7354,
+      "context_precision": 0.5,
+      "context_recall": 1.0,
+      "mrr": 0.5
+    },
+    {
+      "query_id": "emp-q21",
+      "question": "一年以上不满三年的劳动合同试用期上限是多久？",
+      "question_type": "single_hop",
+      "doc_type": "hr_policy",
+      "retrieved": [
+        "lcl-19",
+        "eh-09",
+        "lcl-47",
+        "lcl-82",
+        "eh-04"
+      ],
+      "relevant": [
+        "eh-09"
+      ],
+      "topScore": 0.6999,
+      "context_precision": 0.5,
+      "context_recall": 1.0,
+      "mrr": 0.5
+    },
+    {
+      "query_id": "emp-q22",
+      "question": "试用期工资不得低于转正工资的多少？",
+      "question_type": "numerical",
+      "doc_type": "hr_policy",
+      "retrieved": [
+        "dist-labor-1",
+        "lcl-20",
+        "eh-09",
+        "eh-05",
+        "lcl-47"
+      ],
+      "relevant": [
+        "eh-09"
+      ],
+      "topScore": 0.6698,
+      "context_precision": 0.3333,
+      "context_recall": 1.0,
+      "mrr": 0.3333
+    },
+    {
+      "query_id": "emp-q23",
+      "question": "单笔 5,000 元以下的费用由谁审批？",
+      "question_type": "single_hop",
+      "doc_type": "hr_policy",
+      "retrieved": [
+        "eh-10",
+        "ar-03",
+        "tx-08",
+        "eh-12",
+        "dist-labor-0"
+      ],
+      "relevant": [
+        "eh-10"
+      ],
+      "topScore": 0.6464,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "emp-q24",
+      "question": "单笔 5,000 元（含）至 20,000 元由谁审批？",
+      "question_type": "single_hop",
+      "doc_type": "hr_policy",
+      "retrieved": [
+        "eh-10",
+        "pit-rate-table-2",
+        "tx-08",
+        "eh-12",
+        "pit-rate-table-1"
+      ],
+      "relevant": [
+        "eh-10"
+      ],
+      "topScore": 0.7628,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "emp-q25",
+      "question": "单笔 20,000 元（含）以上的费用由谁审批？",
+      "question_type": "single_hop",
+      "doc_type": "hr_policy",
+      "retrieved": [
+        "eh-10",
+        "eh-12",
+        "tx-08",
+        "ar-03",
+        "dist-labor-0"
+      ],
+      "relevant": [
+        "eh-10"
+      ],
+      "topScore": 0.6854,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "emp-q26",
+      "question": "收到价值超过多少元的礼品需要向合规部申报？",
+      "question_type": "numerical",
+      "doc_type": "hr_policy",
+      "retrieved": [
+        "eh-11",
+        "pit-rate-table-1",
+        "pit-rate-table-2",
+        "tx-09",
+        "tx-11"
+      ],
+      "relevant": [
+        "eh-11"
+      ],
+      "topScore": 0.5618,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "emp-q27",
+      "question": "请假 7 天（含）以上由谁审批？",
+      "question_type": "single_hop",
+      "doc_type": "hr_policy",
+      "retrieved": [
+        "eh-12",
+        "eh-10",
+        "eh-08",
+        "gw-09",
+        "eh-05"
+      ],
+      "relevant": [
+        "eh-12"
+      ],
+      "topScore": 0.6952,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "emp-q28",
+      "question": "请假 3 天以内由谁审批？",
+      "question_type": "single_hop",
+      "doc_type": "hr_policy",
+      "retrieved": [
+        "eh-12",
+        "eh-10",
+        "eh-08",
+        "sb-05",
+        "gw-09"
+      ],
+      "relevant": [
+        "eh-12"
+      ],
+      "topScore": 0.6554,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "tx-q01",
+      "question": "一线城市住宿费每人每晚上限是多少？",
+      "question_type": "numerical",
+      "doc_type": "finance_policy",
+      "retrieved": [
+        "tx-02",
+        "pc-10",
+        "pc-09",
+        "ob-06",
+        "pi-04"
+      ],
+      "relevant": [
+        "tx-02"
+      ],
+      "topScore": 0.576,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "tx-q02",
+      "question": "省会城市及计划单列市住宿费上限是多少？",
+      "question_type": "numerical",
+      "doc_type": "finance_policy",
+      "retrieved": [
+        "tx-02",
+        "dist-labor-0",
+        "eh-05",
+        "tx-03",
+        "tx-08"
+      ],
+      "relevant": [
+        "tx-02"
+      ],
+      "topScore": 0.4013,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "tx-q03",
+      "question": "其他城市住宿费上限是多少？",
+      "question_type": "numerical",
+      "doc_type": "finance_policy",
+      "retrieved": [
+        "tx-02",
+        "gw-07",
+        "lcl-47",
+        "eh-05",
+        "eh-09"
+      ],
+      "relevant": [
+        "tx-02"
+      ],
+      "topScore": 0.2998,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "tx-q04",
+      "question": "乘坐飞机公务舱需要满足什么条件？",
+      "question_type": "multi_hop",
+      "doc_type": "finance_policy",
+      "retrieved": [
+        "tx-03",
+        "civ-1064",
+        "tx-05",
+        "pc-03",
+        "tx-04"
+      ],
+      "relevant": [
+        "tx-03"
+      ],
+      "topScore": 0.3755,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "tx-q05",
+      "question": "乘坐高铁/动车原则上是什么座位？",
+      "question_type": "single_hop",
+      "doc_type": "finance_policy",
+      "retrieved": [
+        "tx-04",
+        "tx-03",
+        "traf-91",
+        "lcl-40",
+        "ob-01"
+      ],
+      "relevant": [
+        "tx-04"
+      ],
+      "topScore": 0.52,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "tx-q06",
+      "question": "夜间乘车超过 6 小时可以乘坐什么座位？",
+      "question_type": "single_hop",
+      "doc_type": "finance_policy",
+      "retrieved": [
+        "tx-04",
+        "tx-03",
+        "tx-05",
+        "gw-04",
+        "eh-06"
+      ],
+      "relevant": [
+        "tx-04"
+      ],
+      "topScore": 0.583,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "tx-q07",
+      "question": "出差期间市内交通单日报销上限是多少？",
+      "question_type": "numerical",
+      "doc_type": "finance_policy",
+      "retrieved": [
+        "tx-05",
+        "tx-07",
+        "tx-10",
+        "tx-01",
+        "pc-04"
+      ],
+      "relevant": [
+        "tx-05"
+      ],
+      "topScore": 0.5934,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "tx-q08",
+      "question": "出差期间什么时段可以乘坐出租车？",
+      "question_type": "single_hop",
+      "doc_type": "finance_policy",
+      "retrieved": [
+        "tx-05",
+        "tx-04",
+        "tx-01",
+        "tx-03",
+        "tx-06"
+      ],
+      "relevant": [
+        "tx-05"
+      ],
+      "topScore": 0.4447,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "tx-q09",
+      "question": "出差餐补标准是每人每天多少元？",
+      "question_type": "numerical",
+      "doc_type": "finance_policy",
+      "retrieved": [
+        "tx-06",
+        "tx-02",
+        "tx-01",
+        "ob-06",
+        "pc-05"
+      ],
+      "relevant": [
+        "tx-06"
+      ],
+      "topScore": 0.4531,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "tx-q10",
+      "question": "已享受招待餐的餐次还能重复领取餐补吗？",
+      "question_type": "single_hop",
+      "doc_type": "finance_policy",
+      "retrieved": [
+        "tx-06",
+        "pc-09",
+        "pc-01",
+        "lcl-42",
+        "sb-01"
+      ],
+      "relevant": [
+        "tx-06"
+      ],
+      "topScore": 0.6488,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "tx-q11",
+      "question": "出差结束后多少个工作日内须提交报销？",
+      "question_type": "single_hop",
+      "doc_type": "finance_policy",
+      "retrieved": [
+        "tx-07",
+        "tx-10",
+        "eh-03",
+        "tx-01",
+        "ob-08"
+      ],
+      "relevant": [
+        "tx-07"
+      ],
+      "topScore": 0.6764,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "tx-q12",
+      "question": "超过 30 天的报销单由谁特批？",
+      "question_type": "single_hop",
+      "doc_type": "finance_policy",
+      "retrieved": [
+        "tx-07",
+        "tx-08",
+        "tx-11",
+        "tx-09",
+        "eh-12"
+      ],
+      "relevant": [
+        "tx-07"
+      ],
+      "topScore": 0.5746,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "tx-q13",
+      "question": "单张发票超过多少元须附消费明细？",
+      "question_type": "single_hop",
+      "doc_type": "finance_policy",
+      "retrieved": [
+        "tx-08",
+        "tx-09",
+        "pit-rate-table-1",
+        "pit-rate-table-2",
+        "tx-02"
+      ],
+      "relevant": [
+        "tx-08"
+      ],
+      "topScore": 0.6036,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "tx-q14",
+      "question": "业务招待人均标准是多少？",
+      "question_type": "numerical",
+      "doc_type": "finance_policy",
+      "retrieved": [
+        "tx-09",
+        "pc-01",
+        "pc-03",
+        "pc-05",
+        "ar-11"
+      ],
+      "relevant": [
+        "tx-09"
+      ],
+      "topScore": 0.3238,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "tx-q15",
+      "question": "业务招待单次总额上限是多少？",
+      "question_type": "numerical",
+      "doc_type": "finance_policy",
+      "retrieved": [
+        "tx-09",
+        "eh-08",
+        "pc-01",
+        "pi-04",
+        "sb-01"
+      ],
+      "relevant": [
+        "tx-09"
+      ],
+      "topScore": 0.37,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "tx-q16",
+      "question": "业务招待中的白酒费用能否报销？",
+      "question_type": "single_hop",
+      "doc_type": "finance_policy",
+      "retrieved": [
+        "tx-09",
+        "ar-03",
+        "pc-01",
+        "tx-07",
+        "ar-11"
+      ],
+      "relevant": [
+        "tx-09"
+      ],
+      "topScore": 0.4279,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "tx-q17",
+      "question": "出差借款须在归来后多少个工作日内冲销？",
+      "question_type": "single_hop",
+      "doc_type": "finance_policy",
+      "retrieved": [
+        "tx-10",
+        "tx-07",
+        "eh-03",
+        "pc-08",
+        "eh-11"
+      ],
+      "relevant": [
+        "tx-10"
+      ],
+      "topScore": 0.7447,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "tx-q18",
+      "question": "出差借款逾期未冲销如何处理？",
+      "question_type": "single_hop",
+      "doc_type": "finance_policy",
+      "retrieved": [
+        "tx-10",
+        "tx-01",
+        "pc-07",
+        "tx-05",
+        "tx-07"
+      ],
+      "relevant": [
+        "tx-10"
+      ],
+      "topScore": 0.5076,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "tx-q19",
+      "question": "超标费用因客观原因需要由谁批准？",
+      "question_type": "single_hop",
+      "doc_type": "finance_policy",
+      "retrieved": [
+        "tx-11",
+        "tx-01",
+        "lcl-87",
+        "eh-10",
+        "lcl-42"
+      ],
+      "relevant": [
+        "tx-11"
+      ],
+      "topScore": 0.5277,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "tx-q20",
+      "question": "出差申请在哪里提交？",
+      "question_type": "single_hop",
+      "doc_type": "finance_policy",
+      "retrieved": [
+        "tx-01",
+        "ob-08",
+        "tx-07",
+        "tx-05",
+        "ob-06"
+      ],
+      "relevant": [
+        "tx-01"
+      ],
+      "topScore": 0.4232,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "tx-q21",
+      "question": "住宿 600 元上限适用于哪些城市？",
+      "question_type": "single_hop",
+      "doc_type": "finance_policy",
+      "retrieved": [
+        "tx-02",
+        "eh-01",
+        "pit-rate-table-2",
+        "ar-03",
+        "sb-10"
+      ],
+      "relevant": [
+        "tx-02"
+      ],
+      "topScore": 0.2901,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "tx-q22",
+      "question": "机票必须通过什么渠道预订？",
+      "question_type": "single_hop",
+      "doc_type": "finance_policy",
+      "retrieved": [
+        "tx-03",
+        "ob-05",
+        "sb-02",
+        "pc-05",
+        "dist-traf-0"
+      ],
+      "relevant": [
+        "tx-03"
+      ],
+      "topScore": 0.3224,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "tx-q23",
+      "question": "报销需要提供哪些凭证？",
+      "question_type": "single_hop",
+      "doc_type": "finance_policy",
+      "retrieved": [
+        "tx-07",
+        "tx-08",
+        "ob-02",
+        "tx-05",
+        "tx-01"
+      ],
+      "relevant": [
+        "tx-08"
+      ],
+      "topScore": 0.2501,
+      "context_precision": 0.5,
+      "context_recall": 1.0,
+      "mrr": 0.5
+    },
+    {
+      "query_id": "tx-q24",
+      "question": "乘坐普通列车的标准是什么？",
+      "question_type": "single_hop",
+      "doc_type": "finance_policy",
+      "retrieved": [
+        "tx-04",
+        "tx-03",
+        "tx-05",
+        "eh-05",
+        "lcl-47"
+      ],
+      "relevant": [
+        "tx-04"
+      ],
+      "topScore": 0.4358,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "gw-q01",
+      "question": "网关基于什么框架实现？",
+      "question_type": "single_hop",
+      "doc_type": "technical_manual",
+      "retrieved": [
+        "gw-01",
+        "ar-04",
+        "ar-01",
+        "gw-09",
+        "civ-1064"
+      ],
+      "relevant": [
+        "gw-01"
+      ],
+      "topScore": 0.3164,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "gw-q02",
+      "question": "网关默认监听哪个端口？",
+      "question_type": "single_hop",
+      "doc_type": "technical_manual",
+      "retrieved": [
+        "gw-02",
+        "ob-03",
+        "gw-04",
+        "ob-07",
+        "sb-07"
+      ],
+      "relevant": [
+        "gw-02"
+      ],
+      "topScore": 0.5453,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "gw-q03",
+      "question": "网关管理端口是多少？",
+      "question_type": "single_hop",
+      "doc_type": "technical_manual",
+      "retrieved": [
+        "gw-02",
+        "sb-02",
+        "dist-traf-0",
+        "gw-01",
+        "gw-09"
+      ],
+      "relevant": [
+        "gw-02"
+      ],
+      "topScore": 0.5319,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "gw-q04",
+      "question": "健康检查路径是什么？",
+      "question_type": "single_hop",
+      "doc_type": "technical_manual",
+      "retrieved": [
+        "gw-02",
+        "lcl-42",
+        "gw-09",
+        "ob-05",
+        "lcl-40"
+      ],
+      "relevant": [
+        "gw-02"
+      ],
+      "topScore": 0.241,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "gw-q05",
+      "question": "业务接口统一前缀是什么？",
+      "question_type": "single_hop",
+      "doc_type": "technical_manual",
+      "retrieved": [
+        "gw-02",
+        "pi-04",
+        "pc-01",
+        "ar-01",
+        "pc-03"
+      ],
+      "relevant": [
+        "gw-02"
+      ],
+      "topScore": 0.3901,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "gw-q06",
+      "question": "默认按租户限流的 QPS 和突发容量是多少？",
+      "question_type": "numerical",
+      "doc_type": "technical_manual",
+      "retrieved": [
+        "gw-03",
+        "eh-05",
+        "gw-07",
+        "gw-08",
+        "lcl-42"
+      ],
+      "relevant": [
+        "gw-03"
+      ],
+      "topScore": 0.5802,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "gw-q07",
+      "question": "触发限流返回什么 HTTP 状态码？",
+      "question_type": "single_hop",
+      "doc_type": "technical_manual",
+      "retrieved": [
+        "gw-03",
+        "gw-07",
+        "gw-06",
+        "pi-06",
+        "gw-12"
+      ],
+      "relevant": [
+        "gw-03"
+      ],
+      "topScore": 0.4314,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "gw-q08",
+      "question": "上游默认连接超时是多少？",
+      "question_type": "numerical",
+      "doc_type": "technical_manual",
+      "retrieved": [
+        "gw-04",
+        "gw-07",
+        "pi-03",
+        "eh-09",
+        "eh-05"
+      ],
+      "relevant": [
+        "gw-04"
+      ],
+      "topScore": 0.5271,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "gw-q09",
+      "question": "上游默认读超时是多少？",
+      "question_type": "numerical",
+      "doc_type": "technical_manual",
+      "retrieved": [
+        "gw-04",
+        "gw-07",
+        "pi-01",
+        "tx-03",
+        "ob-03"
+      ],
+      "relevant": [
+        "gw-04"
+      ],
+      "topScore": 0.508,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "gw-q10",
+      "question": "文档解析接口的读超时是多少？",
+      "question_type": "numerical",
+      "doc_type": "technical_manual",
+      "retrieved": [
+        "gw-04",
+        "lcl-47",
+        "pi-01",
+        "gw-02",
+        "pi-06"
+      ],
+      "relevant": [
+        "gw-04"
+      ],
+      "topScore": 0.5556,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "gw-q11",
+      "question": "哪些请求会被网关自动重试？",
+      "question_type": "multi_hop",
+      "doc_type": "technical_manual",
+      "retrieved": [
+        "gw-05",
+        "lcl-39",
+        "gw-09",
+        "dist-labor-2",
+        "lcl-40"
+      ],
+      "relevant": [
+        "gw-05"
+      ],
+      "topScore": 0.4292,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "gw-q12",
+      "question": "网关重试最多几次？",
+      "question_type": "numerical",
+      "doc_type": "technical_manual",
+      "retrieved": [
+        "gw-05",
+        "sb-01",
+        "gw-11",
+        "gw-01",
+        "lcl-39"
+      ],
+      "relevant": [
+        "gw-05"
+      ],
+      "topScore": 0.3959,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "gw-q13",
+      "question": "重试的指数退避从多少毫秒起步？",
+      "question_type": "numerical",
+      "doc_type": "technical_manual",
+      "retrieved": [
+        "gw-05",
+        "lcl-47",
+        "lcl-20",
+        "lcl-39",
+        "sb-01"
+      ],
+      "relevant": [
+        "gw-05"
+      ],
+      "topScore": 0.4878,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "gw-q14",
+      "question": "POST 请求会自动重试吗？",
+      "question_type": "single_hop",
+      "doc_type": "technical_manual",
+      "retrieved": [
+        "gw-05",
+        "lcl-48",
+        "lcl-39",
+        "lcl-40",
+        "dist-labor-2"
+      ],
+      "relevant": [
+        "gw-05"
+      ],
+      "topScore": 0.5446,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "gw-q15",
+      "question": "什么条件下会触发熔断？",
+      "question_type": "multi_hop",
+      "doc_type": "technical_manual",
+      "retrieved": [
+        "gw-06",
+        "tx-08",
+        "gw-03",
+        "ar-09",
+        "sb-10"
+      ],
+      "relevant": [
+        "gw-06"
+      ],
+      "topScore": 0.2894,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "gw-q16",
+      "question": "熔断持续多长时间？",
+      "question_type": "numerical",
+      "doc_type": "technical_manual",
+      "retrieved": [
+        "gw-06",
+        "eh-02",
+        "sb-06",
+        "ar-12",
+        "tx-05"
+      ],
+      "relevant": [
+        "gw-06"
+      ],
+      "topScore": 0.4171,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "gw-q17",
+      "question": "错误码 42901 表示什么？",
+      "question_type": "table_lookup",
+      "doc_type": "technical_manual",
+      "retrieved": [
+        "gw-07",
+        "civ-1064",
+        "gw-06",
+        "dist-traf-1",
+        "ob-04"
+      ],
+      "relevant": [
+        "gw-07"
+      ],
+      "topScore": 0.3082,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "gw-q18",
+      "question": "错误码 50401 表示什么？",
+      "question_type": "table_lookup",
+      "doc_type": "technical_manual",
+      "retrieved": [
+        "gw-07",
+        "civ-1064",
+        "gw-06",
+        "dist-traf-1",
+        "ob-04"
+      ],
+      "relevant": [
+        "gw-07"
+      ],
+      "topScore": 0.3082,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "gw-q19",
+      "question": "错误码 40101 表示什么？",
+      "question_type": "table_lookup",
+      "doc_type": "technical_manual",
+      "retrieved": [
+        "gw-07",
+        "civ-1064",
+        "dist-traf-1",
+        "gw-06",
+        "pit-3"
+      ],
+      "relevant": [
+        "gw-07"
+      ],
+      "topScore": 0.3082,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "gw-q20",
+      "question": "旧版本 API 在弃用公告后多久下线？",
+      "question_type": "single_hop",
+      "doc_type": "technical_manual",
+      "retrieved": [
+        "gw-08",
+        "ob-08",
+        "tx-01",
+        "dist-traf-2",
+        "eh-04"
+      ],
+      "relevant": [
+        "gw-08"
+      ],
+      "topScore": 0.6118,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "gw-q21",
+      "question": "灰度流量通过哪个请求头引流，比例是多少？",
+      "question_type": "single_hop",
+      "doc_type": "technical_manual",
+      "retrieved": [
+        "gw-08",
+        "gw-03",
+        "dist-traf-1",
+        "civ-1064",
+        "pc-08"
+      ],
+      "relevant": [
+        "gw-08"
+      ],
+      "topScore": 0.4244,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "gw-q22",
+      "question": "访问日志保留多少天？",
+      "question_type": "single_hop",
+      "doc_type": "technical_manual",
+      "retrieved": [
+        "gw-09",
+        "sb-04",
+        "sb-05",
+        "eh-12",
+        "sb-02"
+      ],
+      "relevant": [
+        "gw-09"
+      ],
+      "topScore": 0.5416,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "gw-q23",
+      "question": "审计日志保留多少天？",
+      "question_type": "single_hop",
+      "doc_type": "technical_manual",
+      "retrieved": [
+        "gw-09",
+        "sb-04",
+        "eh-12",
+        "eh-06",
+        "sb-09"
+      ],
+      "relevant": [
+        "gw-09"
+      ],
+      "topScore": 0.5416,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "gw-q24",
+      "question": "客户端未携带 X-Request-Id 时由谁生成？",
+      "question_type": "single_hop",
+      "doc_type": "technical_manual",
+      "retrieved": [
+        "gw-09",
+        "eh-02",
+        "ar-10",
+        "gw-04",
+        "ar-08"
+      ],
+      "relevant": [
+        "gw-09"
+      ],
+      "topScore": 0.4823,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "gw-q25",
+      "question": "生产环境滚动更新策略是什么？",
+      "question_type": "multi_hop",
+      "doc_type": "technical_manual",
+      "retrieved": [
+        "gw-10",
+        "sb-02",
+        "lcl-40",
+        "pc-06",
+        "pc-05"
+      ],
+      "relevant": [
+        "gw-10"
+      ],
+      "topScore": 0.3608,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "gw-q26",
+      "question": "路由配置变更后多久生效？",
+      "question_type": "numerical",
+      "doc_type": "technical_manual",
+      "retrieved": [
+        "gw-11",
+        "gw-08",
+        "gw-10",
+        "civ-1064",
+        "ob-01"
+      ],
+      "relevant": [
+        "gw-11"
+      ],
+      "topScore": 0.5845,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "gw-q27",
+      "question": "异常时回滚脚本可以在多长时间内切回上一版本？",
+      "question_type": "numerical",
+      "doc_type": "technical_manual",
+      "retrieved": [
+        "gw-12",
+        "sb-06",
+        "pi-06",
+        "tx-03",
+        "sb-10"
+      ],
+      "relevant": [
+        "gw-12"
+      ],
+      "topScore": 0.7122,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "gw-q28",
+      "question": "生产环境至少部署多少个网关副本？",
+      "question_type": "single_hop",
+      "doc_type": "technical_manual",
+      "retrieved": [
+        "gw-10",
+        "sb-02",
+        "sb-01",
+        "pc-06",
+        "ob-03"
+      ],
+      "relevant": [
+        "gw-10"
+      ],
+      "topScore": 0.4702,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "pi-q01",
+      "question": "本次故障发生在什么时间段？",
+      "question_type": "single_hop",
+      "doc_type": "incident_report",
+      "retrieved": [
+        "pc-06",
+        "gw-12",
+        "ob-04",
+        "gw-04",
+        "sb-10"
+      ],
+      "relevant": [
+        "pi-01"
+      ],
+      "topScore": 0.2318,
+      "context_precision": 0.0,
+      "context_recall": 0.0,
+      "mrr": 0.0
+    },
+    {
+      "query_id": "pi-q02",
+      "question": "本次故障影响了多少笔回调？",
+      "question_type": "numerical",
+      "doc_type": "incident_report",
+      "retrieved": [
+        "pi-01",
+        "pi-05",
+        "pi-06",
+        "gw-12",
+        "sb-01"
+      ],
+      "relevant": [
+        "pi-01"
+      ],
+      "topScore": 0.3995,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "pi-q03",
+      "question": "有多少笔回调延迟超过 5 分钟？",
+      "question_type": "numerical",
+      "doc_type": "incident_report",
+      "retrieved": [
+        "pi-01",
+        "pi-06",
+        "pit-rate-table-1",
+        "pit-rate-table-2",
+        "pi-07"
+      ],
+      "relevant": [
+        "pi-01"
+      ],
+      "topScore": 0.4883,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "pi-q04",
+      "question": "本次故障是否造成资金损失？",
+      "question_type": "single_hop",
+      "doc_type": "incident_report",
+      "retrieved": [
+        "pi-01",
+        "eh-04",
+        "lcl-47",
+        "pi-08",
+        "pc-10"
+      ],
+      "relevant": [
+        "pi-01"
+      ],
+      "topScore": 0.3517,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "pi-q05",
+      "question": "故障是由哪个版本发布引发的？",
+      "question_type": "single_hop",
+      "doc_type": "incident_report",
+      "retrieved": [
+        "gw-12",
+        "tx-08",
+        "dist-traf-1",
+        "gw-08",
+        "ar-09"
+      ],
+      "relevant": [
+        "pi-02"
+      ],
+      "topScore": 0.2799,
+      "context_precision": 0.0,
+      "context_recall": 0.0,
+      "mrr": 0.0
+    },
+    {
+      "query_id": "pi-q06",
+      "question": "最终回滚到了哪个版本？",
+      "question_type": "single_hop",
+      "doc_type": "incident_report",
+      "retrieved": [
+        "gw-12",
+        "pc-08",
+        "pi-06",
+        "pc-04",
+        "pi-02"
+      ],
+      "relevant": [
+        "pi-06"
+      ],
+      "topScore": 0.3444,
+      "context_precision": 0.3333,
+      "context_recall": 1.0,
+      "mrr": 0.3333
+    },
+    {
+      "query_id": "pi-q07",
+      "question": "新版本把数据库连接池最大连接数从多少改成了多少？",
+      "question_type": "numerical",
+      "doc_type": "incident_report",
+      "retrieved": [
+        "pi-03",
+        "pi-04",
+        "pi-07",
+        "pi-10",
+        "dist-labor-1"
+      ],
+      "relevant": [
+        "pi-03"
+      ],
+      "topScore": 0.5682,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "pi-q08",
+      "question": "新增的回调重试线程池有多少线程？",
+      "question_type": "numerical",
+      "doc_type": "incident_report",
+      "retrieved": [
+        "pi-04",
+        "pi-03",
+        "pi-07",
+        "pi-10",
+        "pi-06"
+      ],
+      "relevant": [
+        "pi-03"
+      ],
+      "topScore": 0.4746,
+      "context_precision": 0.5,
+      "context_recall": 1.0,
+      "mrr": 0.5
+    },
+    {
+      "query_id": "pi-q09",
+      "question": "本次故障的根因是什么？",
+      "question_type": "multi_hop",
+      "doc_type": "incident_report",
+      "retrieved": [
+        "lcl-42",
+        "lcl-87",
+        "pit-6",
+        "lcl-38",
+        "lcl-39"
+      ],
+      "relevant": [
+        "pi-03"
+      ],
+      "topScore": 0.2282,
+      "context_precision": 0.0,
+      "context_recall": 0.0,
+      "mrr": 0.0
+    },
+    {
+      "query_id": "pi-q10",
+      "question": "回调线程池是否使用了独立连接池？",
+      "question_type": "single_hop",
+      "doc_type": "incident_report",
+      "retrieved": [
+        "pi-07",
+        "pi-03",
+        "pi-04",
+        "pi-10",
+        "pi-06"
+      ],
+      "relevant": [
+        "pi-04"
+      ],
+      "topScore": 0.6215,
+      "context_precision": 0.3333,
+      "context_recall": 1.0,
+      "mrr": 0.3333
+    },
+    {
+      "query_id": "pi-q11",
+      "question": "哪些业务受到本次故障影响？",
+      "question_type": "single_hop",
+      "doc_type": "incident_report",
+      "retrieved": [
+        "pi-05",
+        "pi-01",
+        "pi-08",
+        "pc-01",
+        "ar-11"
+      ],
+      "relevant": [
+        "pi-05"
+      ],
+      "topScore": 0.2711,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "pi-q12",
+      "question": "退款与对账任务是否受影响？",
+      "question_type": "single_hop",
+      "doc_type": "incident_report",
+      "retrieved": [
+        "pi-05",
+        "gw-05",
+        "gw-01",
+        "pc-06",
+        "pc-01"
+      ],
+      "relevant": [
+        "pi-05"
+      ],
+      "topScore": 0.5889,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "pi-q13",
+      "question": "故障处置时采取了哪些临时措施？",
+      "question_type": "multi_hop",
+      "doc_type": "incident_report",
+      "retrieved": [
+        "gw-04",
+        "pi-06",
+        "eh-02",
+        "pi-01",
+        "pit-3"
+      ],
+      "relevant": [
+        "pi-06"
+      ],
+      "topScore": 0.275,
+      "context_precision": 0.5,
+      "context_recall": 1.0,
+      "mrr": 0.5
+    },
+    {
+      "query_id": "pi-q14",
+      "question": "短期改进中新增了什么使用率告警？",
+      "question_type": "single_hop",
+      "doc_type": "incident_report",
+      "retrieved": [
+        "pi-07",
+        "ob-08",
+        "ar-09",
+        "sb-08",
+        "ob-06"
+      ],
+      "relevant": [
+        "pi-07"
+      ],
+      "topScore": 0.4065,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "pi-q15",
+      "question": "发布前压测必须覆盖回调峰值的多少倍？",
+      "question_type": "numerical",
+      "doc_type": "incident_report",
+      "retrieved": [
+        "pi-07",
+        "ar-09",
+        "pi-06",
+        "tx-07",
+        "pi-10"
+      ],
+      "relevant": [
+        "pi-07"
+      ],
+      "topScore": 0.5425,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "pi-q16",
+      "question": "核心参数变更需要哪个团队审批？",
+      "question_type": "single_hop",
+      "doc_type": "incident_report",
+      "retrieved": [
+        "pi-08",
+        "eh-12",
+        "eh-10",
+        "gw-11",
+        "pit-3"
+      ],
+      "relevant": [
+        "pi-08"
+      ],
+      "topScore": 0.4459,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "pi-q17",
+      "question": "故障演练的频率是多少？",
+      "question_type": "single_hop",
+      "doc_type": "incident_report",
+      "retrieved": [
+        "pi-08",
+        "lcl-47",
+        "pit-6",
+        "dist-traf-1",
+        "eh-05"
+      ],
+      "relevant": [
+        "pi-08"
+      ],
+      "topScore": 0.216,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "pi-q18",
+      "question": "复盘会议在哪一天召开？",
+      "question_type": "single_hop",
+      "doc_type": "incident_report",
+      "retrieved": [
+        "pi-09",
+        "ob-07",
+        "ob-06",
+        "sb-03",
+        "sb-05"
+      ],
+      "relevant": [
+        "pi-09"
+      ],
+      "topScore": 0.2814,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "pi-q19",
+      "question": "本次故障跟踪的 Issue 编号是什么？",
+      "question_type": "single_hop",
+      "doc_type": "incident_report",
+      "retrieved": [
+        "lcl-42",
+        "lcl-44",
+        "lcl-47",
+        "lcl-87",
+        "lcl-39"
+      ],
+      "relevant": [
+        "pi-09"
+      ],
+      "topScore": 0.199,
+      "context_precision": 0.0,
+      "context_recall": 0.0,
+      "mrr": 0.0
+    },
+    {
+      "query_id": "pi-q20",
+      "question": "PAY-2048 的截止日期是哪天？",
+      "question_type": "single_hop",
+      "doc_type": "incident_report",
+      "retrieved": [
+        "pi-09",
+        "lcl-42",
+        "lcl-19",
+        "tx-05",
+        "ob-08"
+      ],
+      "relevant": [
+        "pi-09"
+      ],
+      "topScore": 0.2771,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "pi-q21",
+      "question": "本次复盘总结的主要经验教训是什么？",
+      "question_type": "multi_hop",
+      "doc_type": "incident_report",
+      "retrieved": [
+        "pi-10",
+        "ob-04",
+        "pc-03",
+        "pi-07",
+        "lcl-42"
+      ],
+      "relevant": [
+        "pi-10"
+      ],
+      "topScore": 0.2297,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "pi-q22",
+      "question": "变更单必须附带什么？",
+      "question_type": "single_hop",
+      "doc_type": "incident_report",
+      "retrieved": [
+        "pi-10",
+        "tx-08",
+        "pc-05",
+        "pc-02",
+        "gw-11"
+      ],
+      "relevant": [
+        "pi-10"
+      ],
+      "topScore": 0.3123,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "ar-q01",
+      "question": "2025 年度营业收入是多少？",
+      "question_type": "numerical",
+      "doc_type": "financial_report",
+      "retrieved": [
+        "ar-01",
+        "ar-08",
+        "ar-06",
+        "ar-12",
+        "ar-10"
+      ],
+      "relevant": [
+        "ar-01"
+      ],
+      "topScore": 0.505,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "ar-q02",
+      "question": "2025 年营业收入同比增长多少？",
+      "question_type": "numerical",
+      "doc_type": "financial_report",
+      "retrieved": [
+        "ar-01",
+        "ar-08",
+        "ar-12",
+        "ar-02",
+        "ar-10"
+      ],
+      "relevant": [
+        "ar-01"
+      ],
+      "topScore": 0.5558,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "ar-q03",
+      "question": "2025 年云服务收入是多少？",
+      "question_type": "numerical",
+      "doc_type": "financial_report",
+      "retrieved": [
+        "ar-01",
+        "ar-08",
+        "ar-10",
+        "eh-04",
+        "ar-11"
+      ],
+      "relevant": [
+        "ar-01"
+      ],
+      "topScore": 0.4317,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "ar-q04",
+      "question": "云服务收入占营业收入的比重是多少？",
+      "question_type": "numerical",
+      "doc_type": "financial_report",
+      "retrieved": [
+        "ar-01",
+        "ar-10",
+        "ar-08",
+        "ar-06",
+        "ar-03"
+      ],
+      "relevant": [
+        "ar-01"
+      ],
+      "topScore": 0.6012,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "ar-q05",
+      "question": "2025 年归母净利润是多少？",
+      "question_type": "numerical",
+      "doc_type": "financial_report",
+      "retrieved": [
+        "ar-02",
+        "ar-07",
+        "eh-04",
+        "ar-08",
+        "sb-01"
+      ],
+      "relevant": [
+        "ar-02"
+      ],
+      "topScore": 0.3491,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "ar-q06",
+      "question": "归母净利润同比增长多少？",
+      "question_type": "numerical",
+      "doc_type": "financial_report",
+      "retrieved": [
+        "ar-02",
+        "ar-07",
+        "ar-08",
+        "sb-01",
+        "ar-04"
+      ],
+      "relevant": [
+        "ar-02"
+      ],
+      "topScore": 0.3967,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "ar-q07",
+      "question": "2025 年毛利率是多少，较上年提升多少？",
+      "question_type": "numerical",
+      "doc_type": "financial_report",
+      "retrieved": [
+        "ar-02",
+        "eh-04",
+        "eh-05",
+        "lcl-47",
+        "ar-08"
+      ],
+      "relevant": [
+        "ar-02"
+      ],
+      "topScore": 0.374,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "ar-q08",
+      "question": "2025 年研发费用是多少？",
+      "question_type": "numerical",
+      "doc_type": "financial_report",
+      "retrieved": [
+        "ar-03",
+        "ar-12",
+        "eh-04",
+        "ar-08",
+        "eh-09"
+      ],
+      "relevant": [
+        "ar-03"
+      ],
+      "topScore": 0.313,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "ar-q09",
+      "question": "研发费用同比增长多少？",
+      "question_type": "numerical",
+      "doc_type": "financial_report",
+      "retrieved": [
+        "ar-03",
+        "ar-12",
+        "ar-08",
+        "eh-10",
+        "tx-09"
+      ],
+      "relevant": [
+        "ar-03"
+      ],
+      "topScore": 0.4438,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "ar-q10",
+      "question": "研发费用占营业收入的比重是多少？",
+      "question_type": "numerical",
+      "doc_type": "financial_report",
+      "retrieved": [
+        "ar-03",
+        "ar-01",
+        "ar-12",
+        "ar-10",
+        "ar-08"
+      ],
+      "relevant": [
+        "ar-03"
+      ],
+      "topScore": 0.4514,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "ar-q11",
+      "question": "2025 年销售费用是多少？",
+      "question_type": "numerical",
+      "doc_type": "financial_report",
+      "retrieved": [
+        "ar-03",
+        "eh-04",
+        "ar-08",
+        "dist-labor-1",
+        "dist-labor-0"
+      ],
+      "relevant": [
+        "ar-03"
+      ],
+      "topScore": 0.313,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "ar-q12",
+      "question": "2025 年管理费用是多少？",
+      "question_type": "numerical",
+      "doc_type": "financial_report",
+      "retrieved": [
+        "ar-03",
+        "ar-08",
+        "eh-09",
+        "eh-04",
+        "gw-02"
+      ],
+      "relevant": [
+        "ar-03"
+      ],
+      "topScore": 0.313,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "ar-q13",
+      "question": "经营活动现金流量净额是多少？",
+      "question_type": "numerical",
+      "doc_type": "financial_report",
+      "retrieved": [
+        "ar-04",
+        "pc-01",
+        "civ-1064",
+        "gw-10",
+        "ar-01"
+      ],
+      "relevant": [
+        "ar-04"
+      ],
+      "topScore": 0.5276,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "ar-q14",
+      "question": "期末现金及现金等价物余额是多少？",
+      "question_type": "numerical",
+      "doc_type": "financial_report",
+      "retrieved": [
+        "ar-04",
+        "sb-06",
+        "sb-05",
+        "pi-01",
+        "sb-10"
+      ],
+      "relevant": [
+        "ar-04"
+      ],
+      "topScore": 0.6282,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "ar-q15",
+      "question": "报告期末总资产、总负债和资产负债率分别是多少？",
+      "question_type": "multi_hop",
+      "doc_type": "financial_report",
+      "retrieved": [
+        "ar-05",
+        "eh-04",
+        "dist-labor-1",
+        "gw-08",
+        "civ-1064"
+      ],
+      "relevant": [
+        "ar-05"
+      ],
+      "topScore": 0.701,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "ar-q16",
+      "question": "2025 年第三季度营业收入是多少？",
+      "question_type": "table_lookup",
+      "doc_type": "financial_report",
+      "retrieved": [
+        "ar-01",
+        "ar-06",
+        "ar-08",
+        "dist-labor-1",
+        "lcl-20"
+      ],
+      "relevant": [
+        "ar-06"
+      ],
+      "topScore": 0.4621,
+      "context_precision": 0.5,
+      "context_recall": 1.0,
+      "mrr": 0.5
+    },
+    {
+      "query_id": "ar-q17",
+      "question": "2025 年第四季度归母净利润是多少？",
+      "question_type": "table_lookup",
+      "doc_type": "financial_report",
+      "retrieved": [
+        "ar-07",
+        "ar-02",
+        "dist-labor-1",
+        "lcl-20",
+        "ar-08"
+      ],
+      "relevant": [
+        "ar-07"
+      ],
+      "topScore": 0.328,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "ar-q18",
+      "question": "2025 年第二季度营业收入是多少？",
+      "question_type": "table_lookup",
+      "doc_type": "financial_report",
+      "retrieved": [
+        "ar-01",
+        "ar-06",
+        "ar-08",
+        "lcl-20",
+        "dist-labor-1"
+      ],
+      "relevant": [
+        "ar-06"
+      ],
+      "topScore": 0.4621,
+      "context_precision": 0.5,
+      "context_recall": 1.0,
+      "mrr": 0.5
+    },
+    {
+      "query_id": "ar-q19",
+      "question": "付费企业客户有多少家？",
+      "question_type": "numerical",
+      "doc_type": "financial_report",
+      "retrieved": [
+        "ar-08",
+        "ar-10",
+        "ar-03",
+        "dist-traf-2",
+        "dist-labor-0"
+      ],
+      "relevant": [
+        "ar-08"
+      ],
+      "topScore": 0.4513,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "ar-q20",
+      "question": "付费企业客户同比增长多少？",
+      "question_type": "numerical",
+      "doc_type": "financial_report",
+      "retrieved": [
+        "ar-08",
+        "ar-03",
+        "ar-01",
+        "ar-10",
+        "ar-02"
+      ],
+      "relevant": [
+        "ar-08"
+      ],
+      "topScore": 0.5566,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "ar-q21",
+      "question": "2025 年净收入留存率 NRR 是多少？",
+      "question_type": "numerical",
+      "doc_type": "financial_report",
+      "retrieved": [
+        "ar-08",
+        "ar-10",
+        "ar-01",
+        "eh-04",
+        "ar-12"
+      ],
+      "relevant": [
+        "ar-08"
+      ],
+      "topScore": 0.4865,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "ar-q22",
+      "question": "2025 年年客单价 ARPU 是多少？",
+      "question_type": "numerical",
+      "doc_type": "financial_report",
+      "retrieved": [
+        "ar-08",
+        "eh-04",
+        "dist-labor-1",
+        "lcl-47",
+        "lcl-20"
+      ],
+      "relevant": [
+        "ar-08"
+      ],
+      "topScore": 0.3825,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "ar-q23",
+      "question": "研发人员有多少人，占总员工比例是多少？",
+      "question_type": "multi_hop",
+      "doc_type": "financial_report",
+      "retrieved": [
+        "ar-09",
+        "eh-01",
+        "pc-08",
+        "sb-03",
+        "pc-02"
+      ],
+      "relevant": [
+        "ar-09"
+      ],
+      "topScore": 0.4467,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "ar-q24",
+      "question": "公司累计拥有发明专利多少项？",
+      "question_type": "numerical",
+      "doc_type": "financial_report",
+      "retrieved": [
+        "ar-09",
+        "ar-12",
+        "dist-traf-2",
+        "eh-06",
+        "dist-traf-0"
+      ],
+      "relevant": [
+        "ar-09"
+      ],
+      "topScore": 0.5375,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "ar-q25",
+      "question": "前五大客户收入占比是多少？",
+      "question_type": "numerical",
+      "doc_type": "financial_report",
+      "retrieved": [
+        "ar-10",
+        "ar-08",
+        "ar-01",
+        "ar-06",
+        "sb-01"
+      ],
+      "relevant": [
+        "ar-10"
+      ],
+      "topScore": 0.6298,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "ar-q26",
+      "question": "海外收入占比是多少？",
+      "question_type": "numerical",
+      "doc_type": "financial_report",
+      "retrieved": [
+        "ar-10",
+        "ar-01",
+        "ar-08",
+        "ar-03",
+        "ar-06"
+      ],
+      "relevant": [
+        "ar-10"
+      ],
+      "topScore": 0.4862,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "ar-q27",
+      "question": "云服务毛利率是多少？",
+      "question_type": "numerical",
+      "doc_type": "financial_report",
+      "retrieved": [
+        "ar-11",
+        "gw-01",
+        "ar-02",
+        "pit-3",
+        "tx-07"
+      ],
+      "relevant": [
+        "ar-11"
+      ],
+      "topScore": 0.5372,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "ar-q28",
+      "question": "公司对 2026 年营业收入增长和研发费用率的指引是什么？",
+      "question_type": "multi_hop",
+      "doc_type": "financial_report",
+      "retrieved": [
+        "ar-12",
+        "ar-01",
+        "ar-03",
+        "pc-01",
+        "pi-07"
+      ],
+      "relevant": [
+        "ar-12"
+      ],
+      "topScore": 0.5482,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "sb-q01",
+      "question": "内部系统密码的最小长度是多少？",
+      "question_type": "numerical",
+      "doc_type": "security_baseline",
+      "retrieved": [
+        "sb-01",
+        "sb-06",
+        "sb-07",
+        "pit-6",
+        "lcl-47"
+      ],
+      "relevant": [
+        "sb-01"
+      ],
+      "topScore": 0.4852,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "sb-q02",
+      "question": "内部系统密码多久更换一次？",
+      "question_type": "single_hop",
+      "doc_type": "security_baseline",
+      "retrieved": [
+        "sb-01",
+        "sb-08",
+        "sb-07",
+        "sb-06",
+        "pc-10"
+      ],
+      "relevant": [
+        "sb-01"
+      ],
+      "topScore": 0.4429,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "sb-q03",
+      "question": "新密码不得与最近多少次使用过的密码重复？",
+      "question_type": "numerical",
+      "doc_type": "security_baseline",
+      "retrieved": [
+        "sb-01",
+        "sb-08",
+        "pc-09",
+        "eh-11",
+        "eh-09"
+      ],
+      "relevant": [
+        "sb-01"
+      ],
+      "topScore": 0.5686,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "sb-q04",
+      "question": "哪些系统必须启用多因素认证？",
+      "question_type": "single_hop",
+      "doc_type": "security_baseline",
+      "retrieved": [
+        "sb-02",
+        "lcl-39",
+        "ob-04",
+        "ob-05",
+        "tx-11"
+      ],
+      "relevant": [
+        "sb-02"
+      ],
+      "topScore": 0.4952,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "sb-q05",
+      "question": "远程访问生产数据库有哪些安全要求？",
+      "question_type": "multi_hop",
+      "doc_type": "security_baseline",
+      "retrieved": [
+        "sb-02",
+        "pc-10",
+        "pc-05",
+        "gw-09",
+        "pi-04"
+      ],
+      "relevant": [
+        "sb-02"
+      ],
+      "topScore": 0.4457,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "sb-q06",
+      "question": "权限申请需要谁审批？",
+      "question_type": "single_hop",
+      "doc_type": "security_baseline",
+      "retrieved": [
+        "eh-12",
+        "sb-03",
+        "ob-03",
+        "eh-10",
+        "tx-01"
+      ],
+      "relevant": [
+        "sb-03"
+      ],
+      "topScore": 0.4777,
+      "context_precision": 0.5,
+      "context_recall": 1.0,
+      "mrr": 0.5
+    },
+    {
+      "query_id": "sb-q07",
+      "question": "离职员工账号最晚什么时候禁用？",
+      "question_type": "single_hop",
+      "doc_type": "security_baseline",
+      "retrieved": [
+        "sb-03",
+        "eh-01",
+        "eh-02",
+        "lcl-20",
+        "lcl-40"
+      ],
+      "relevant": [
+        "sb-03"
+      ],
+      "topScore": 0.3583,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "sb-q08",
+      "question": "安全审计日志集中存储不少于多少天？",
+      "question_type": "single_hop",
+      "doc_type": "security_baseline",
+      "retrieved": [
+        "sb-04",
+        "gw-09",
+        "eh-06",
+        "pc-10",
+        "pc-01"
+      ],
+      "relevant": [
+        "sb-04"
+      ],
+      "topScore": 0.6763,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "sb-q09",
+      "question": "特权操作日志保留多久？",
+      "question_type": "single_hop",
+      "doc_type": "security_baseline",
+      "retrieved": [
+        "sb-04",
+        "gw-09",
+        "eh-03",
+        "pc-04",
+        "ob-01"
+      ],
+      "relevant": [
+        "sb-04"
+      ],
+      "topScore": 0.5275,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "sb-q10",
+      "question": "高危漏洞必须在多少天内修复？",
+      "question_type": "single_hop",
+      "doc_type": "security_baseline",
+      "retrieved": [
+        "sb-05",
+        "sb-06",
+        "ob-05",
+        "sb-02",
+        "sb-01"
+      ],
+      "relevant": [
+        "sb-05"
+      ],
+      "topScore": 0.6943,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "sb-q11",
+      "question": "中危漏洞必须在多少天内修复？",
+      "question_type": "single_hop",
+      "doc_type": "security_baseline",
+      "retrieved": [
+        "sb-05",
+        "sb-02",
+        "sb-06",
+        "ob-05",
+        "sb-01"
+      ],
+      "relevant": [
+        "sb-05"
+      ],
+      "topScore": 0.6943,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "sb-q12",
+      "question": "低危漏洞必须在多少天内修复？",
+      "question_type": "single_hop",
+      "doc_type": "security_baseline",
+      "retrieved": [
+        "sb-05",
+        "sb-02",
+        "sb-06",
+        "ob-05",
+        "eh-05"
+      ],
+      "relevant": [
+        "sb-05"
+      ],
+      "topScore": 0.6943,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "sb-q13",
+      "question": "生产服务器操作系统补丁在什么时间窗口更新？",
+      "question_type": "single_hop",
+      "doc_type": "security_baseline",
+      "retrieved": [
+        "sb-06",
+        "civ-1064",
+        "pi-10",
+        "civ-1089",
+        "ob-04"
+      ],
+      "relevant": [
+        "sb-06"
+      ],
+      "topScore": 0.5969,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "sb-q14",
+      "question": "紧急补丁的评估和修复时限分别是多久？",
+      "question_type": "multi_hop",
+      "doc_type": "security_baseline",
+      "retrieved": [
+        "sb-06",
+        "sb-05",
+        "pi-10",
+        "sb-09",
+        "pi-06"
+      ],
+      "relevant": [
+        "sb-06"
+      ],
+      "topScore": 0.3805,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "sb-q15",
+      "question": "数据分为几个级别？",
+      "question_type": "single_hop",
+      "doc_type": "security_baseline",
+      "retrieved": [
+        "sb-07",
+        "ob-05",
+        "sb-08",
+        "pc-10",
+        "pi-03"
+      ],
+      "relevant": [
+        "sb-07"
+      ],
+      "topScore": 0.4498,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "sb-q16",
+      "question": "机密数据禁止存放在哪些地方？",
+      "question_type": "multi_hop",
+      "doc_type": "security_baseline",
+      "retrieved": [
+        "sb-07",
+        "sb-08",
+        "pc-10",
+        "ob-05",
+        "sb-02"
+      ],
+      "relevant": [
+        "sb-07"
+      ],
+      "topScore": 0.534,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "sb-q17",
+      "question": "传输层最低可以使用哪个 TLS 版本？",
+      "question_type": "single_hop",
+      "doc_type": "security_baseline",
+      "retrieved": [
+        "sb-08",
+        "pc-01",
+        "dist-labor-1",
+        "lcl-20",
+        "gw-10"
+      ],
+      "relevant": [
+        "sb-08"
+      ],
+      "topScore": 0.4379,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "sb-q18",
+      "question": "存储敏感数据使用什么加密算法？",
+      "question_type": "single_hop",
+      "doc_type": "security_baseline",
+      "retrieved": [
+        "sb-08",
+        "sb-07",
+        "pc-10",
+        "pc-01",
+        "pi-03"
+      ],
+      "relevant": [
+        "sb-08"
+      ],
+      "topScore": 0.5697,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "sb-q19",
+      "question": "加密密钥多久轮换一次？",
+      "question_type": "single_hop",
+      "doc_type": "security_baseline",
+      "retrieved": [
+        "sb-08",
+        "sb-07",
+        "sb-01",
+        "pc-10",
+        "gw-07"
+      ],
+      "relevant": [
+        "sb-08"
+      ],
+      "topScore": 0.487,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "sb-q20",
+      "question": "第三方供应商多久复评一次？",
+      "question_type": "single_hop",
+      "doc_type": "security_baseline",
+      "retrieved": [
+        "sb-09",
+        "pi-08",
+        "ob-06",
+        "lcl-21",
+        "pc-09"
+      ],
+      "relevant": [
+        "sb-09"
+      ],
+      "topScore": 0.5315,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "sb-q21",
+      "question": "安全事件须在发现后多久上报安全团队？",
+      "question_type": "single_hop",
+      "doc_type": "security_baseline",
+      "retrieved": [
+        "sb-10",
+        "pc-05",
+        "ob-05",
+        "tx-07",
+        "sb-09"
+      ],
+      "relevant": [
+        "sb-10"
+      ],
+      "topScore": 0.6758,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "sb-q22",
+      "question": "重大安全事件多久内报告监管机构？",
+      "question_type": "single_hop",
+      "doc_type": "security_baseline",
+      "retrieved": [
+        "sb-10",
+        "dist-traf-0",
+        "dist-traf-2",
+        "traf-91",
+        "tx-07"
+      ],
+      "relevant": [
+        "sb-10"
+      ],
+      "topScore": 0.6124,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "pc-q01",
+      "question": "本指南覆盖哪些数据处理活动？",
+      "question_type": "single_hop",
+      "doc_type": "compliance_guide",
+      "retrieved": [
+        "pc-01",
+        "pc-07",
+        "sb-07",
+        "lcl-48",
+        "pc-02"
+      ],
+      "relevant": [
+        "pc-01"
+      ],
+      "topScore": 0.3507,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "pc-q02",
+      "question": "处理敏感个人信息需要满足什么要求？",
+      "question_type": "single_hop",
+      "doc_type": "compliance_guide",
+      "retrieved": [
+        "pc-02",
+        "pc-05",
+        "pc-07",
+        "pc-03",
+        "pc-08"
+      ],
+      "relevant": [
+        "pc-02"
+      ],
+      "topScore": 0.4404,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "pc-q03",
+      "question": "App 能否因用户拒绝非必要权限而拒绝提供基本服务？",
+      "question_type": "single_hop",
+      "doc_type": "compliance_guide",
+      "retrieved": [
+        "pc-03",
+        "gw-01",
+        "lcl-39",
+        "tx-11",
+        "lcl-44"
+      ],
+      "relevant": [
+        "pc-03"
+      ],
+      "topScore": 0.6354,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "pc-q04",
+      "question": "订单信息自交易完成起保存多久？",
+      "question_type": "single_hop",
+      "doc_type": "compliance_guide",
+      "retrieved": [
+        "pc-04",
+        "pc-05",
+        "ob-05",
+        "dist-traf-0",
+        "tx-01"
+      ],
+      "relevant": [
+        "pc-04"
+      ],
+      "topScore": 0.4888,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "pc-q05",
+      "question": "账号注销后多久删除或匿名化个人信息？",
+      "question_type": "single_hop",
+      "doc_type": "compliance_guide",
+      "retrieved": [
+        "pc-04",
+        "pc-08",
+        "pc-05",
+        "pc-02",
+        "pc-03"
+      ],
+      "relevant": [
+        "pc-04"
+      ],
+      "topScore": 0.566,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "pc-q06",
+      "question": "处理不足 10 万人个人信息出境可以采用什么方式？",
+      "question_type": "multi_hop",
+      "doc_type": "compliance_guide",
+      "retrieved": [
+        "pc-05",
+        "pc-02",
+        "pc-07",
+        "pc-03",
+        "pc-08"
+      ],
+      "relevant": [
+        "pc-05"
+      ],
+      "topScore": 0.4671,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "pc-q07",
+      "question": "重要数据出境必须做什么？",
+      "question_type": "single_hop",
+      "doc_type": "compliance_guide",
+      "retrieved": [
+        "pc-05",
+        "sb-02",
+        "ob-05",
+        "pc-02",
+        "sb-07"
+      ],
+      "relevant": [
+        "pc-05"
+      ],
+      "topScore": 0.3596,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "pc-q08",
+      "question": "发生个人信息泄露后多久向监管部门报告？",
+      "question_type": "single_hop",
+      "doc_type": "compliance_guide",
+      "retrieved": [
+        "pc-06",
+        "dist-traf-0",
+        "pc-08",
+        "pc-05",
+        "pc-04"
+      ],
+      "relevant": [
+        "pc-06"
+      ],
+      "topScore": 0.5481,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "pc-q09",
+      "question": "数据泄露后是否需要通知受影响个人？",
+      "question_type": "single_hop",
+      "doc_type": "compliance_guide",
+      "retrieved": [
+        "pc-06",
+        "pi-05",
+        "pc-05",
+        "ob-03",
+        "sb-07"
+      ],
+      "relevant": [
+        "pc-06"
+      ],
+      "topScore": 0.3506,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "pc-q10",
+      "question": "委托第三方处理个人信息的数据处理协议应明确哪些内容？",
+      "question_type": "multi_hop",
+      "doc_type": "compliance_guide",
+      "retrieved": [
+        "pc-07",
+        "pc-02",
+        "pc-05",
+        "pc-04",
+        "pc-06"
+      ],
+      "relevant": [
+        "pc-07"
+      ],
+      "topScore": 0.7275,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "pc-q11",
+      "question": "受托方可以把处理工作转委托给他人吗？",
+      "question_type": "single_hop",
+      "doc_type": "compliance_guide",
+      "retrieved": [
+        "pc-07",
+        "pc-02",
+        "pc-04",
+        "lcl-40",
+        "eh-03"
+      ],
+      "relevant": [
+        "pc-07"
+      ],
+      "topScore": 0.4811,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "pc-q12",
+      "question": "个人行使查阅、复制等权利时公司多久内答复？",
+      "question_type": "single_hop",
+      "doc_type": "compliance_guide",
+      "retrieved": [
+        "pc-08",
+        "pc-02",
+        "ar-09",
+        "sb-05",
+        "pc-01"
+      ],
+      "relevant": [
+        "pc-08"
+      ],
+      "topScore": 0.5088,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "pc-q13",
+      "question": "隐私政策在什么情况下需要重新取得同意？",
+      "question_type": "multi_hop",
+      "doc_type": "compliance_guide",
+      "retrieved": [
+        "pc-09",
+        "pc-02",
+        "civ-1064",
+        "pi-10",
+        "ob-05"
+      ],
+      "relevant": [
+        "pc-09"
+      ],
+      "topScore": 0.4219,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "pc-q14",
+      "question": "隐私政策至少多久复核一次？",
+      "question_type": "single_hop",
+      "doc_type": "compliance_guide",
+      "retrieved": [
+        "pc-09",
+        "sb-01",
+        "pc-10",
+        "gw-10",
+        "pi-08"
+      ],
+      "relevant": [
+        "pc-09"
+      ],
+      "topScore": 0.4878,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "pc-q15",
+      "question": "员工每年至少参加几次数据合规培训？",
+      "question_type": "single_hop",
+      "doc_type": "compliance_guide",
+      "retrieved": [
+        "pc-10",
+        "eh-04",
+        "sb-08",
+        "sb-01",
+        "dist-labor-1"
+      ],
+      "relevant": [
+        "pc-10"
+      ],
+      "topScore": 0.7312,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "pc-q16",
+      "question": "合规部多久开展一次数据安全审计？",
+      "question_type": "single_hop",
+      "doc_type": "compliance_guide",
+      "retrieved": [
+        "pc-10",
+        "sb-09",
+        "pi-08",
+        "pc-05",
+        "sb-07"
+      ],
+      "relevant": [
+        "pc-10"
+      ],
+      "topScore": 0.6071,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "pc-q17",
+      "question": "处理个人信息的合法性基础包括哪些？",
+      "question_type": "multi_hop",
+      "doc_type": "compliance_guide",
+      "retrieved": [
+        "pc-02",
+        "pc-07",
+        "pc-04",
+        "pc-05",
+        "pc-03"
+      ],
+      "relevant": [
+        "pc-02"
+      ],
+      "topScore": 0.5504,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "pc-q18",
+      "question": "本指南是否覆盖数据跨境传输场景？",
+      "question_type": "multi_hop",
+      "doc_type": "compliance_guide",
+      "retrieved": [
+        "pc-01",
+        "sb-08",
+        "pi-03",
+        "sb-07",
+        "sb-02"
+      ],
+      "relevant": [
+        "pc-01"
+      ],
+      "topScore": 0.5059,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "pc-q19",
+      "question": "数据安全审计后需要形成什么？",
+      "question_type": "single_hop",
+      "doc_type": "compliance_guide",
+      "retrieved": [
+        "pc-10",
+        "sb-09",
+        "pc-05",
+        "pi-08",
+        "ob-05"
+      ],
+      "relevant": [
+        "pc-10"
+      ],
+      "topScore": 0.3844,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "pc-q20",
+      "question": "个人信息保存期限的原则是什么？",
+      "question_type": "single_hop",
+      "doc_type": "compliance_guide",
+      "retrieved": [
+        "pc-04",
+        "pc-03",
+        "pc-02",
+        "pc-05",
+        "pc-08"
+      ],
+      "relevant": [
+        "pc-04"
+      ],
+      "topScore": 0.4763,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "pc-q21",
+      "question": "收集个人信息应遵循什么原则？",
+      "question_type": "single_hop",
+      "doc_type": "compliance_guide",
+      "retrieved": [
+        "pc-03",
+        "pc-08",
+        "pc-06",
+        "pc-05",
+        "pc-02"
+      ],
+      "relevant": [
+        "pc-03"
+      ],
+      "topScore": 0.5466,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "pc-q22",
+      "question": "个人信息泄露应急响应应在什么时候启动？",
+      "question_type": "single_hop",
+      "doc_type": "compliance_guide",
+      "retrieved": [
+        "pc-06",
+        "pc-08",
+        "pc-05",
+        "pc-02",
+        "pc-03"
+      ],
+      "relevant": [
+        "pc-06"
+      ],
+      "topScore": 0.5915,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "ob-q01",
+      "question": "入职全流程原则上在几个工作日内完成？",
+      "question_type": "numerical",
+      "doc_type": "runbook",
+      "retrieved": [
+        "ob-01",
+        "ob-05",
+        "eh-03",
+        "pc-08",
+        "sb-06"
+      ],
+      "relevant": [
+        "ob-01"
+      ],
+      "topScore": 0.6421,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "ob-q02",
+      "question": "入职流程分为哪五步？",
+      "question_type": "single_hop",
+      "doc_type": "runbook",
+      "retrieved": [
+        "ob-01",
+        "pit-3",
+        "ar-02",
+        "ar-08",
+        "ar-10"
+      ],
+      "relevant": [
+        "ob-01"
+      ],
+      "topScore": 0.5377,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "ob-q03",
+      "question": "新员工报到当天需要提交哪些材料？",
+      "question_type": "single_hop",
+      "doc_type": "runbook",
+      "retrieved": [
+        "ob-02",
+        "eh-11",
+        "eh-08",
+        "tx-07",
+        "ob-07"
+      ],
+      "relevant": [
+        "ob-02"
+      ],
+      "topScore": 0.3139,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "ob-q04",
+      "question": "账号在收到 HR 通知后多久内开通？",
+      "question_type": "single_hop",
+      "doc_type": "runbook",
+      "retrieved": [
+        "ob-03",
+        "ob-07",
+        "ob-01",
+        "gw-08",
+        "ob-08"
+      ],
+      "relevant": [
+        "ob-03"
+      ],
+      "topScore": 0.5678,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "ob-q05",
+      "question": "新员工默认开通哪些系统权限？",
+      "question_type": "single_hop",
+      "doc_type": "runbook",
+      "retrieved": [
+        "ob-03",
+        "ob-07",
+        "sb-03",
+        "eh-01",
+        "ob-05"
+      ],
+      "relevant": [
+        "ob-03"
+      ],
+      "topScore": 0.4125,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "ob-q06",
+      "question": "生产权限如何获得？",
+      "question_type": "single_hop",
+      "doc_type": "runbook",
+      "retrieved": [
+        "ob-03",
+        "sb-03",
+        "pc-03",
+        "sb-02",
+        "lcl-19"
+      ],
+      "relevant": [
+        "ob-03"
+      ],
+      "topScore": 0.3019,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "ob-q07",
+      "question": "研发岗位默认配备什么配置的笔记本电脑？",
+      "question_type": "multi_hop",
+      "doc_type": "runbook",
+      "retrieved": [
+        "ob-04",
+        "gw-11",
+        "ob-03",
+        "lcl-39",
+        "lcl-42"
+      ],
+      "relevant": [
+        "ob-04"
+      ],
+      "topScore": 0.6481,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "ob-q08",
+      "question": "设备领用需要在哪个系统登记？",
+      "question_type": "single_hop",
+      "doc_type": "runbook",
+      "retrieved": [
+        "ob-04",
+        "lcl-19",
+        "sb-06",
+        "ob-08",
+        "lcl-20"
+      ],
+      "relevant": [
+        "ob-04"
+      ],
+      "topScore": 0.4,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "ob-q09",
+      "question": "新员工入职首月须完成多少门必修课？",
+      "question_type": "numerical",
+      "doc_type": "runbook",
+      "retrieved": [
+        "ob-05",
+        "ob-01",
+        "eh-01",
+        "lcl-47",
+        "sb-06"
+      ],
+      "relevant": [
+        "ob-05"
+      ],
+      "topScore": 0.501,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "ob-q10",
+      "question": "入职培训考核多少分及以上为通过？",
+      "question_type": "numerical",
+      "doc_type": "runbook",
+      "retrieved": [
+        "ob-05",
+        "ob-01",
+        "tx-03",
+        "tx-04",
+        "ob-03"
+      ],
+      "relevant": [
+        "ob-05"
+      ],
+      "topScore": 0.4518,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "ob-q11",
+      "question": "培训未通过须在多久内补考？",
+      "question_type": "single_hop",
+      "doc_type": "runbook",
+      "retrieved": [
+        "ob-05",
+        "ob-01",
+        "sb-06",
+        "tx-07",
+        "sb-10"
+      ],
+      "relevant": [
+        "ob-05"
+      ],
+      "topScore": 0.4517,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "ob-q12",
+      "question": "导师每月至少进行几次一对一沟通？",
+      "question_type": "single_hop",
+      "doc_type": "runbook",
+      "retrieved": [
+        "ob-06",
+        "pc-10",
+        "sb-01",
+        "pc-09",
+        "sb-09"
+      ],
+      "relevant": [
+        "ob-06"
+      ],
+      "topScore": 0.6111,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "ob-q13",
+      "question": "试用期评估分别在哪些时间点进行？",
+      "question_type": "multi_hop",
+      "doc_type": "runbook",
+      "retrieved": [
+        "ob-06",
+        "ob-08",
+        "lcl-19",
+        "eh-01",
+        "eh-09"
+      ],
+      "relevant": [
+        "ob-06"
+      ],
+      "topScore": 0.4077,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "ob-q14",
+      "question": "工牌什么时候办理？",
+      "question_type": "single_hop",
+      "doc_type": "runbook",
+      "retrieved": [
+        "ob-07",
+        "eh-02",
+        "lcl-40",
+        "eh-03",
+        "eh-06"
+      ],
+      "relevant": [
+        "ob-07"
+      ],
+      "topScore": 0.2658,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "ob-q15",
+      "question": "转正申请须在试用期结束前多久提交？",
+      "question_type": "single_hop",
+      "doc_type": "runbook",
+      "retrieved": [
+        "ob-08",
+        "tx-07",
+        "lcl-19",
+        "gw-08",
+        "ob-06"
+      ],
+      "relevant": [
+        "ob-08"
+      ],
+      "topScore": 0.6352,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    },
+    {
+      "query_id": "ob-q16",
+      "question": "转正需要哪三方评估通过？",
+      "question_type": "single_hop",
+      "doc_type": "runbook",
+      "retrieved": [
+        "ob-08",
+        "sb-09",
+        "pi-08",
+        "ob-05",
+        "pit-3"
+      ],
+      "relevant": [
+        "ob-08"
+      ],
+      "topScore": 0.3574,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mrr": 1.0
+    }
+  ],
+  "negativeQueries": [
+    {
+      "query_id": "q-neg-1",
+      "question": "工伤认定的具体标准是什么？",
+      "topScore": 0.2495,
+      "falsePositive": false
+    },
+    {
+      "query_id": "q-neg-2",
+      "question": "如何申请发明专利？",
+      "topScore": 0.4131,
+      "falsePositive": false
+    },
+    {
+      "query_id": "q-neg-3",
+      "question": "住房公积金贷款额度怎么计算？",
+      "topScore": 0.1508,
+      "falsePositive": false
+    },
+    {
+      "query_id": "q-neg-4",
+      "question": "醉酒驾驶的血液酒精含量标准是多少？",
+      "topScore": 0.303,
+      "falsePositive": false
+    },
+    {
+      "query_id": "q-neg-5",
+      "question": "劳动争议申请仲裁的时效是多久？",
+      "topScore": 0.3358,
+      "falsePositive": false
+    },
+    {
+      "query_id": "q-neg-6",
+      "question": "失业保险金按月发放的标准是多少？",
+      "topScore": 0.2574,
+      "falsePositive": false
+    },
+    {
+      "query_id": "q-neg-7",
+      "question": "竞业限制的经济补偿最低标准是多少？",
+      "topScore": 0.2956,
+      "falsePositive": false
+    },
+    {
+      "query_id": "q-neg-8",
+      "question": "子女教育专项附加扣除每月可以扣除多少元？",
+      "topScore": 0.4255,
+      "falsePositive": false
+    },
+    {
+      "query_id": "neg-v3-01",
+      "question": "公司是否提供育儿假？",
+      "topScore": 0.147,
+      "falsePositive": false
+    },
+    {
+      "query_id": "neg-v3-02",
+      "question": "员工每年有多少天带薪病假？",
+      "topScore": 0.4066,
+      "falsePositive": false
+    },
+    {
+      "query_id": "neg-v3-03",
+      "question": "2025 年公司分红方案是什么？",
+      "topScore": 0.2215,
+      "falsePositive": false
+    },
+    {
+      "query_id": "neg-v3-04",
+      "question": "网关支持 QUIC 协议吗？",
+      "topScore": 0.2322,
+      "falsePositive": false
+    },
+    {
+      "query_id": "neg-v3-05",
+      "question": "本次故障中 SRE 是谁？",
+      "topScore": 0.2207,
+      "falsePositive": false
+    },
+    {
+      "query_id": "neg-v3-06",
+      "question": "公司股票代码是多少？",
+      "topScore": 0.1752,
+      "falsePositive": false
+    },
+    {
+      "query_id": "neg-v3-07",
+      "question": "华为的差旅住宿标准是多少？",
+      "topScore": 0.2369,
+      "falsePositive": false
+    },
+    {
+      "query_id": "neg-v3-08",
+      "question": "新员工试用期工资是多少？",
+      "topScore": 0.4281,
+      "falsePositive": false
+    },
+    {
+      "query_id": "neg-v3-09",
+      "question": "公司有多少个海外数据中心？",
+      "topScore": 0.2895,
+      "falsePositive": false
+    },
+    {
+      "query_id": "neg-v3-10",
+      "question": "差旅制度对国际出差有什么补贴？",
+      "topScore": 0.3732,
+      "falsePositive": false
+    },
+    {
+      "query_id": "neg-v3-11",
+      "question": "安全基线要求使用哪种硬件密钥？",
+      "topScore": 0.2924,
+      "falsePositive": false
+    },
+    {
+      "query_id": "neg-v3-12",
+      "question": "员工可以远程办公到哪个国家？",
+      "topScore": 0.4286,
+      "falsePositive": false
+    }
+  ]
+}

@@ -5,7 +5,7 @@ import contextlib
 import inspect
 import logging
 import time
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -17,9 +17,11 @@ from opentelemetry.trace import Tracer
 from redis.asyncio import Redis
 from redis.exceptions import RedisError
 
+from docqa_ai.agent.adapters import BaselineAdapter
 from docqa_ai.agent.checkpoint import close_checkpointer
 from docqa_ai.agent.errors import CheckpointBusyError, DeadlineExceeded, PiiLeakError, PlannerProtocolError
-from docqa_ai.agent.graph import BUDGET_FALLBACK_ANSWER, AgentGraph, GraphResult, question_fingerprint
+from docqa_ai.agent.graph import BUDGET_FALLBACK_ANSWER, AgentGraph, question_fingerprint
+from docqa_ai.agent.graph_port import GraphInput, GraphOutput, GraphPort
 from docqa_ai.business_metrics import BusinessMetrics
 from docqa_ai.config import Settings
 from docqa_ai.governance.audit import AuditCollector, ensure_at_least_one
@@ -38,6 +40,7 @@ from docqa_ai.logging_setup import log_event
 from docqa_ai.metrics import ToolMetrics
 from docqa_ai.pii.masker import VERSION as PII_VERSION
 from docqa_ai.pii.masker import mask_text
+from docqa_ai.pii.stream import StreamPiiMasker
 from docqa_ai.protocol.errors import (
     AGT_INTERNAL_001,
     AGT_UPSTREAM_001,
@@ -101,6 +104,22 @@ class _Prepared:
     resolved: ResolvedPlanner
 
 
+@dataclass
+class _StreamDepth:
+    """有界队列的可观测计数：峰值深度与「put 需等待」的次数。"""
+
+    queue_max: int
+    max_depth: int = 0
+    backpressure_puts: int = 0
+
+    def observe_put(self, current: int, limit: int) -> None:
+        if current >= limit:
+            self.backpressure_puts += 1
+
+    def observe_depth(self, current: int) -> None:
+        self.max_depth = max(self.max_depth, current)
+
+
 def _audit_pii_block(collector: AuditCollector, categories: tuple[str, ...], count: int) -> None:
     collector.add(
         "PII_LEAK_BLOCKED",
@@ -118,7 +137,7 @@ def _map_agent_error(
     exc: BaseException,
     deadline: Deadline,
 ) -> AgentError:
-    """`ask` 与 `ask_stream` 共用的异常映射（ELE-2）。
+    """`ask` 与 `ask_stream` 共用的异常映射。
 
     修复前两条路径各有一份逐字复制的 8 分支映射，改一处漏一处就会让同步与流式的错误码、
     审计事件分叉。这里返回一个 AgentError，由调用方 `raise ... from exc` 保持因果链。
@@ -209,8 +228,12 @@ class AgentAskService:
         checkpointer: BaseCheckpointSaver | None = None,
         redis: Redis | None = None,
         memory: MemoryStore | None = None,
+        graph_factories: dict[str, Callable[..., GraphPort]] | None = None,
     ) -> None:
         self._settings = settings
+        # 图臂工厂：baseline 内置构造；agentic/langchain 由上层注入。
+        # 单独存放、默认空字典——不注入时行为与改造前完全一致。
+        self._graph_factories = graph_factories or {}
         self._budget = budget
         self._kill_switch = kill_switch
         self._retrieval = retrieval
@@ -268,7 +291,7 @@ class AgentAskService:
             await self._mcp.aclose()
         if self._web is not None:
             await self._web.aclose()
-        # CON-2 的共享 httpx client 与 CON-1 的连接池都在应用关闭时统一释放。
+        # 共享 httpx client 与的连接池都在应用关闭时统一释放。
         await _aclose_if_present(self._planner)
         if self._planner_resolver is not None:
             # resolver 缓存的是界面连接构造的 planner；回退项就是上面那个，不重复关闭。
@@ -299,17 +322,20 @@ class AgentAskService:
                 resume_value = (
                     {"approved": request.resume_approved} if resume and request.resume_approved is not None else None
                 )
-                graph = self._build_graph(request, deadline, prepared)
+                port = self._build_graph(request, deadline, prepared)
                 with self._tracer.start_as_current_span("agent.graph") as span:
                     span.set_attribute("tenant.id", str(request.tenant_id))
                     span.set_attribute("agent.rounds_limit", request.max_rounds)
                     span.set_attribute("agent.tools_allowed", len(prepared.plan_context.allowed_tools))
                     span.set_attribute("agent.mcp_tools", prepared.mcp_tool_count)
-                    result = await graph.run(
-                        prepared.plan_context,
-                        thread_id=thread_id,
-                        resume=resume,
-                        resume_value=resume_value,
+                    result = await port.run(
+                        GraphInput(
+                            question=prepared.plan_context.question,
+                            plan_context=prepared.plan_context,
+                            thread_id=thread_id,
+                            resume=resume,
+                            resume_value=resume_value,
+                        )
                     )
                     span.set_attribute("agent.budget_exhausted", result.budget_exhausted)
                 if thread_id is not None and not result.pending_approval:
@@ -394,7 +420,7 @@ class AgentAskService:
                 )
                 return self._build_response(
                     request,
-                    GraphResult(
+                    GraphOutput(
                         answer=BUDGET_FALLBACK_ANSWER,
                         citation_indexes=(),
                         token_in=0,
@@ -482,7 +508,7 @@ class AgentAskService:
         try:
             budget_snapshot = await self._budget.snapshot(request.trace_id)
         except BudgetError as exc:
-            # 与 _prepare 同一语义：预算 hash 读不到 ⇒ BUDGET_STATE_MISSING 503，不静默放行。
+            # _prepare 同一语义：预算 hash 读不到 ⇒ BUDGET_STATE_MISSING 503，不静默放行。
             collector.add(
                 "BUDGET_STATE_MISSING",
                 "agent_service",
@@ -503,13 +529,14 @@ class AgentAskService:
                 raise upstream_unavailable(audit_events=collector.events(), trace_id=request.trace_id) from exc
         return self._build_response(
             request,
-            GraphResult(
+            GraphOutput(
                 answer=_MEMORY_ACK if text else _MEMORY_EMPTY,
                 citation_indexes=(),
                 token_in=0,
                 token_out=0,
                 budget_exhausted=False,
                 tool_executions=(),
+                synthetic=True,
             ),
             budget_snapshot,
             (),
@@ -539,30 +566,57 @@ class AgentAskService:
         deadline: Deadline,
         prepared: _Prepared,
         *,
-        answer_sink: Callable[[str], None] | None = None,
-    ) -> AgentGraph:
-        return AgentGraph(
-            prepared.resolved.planner,
-            prepared.tools,
-            self._budget,
-            deadline,
-            request.trace_id,
-            max_output_tokens=prepared.plan_context.max_output_tokens,
-            planner_name=prepared.resolved.provider,
-            scopes=tuple(request.document_scopes),
+        answer_sink: Callable[[str], None] | Callable[[str], Awaitable[None]] | None = None,
+    ) -> GraphPort:
+        """按 `agent_graph_mode` 构造图端口。
+
+        - baseline：内置 `AgentGraph` → `BaselineAdapter`，构造参数与改造前逐字一致。
+        - agentic / langchain：查注入的 factory；缺失则以 `ValueError` fail-fast，
+          绝不静默退回 baseline（否则 mode 开关形同虚设、评测口径不可信）。
+        """
+        mode = self._settings.agent_graph_mode
+        if mode == "baseline":
+            graph = AgentGraph(
+                prepared.resolved.planner,
+                prepared.tools,
+                self._budget,
+                deadline,
+                request.trace_id,
+                max_output_tokens=prepared.plan_context.max_output_tokens,
+                planner_name=prepared.resolved.provider,
+                scopes=tuple(request.document_scopes),
+                retrieval=self._retrieval,
+                tracer=self._tracer,
+                experiment=self._experiment,
+                max_observation_chars=self._settings.max_observation_chars,
+                user_id=str(request.user_id),
+                rate_limiter=self._rate_limiter,
+                metrics=self._metrics,
+                business=self._business,
+                answer_sink=answer_sink,
+                tenant_id=request.tenant_id,
+                checkpointer=self._checkpointer,
+                approval_check=_approval_predicate(self._settings),
+                max_citations=self._settings.max_citations,
+            )
+            return BaselineAdapter(graph)
+        factory = self._graph_factories.get(mode)
+        if factory is None:
+            raise ValueError(
+                f"agent_graph_mode='{mode}' 需要注入对应 factory，但未提供；"
+                "请在 lifespan 装配 agentic/langchain 组件后再启用该模式"
+            )
+        return factory(
+            request=request,
+            deadline=deadline,
+            prepared=prepared,
+            settings=self._settings,
             retrieval=self._retrieval,
+            checkpointer=self._checkpointer,
+            answer_sink=answer_sink,
+            budget=self._budget,
             tracer=self._tracer,
             experiment=self._experiment,
-            max_observation_chars=self._settings.max_observation_chars,
-            user_id=str(request.user_id),
-            rate_limiter=self._rate_limiter,
-            metrics=self._metrics,
-            business=self._business,
-            answer_sink=answer_sink,
-            tenant_id=request.tenant_id,
-            checkpointer=self._checkpointer,
-            approval_check=_approval_predicate(self._settings),
-            max_citations=self._settings.max_citations,
         )
 
     @asynccontextmanager
@@ -650,7 +704,7 @@ class AgentAskService:
             try:
                 budget_snapshot = await self._budget.snapshot(request.trace_id)
             except BudgetError as exc:
-                # 与 _prepare 同一语义：预算 hash TTL 过期 ⇒ BUDGET_STATE_MISSING 503，不静默超花。
+                # _prepare 同一语义：预算 hash TTL 过期 ⇒ BUDGET_STATE_MISSING 503，不静默超花。
                 collector.add(
                     "BUDGET_STATE_MISSING",
                     "agent_service",
@@ -661,7 +715,7 @@ class AgentAskService:
             await self._checkpointer.adelete_thread(thread_id)
             return self._build_response(
                 request,
-                GraphResult(
+                GraphOutput(
                     answer=BUDGET_FALLBACK_ANSWER,
                     citation_indexes=(),
                     token_in=0,
@@ -694,8 +748,13 @@ class AgentAskService:
         started = time.monotonic()
         deadline = deadline or Deadline(request.deadline_ms)
         collector = AuditCollector(clock=self._clock)
-        queue: asyncio.Queue[tuple[str, object]] = asyncio.Queue()
-        graph_task: asyncio.Task[GraphResult] | None = None
+        # 有界队列 + 背压。慢消费者时 sink 的 await put 反压到 astream 读取；
+        # 无界 put_nowait 会在客户端断连后继续把整段答案堆进内存。
+        queue_max = self._settings.stream_queue_size
+        queue: asyncio.Queue[tuple[str, object]] = asyncio.Queue(maxsize=queue_max)
+        depth = _StreamDepth(queue_max)
+        masker = StreamPiiMasker()
+        graph_task: asyncio.Task[GraphOutput] | None = None
         try:
             prepared = await self._prepare(request, deadline, collector, started)
             if isinstance(prepared, AgentAskResponse):
@@ -714,33 +773,42 @@ class AgentAskService:
                     {"approved": request.resume_approved} if resume and request.resume_approved is not None else None
                 )
 
-                def sink(text: str) -> None:
-                    # DQ-01：delta 出口即脱敏——最终 done 帧的 mask_text 无法撤回已发送的 delta。
-                    masked = mask_text(text)
-                    if masked.count:
-                        queue.put_nowait(("delta", masked.masked))
-                    else:
-                        queue.put_nowait(("delta", text))
+                async def put(kind: str, payload: object) -> None:
+                    depth.observe_put(queue.qsize(), queue.maxsize)
+                    await queue.put((kind, payload))
+                    depth.observe_depth(queue.qsize())
 
-                graph = self._build_graph(request, deadline, prepared, answer_sink=sink)
+                async def sink(text: str) -> None:
+                    # 跨 delta 脱敏。每片独立 mask_text 会漏掉被切开手机号/邮箱/证件号；
+                    # 已发内容不可撤回，所以只发射「确定不会再与后续字符组成敏感串」的前缀。
+                    safe = masker.feed(text)
+                    if safe:
+                        await put("delta", safe)
 
-                async def runner() -> GraphResult:
+                port = self._build_graph(request, deadline, prepared, answer_sink=sink)
+
+                async def runner() -> GraphOutput:
                     try:
                         with self._tracer.start_as_current_span("agent.graph") as span:
                             span.set_attribute("tenant.id", str(request.tenant_id))
                             span.set_attribute("agent.rounds_limit", request.max_rounds)
                             span.set_attribute("agent.tools_allowed", len(prepared.plan_context.allowed_tools))
                             span.set_attribute("agent.mcp_tools", prepared.mcp_tool_count)
-                            result = await graph.run(
-                                prepared.plan_context,
-                                thread_id=thread_id,
-                                resume=resume,
-                                resume_value=resume_value,
+                            result = await port.run(
+                                GraphInput(
+                                    question=prepared.plan_context.question,
+                                    plan_context=prepared.plan_context,
+                                    thread_id=thread_id,
+                                    resume=resume,
+                                    resume_value=resume_value,
+                                )
                             )
                             span.set_attribute("agent.budget_exhausted", result.budget_exhausted)
                             return result
                     finally:
-                        queue.put_nowait(("end", None))
+                        # 生产者结束信号也走背压；被取消时 CancelledError 由任务自身收口。
+                        with contextlib.suppress(asyncio.CancelledError):
+                            await put("end", None)
 
                 graph_task = asyncio.create_task(runner())
                 while True:
@@ -748,6 +816,10 @@ class AgentAskService:
                     if kind == "end":
                         break
                     yield AskStreamEvent(kind="delta", text=str(payload))
+                # 图已停止产出：尾部不再有后续字符，终局脱敏后发最后一片。
+                tail = masker.flush()
+                if tail:
+                    yield AskStreamEvent(kind="delta", text=tail)
                 result = await graph_task
                 if thread_id is not None and not result.pending_approval:
                     # 与同步路径同一语义：终态完成即删恢复态，不留历史；审批挂起保留。
@@ -782,6 +854,19 @@ class AgentAskService:
             raise
         except Exception as exc:  # noqa: BLE001 - 与同步路径共用同一映射
             raise _map_agent_error(collector, request, exc, deadline) from exc
+        finally:
+            # 队列深度与背压次数是可观测性证据：有界队列不能只是「改了个数字」。
+            log_event(
+                LOGGER,
+                logging.DEBUG,
+                "Agent stream closed",
+                step="stream",
+                queueMax=queue_max,
+                queueMaxDepth=depth.max_depth,
+                backpressurePuts=depth.backpressure_puts,
+                piiMaskedInStream=masker.masked_count,
+                streamPendingChars=masker.pending_chars,
+            )
 
     def _validate_request_pii(self, request: AgentAskRequest, collector: AuditCollector) -> str:
         # 复检 Java 第一层结果必须按请求声明的契约版本：v1 客户端只承诺遮三类，
@@ -912,7 +997,7 @@ class AgentAskService:
     def _build_response(
         self,
         request: AgentAskRequest,
-        result: GraphResult,
+        result: GraphOutput,
         snapshot: BudgetSnapshot,
         blocks: tuple[ContextBlock, ...],
         history_truncated: bool,
@@ -967,11 +1052,20 @@ class AgentAskService:
         clamped_tokens = min(max(0, snapshot.tokens_used), request.token_budget, snapshot.token_budget)
         clamped_tools = min(max(0, snapshot.tool_calls_made), request.max_tool_calls)
         clamped_rounds = min(max(0, snapshot.rounds_used), request.max_rounds)
+        low_evidence = not citations or confidence < self._settings.low_confidence_threshold
+        refused = False
         if result.pending_approval:
             budget_status = "PENDING_APPROVAL"
         elif result.budget_exhausted:
             budget_status = "BUDGET_EXHAUSTED"
-        elif not citations or confidence < self._settings.low_confidence_threshold:
+        elif result.refused or (low_evidence and not result.synthetic and not result.tool_executions):
+            # 拒答是行为而不是标签：证据不足时清空引用、改用固定拒答文案，不再照常返回答案。
+            # 系统合成响应（记忆确认）与携带工具观测的 baseline 回答不参与低置信拒答。
+            refused = True
+            answer = result.answer.strip() if result.refused and result.answer.strip() else _INSUFFICIENT_ANSWER
+            citations = []
+            budget_status = "LOW_CONFIDENCE"
+        elif low_evidence:
             budget_status = "LOW_CONFIDENCE"
         else:
             budget_status = "OK"
@@ -1015,6 +1109,7 @@ class AgentAskService:
             citations=citations[: self._settings.max_citations],
             confidence=confidence,
             budget_status=budget_status,
+            refused=refused,
             pending_approval=(PendingApproval(**result.pending_approval) if result.pending_approval else None),
             token_used=clamped_tokens,
             tool_calls_made=clamped_tools,

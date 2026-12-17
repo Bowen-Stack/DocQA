@@ -1,0 +1,36 @@
+{
+  "suite": "answers",
+  "model": "qwen-plus",
+  "top_k": 5,
+  "catalog_version": "2.0",
+  "query_count": 48,
+  "negative_query_count": 8,
+  "refusal_accuracy": 1.0,
+  "refused_negative_ids": [
+    "q-neg-1",
+    "q-neg-2",
+    "q-neg-3",
+    "q-neg-4",
+    "q-neg-5",
+    "q-neg-6",
+    "q-neg-7",
+    "q-neg-8"
+  ],
+  "missed_negative_ids": [],
+  "false_refusal_rate": 0.0,
+  "false_refusal_ids": [],
+  "citation_support_rate": 0.9787,
+  "citation_checked_count": 47,
+  "invalid_citation_ids": [],
+  "latency_ms": {
+    "p50": 1170.1,
+    "p95": 2417.0
+  },
+  "cost": {
+    "prompt_tokens": 33776,
+    "completion_tokens": 2517,
+    "total_tokens": 36293,
+    "note": "取接口返回的真实 usage，非估算"
+  },
+  "git_sha": "55e6b86"
+}

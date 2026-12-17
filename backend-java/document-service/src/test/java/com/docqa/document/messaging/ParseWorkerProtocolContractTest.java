@@ -86,7 +86,7 @@ class ParseWorkerProtocolContractTest {
 
     /**
      * 004 迁移后数据面的读与写都强制 {@code tenant_id} 谓词，写侧无法再靠 documentId 反查归属
-     * 租户（旧 §5.12 前提已被推翻）：parse.requested 与 vector-change-requested 两条写路径必须
+     * 租户（前提已被推翻）：parse.requested 与 vector-change-requested 两条写路径必须
      * 携带租户信封，缺字段时 Python 侧拒收而不是落空串。其余四条结果/确认消息不携带租户字段。
      */
     @Test
