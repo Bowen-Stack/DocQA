@@ -125,8 +125,25 @@ class QaCacheServiceTest {
 
         ArgumentCaptor<String> keys = ArgumentCaptor.forClass(String.class);
         verify(valueOperations, org.mockito.Mockito.times(2)).get(keys.capture());
-        assertThat(keys.getAllValues().get(0)).endsWith(":p1");
-        assertThat(keys.getAllValues().get(1)).endsWith(":p2");
+        assertThat(keys.getAllValues().get(0)).endsWith(":p1:baseline");
+        assertThat(keys.getAllValues().get(1)).endsWith(":p2:baseline");
+    }
+
+    @Test
+    void cacheKeyIncludesGraphMode() {
+        when(redisTemplate.opsForValue()).thenReturn(valueOperations);
+        when(valueOperations.get(anyString())).thenReturn(null);
+
+        service.find(USER_ID, documents(), List.of(), "问题");
+        pythonProperties.setAgentGraphMode("agentic");
+        service.find(USER_ID, documents(), List.of(), "问题");
+
+        ArgumentCaptor<String> keys = ArgumentCaptor.forClass(String.class);
+        verify(valueOperations, org.mockito.Mockito.times(2)).get(keys.capture());
+        List<String> captured = keys.getAllValues();
+        assertThat(captured.get(0)).endsWith(":p1:baseline");
+        assertThat(captured.get(1)).endsWith(":p1:agentic");
+        assertThat(captured.get(0)).isNotEqualTo(captured.get(1));
     }
 
     private List<AuthorizedDocument> documents() {

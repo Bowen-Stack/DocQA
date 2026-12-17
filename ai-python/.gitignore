@@ -11,3 +11,5 @@ build/
 .env
 .env.*
 !.env.example
+# 评测一次性产物（config/per_question/report）：运行时自动重建，不入库
+src/docqa_ai/eval/runs/
