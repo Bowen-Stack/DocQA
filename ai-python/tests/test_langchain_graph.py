@@ -114,3 +114,53 @@ async def test_lc_prompt_goes_through_template() -> None:
     assert tag == "understand"
     assert "只输出一个 JSON 对象" in system  # 来自 QUERY_UNDERSTAND_SYSTEM_PROMPT
     assert user == "用户问题：问题X"  # 来自 UNDERSTAND_PROMPT 的 human 模板
+
+
+# ---------------------------------------------------------------------------
+# 字段校验与重试耗尽：与编排侧的口径必须一致
+# ---------------------------------------------------------------------------
+
+
+async def test_analyzer_rejects_malformed_fields_and_filters_queries() -> None:
+    bad_needs = LCQueryAnalyzer(_StubChat({"understand": '{"needs_decomposition": "yes", "sub_queries": []}'}))
+    result = await bad_needs.analyze("问题")
+    assert result.sub_queries == ("问题",)
+    assert result.needs_decomposition is False
+    assert bad_needs.fallbacks == 1
+
+    missing_queries = LCQueryAnalyzer(_StubChat({"understand": '{"needs_decomposition": true, "sub_queries": []}'}))
+    await missing_queries.analyze("问题")
+    assert missing_queries.fallbacks == 1
+
+    mixed = LCQueryAnalyzer(
+        _StubChat({"understand": '{"needs_decomposition": true, "sub_queries": [" 甲  乙 ", 3, "   ", "丙"]}'})
+    )
+    parsed = await mixed.analyze("问题")
+    assert parsed == type(parsed)(sub_queries=("甲 乙", "丙"), needs_decomposition=True)
+    assert mixed.fallbacks == 0
+
+
+async def test_rewriter_rejects_non_list_and_filters_items() -> None:
+    bad = LCQueryRewriter(_StubChat({"rewrite": '{"queries": "不是数组"}'}))
+    assert await bad.rewrite(question="q", attempted=(), missing=(), round_number=1) == ()
+    assert bad.fallbacks == 1
+
+    mixed = LCQueryRewriter(_StubChat({"rewrite": '{"queries": [" 检索式一 ", 7, "  ", "检索式二", "多余"]}'}))
+    assert await mixed.rewrite(question="q", attempted=(), missing=(), round_number=1) == ("检索式一", "检索式二")
+    assert mixed.fallbacks == 0
+
+
+async def test_answerer_rejects_invalid_fields_and_exhausts_retry() -> None:
+    from docqa_ai.agent.rag_llm import RagLLMError
+
+    bad_refused = LCAnswerer(_StubChat({"answer": '{"refused": "no", "citations": []}'}), json_retry=0)
+    with pytest.raises(RagLLMError, match="作答输出解析失败"):
+        await bad_refused.answer("q", ())
+
+    bad_citations = LCAnswerer(
+        _StubChat({"answer": ['{"refused": false, "citations": [true]}', '{"refused": false, "citations": "x"}']}),
+        json_retry=1,
+    )
+    with pytest.raises(RagLLMError, match="作答输出解析失败"):
+        await bad_citations.answer("q", ())
+    assert len(bad_citations._chat.seen) == 2
