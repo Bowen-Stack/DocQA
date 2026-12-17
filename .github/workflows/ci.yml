@@ -195,10 +195,10 @@ jobs:
               errors += int(suite.get("errors", 0))
               skipped += int(suite.get("skipped", 0))
           print(f"PG contract junit: tests={tests} failures={failures} errors={errors} skipped={skipped}")
-          if skipped > 0 or tests != 3 or failures + errors > 0:
-              print("PG contract gate FAILED: expected 3 PASS on real pgvector, got a skip/failure/error.", file=sys.stderr)
+          if skipped > 0 or tests != 5 or failures + errors > 0:
+              print("PG contract gate FAILED: expected 5 PASS on real pgvector, got a skip/failure/error.", file=sys.stderr)
               sys.exit(1)
-          print("PG contract gate OK: 3/3 passed on real pgvector PostgreSQL.")
+          print("PG contract gate OK: 5/5 passed on real pgvector PostgreSQL.")
           PY
       - name: Eval baseline gate (offline, no secrets)
         # 检索指标下限 + agent 治理用例，全部离线确定性；基线在 eval/baselines/*.json。
@@ -312,8 +312,8 @@ jobs:
               errors += int(suite.get("errors", 0))
               skipped += int(suite.get("skipped", 0))
           print(f"cross-service PG boundary: tests={tests} failures={failures} errors={errors} skipped={skipped}")
-          if not suites or skipped > 0 or tests != 3 or failures + errors > 0:
-              print("跨服务 PG 边界失败：期望 3/3 真实执行通过。", file=sys.stderr)
+          if not suites or skipped > 0 or tests != 5 or failures + errors > 0:
+              print("跨服务 PG 边界失败：期望 5/5 真实执行通过。", file=sys.stderr)
               sys.exit(1)
           PY
 

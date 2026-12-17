@@ -1,5 +1,5 @@
 {
-  "total": 110,
+  "total": 111,
   "files": {
     "src/docqa_ai/agent/checkpoint.py": 1,
     "src/docqa_ai/agent/graph.py": 29,
@@ -17,7 +17,7 @@
     "src/docqa_ai/providers/planner.py": 7,
     "src/docqa_ai/rag/service.py": 3,
     "src/docqa_ai/tools/calculator.py": 2,
-    "src/docqa_ai/tools/mcp/sdk_client.py": 2,
+    "src/docqa_ai/tools/mcp/sdk_client.py": 3,
     "src/docqa_ai/tools/web/client.py": 1,
     "src/docqa_ai/tracing.py": 4
   }
