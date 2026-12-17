@@ -615,6 +615,7 @@ class AgentAskService:
             answer_sink=answer_sink,
             budget=self._budget,
             tracer=self._tracer,
+            experiment=self._experiment,
         )
 
     @asynccontextmanager

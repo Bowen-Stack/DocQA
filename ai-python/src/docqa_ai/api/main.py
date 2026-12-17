@@ -528,12 +528,13 @@ def create_app(
                 memory = build_memory_store(settings)
                 await setup_memory_store(memory)
             # 图臂工厂：baseline 不构造任何额外对象（保持默认启动路径字节级不变）；
-            # agentic/langchain 才装配 RAG 组件，缺 API key 时注入空表，service 侧 fail-fast。
+            # agentic/langchain 才按 Settings 的 DOCQA_AI_LLM_* 与 AGENT_GRAPH_* 装配 RAG 组件
+            # （配置一致性已在 Settings.validate_consistency 启动期校验）。
             graph_factories: dict = {}
             if settings.agent_graph_mode != "baseline":
                 from docqa_ai.agent.rag_graph_factory import build_graph_factories
 
-                graph_factories = build_graph_factories()
+                graph_factories = build_graph_factories(settings)
             service, redis_client = build_default_service(
                 settings,
                 app.state.tracer,

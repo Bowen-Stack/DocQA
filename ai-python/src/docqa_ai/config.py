@@ -114,8 +114,14 @@ class Settings(BaseSettings):
     max_observation_chars: int = Field(default=6000, ge=1000, le=20000)
 
     # 图臂选择（S5 LangGraph/LangChain 升级）：baseline 保持默认，行为字节级不变；
-    # agentic/langchain 是 opt-in，需注入对应 factory 才能启用，否则启动期拒绝。
+    # agentic/langchain 是 opt-in，需要真实 LLM provider（llm_provider=openai 且配齐
+    # base_url/api_key/model），启动期校验，缺配置直接拒绝而不是请求期才失败或静默降级。
     agent_graph_mode: Literal["baseline", "agentic", "langchain"] = "baseline"
+    # 闭环图参数：默认值沿用 S4/S5 预注册协议（阈值 0.72 是同集观察工作点，不是跨数据集
+    # 泛化结论；换题集/换模型需重新校准，故暴露为配置而不是写死在工厂里）。
+    agent_graph_support_threshold: float = Field(default=0.72, ge=0.0, le=1.0)
+    agent_graph_max_rounds: int = Field(default=2, ge=1, le=4)
+    agent_graph_top_k: int = Field(default=5, ge=1, le=20)
 
     # MCP 默认关闭。关闭时不构造任何客户端 ⇒ 结构上零外呼。
     mcp_enabled: bool = False
@@ -327,6 +333,16 @@ class Settings(BaseSettings):
             raise ValueError("embedding_base_url is required when embedding_provider=openai")
         if self.llm_provider == "openai" and not self.llm_base_url:
             raise ValueError("llm_base_url is required when llm_provider=openai")
+        if self.agent_graph_mode != "baseline":
+            # agentic/langchain 臂直接复用 Settings 的 LLM provider 配置（与 planner 同一套
+            # DOCQA_AI_LLM_* 变量），不复用评测面的 DOCQA_ANSWER_*，避免两套凭据面漂移。
+            if self.llm_provider != "openai":
+                raise ValueError(
+                    f"agent_graph_mode={self.agent_graph_mode!r} requires llm_provider=openai "
+                    "(the closed-loop arms call the LLM directly)"
+                )
+            if not self.llm_api_key.get_secret_value():
+                raise ValueError("llm_api_key is required when agent_graph_mode is agentic or langchain")
         if self.rerank_provider == "dashscope" and not self.rerank_base_url:
             raise ValueError("rerank_base_url is required when rerank_provider=dashscope")
         if self.rerank_provider == "dashscope" and not self.rerank_api_key.get_secret_value():

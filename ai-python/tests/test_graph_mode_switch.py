@@ -44,8 +44,18 @@ def _prepared() -> SimpleNamespace:
     )
 
 
-def _service(mode: str, factories: dict | None = None) -> AgentAskService:
-    settings = Settings(_env_file=None, agent_graph_mode=mode)
+def _service(mode: str, factories: dict | None = None, *, experiment=None) -> AgentAskService:
+    extra: dict = {}
+    if mode != "baseline":
+        # agentic/langchain 需要真实 LLM 配置（与生产启动校验同一条件）。
+        extra = {
+            "llm_provider": "openai",
+            "llm_base_url": "https://llm.example.test/v1",
+            "llm_api_key": "test-key",
+            "experiment_budget": 100,
+            "experiment_token_budget": 1000,
+        }
+    settings = Settings(_env_file=None, agent_graph_mode=mode, **extra)
     return AgentAskService(
         settings,
         InMemoryBudgetStore(
@@ -64,6 +74,7 @@ def _service(mode: str, factories: dict | None = None) -> AgentAskService:
         object(),
         object(),
         graph_factories=factories,
+        experiment=experiment,
     )
 
 
@@ -100,6 +111,22 @@ def test_injected_factory_used_for_agentic_and_langchain() -> None:
         port = svc._build_graph(_request(), Deadline(5000), _prepared())
         assert isinstance(port, FakePort)
     assert calls == ["agentic", "langchain"]
+
+
+def test_service_injects_experiment_into_rag_factory() -> None:
+    """RAG 臂的外呼门禁需要实验账本：service 必须把 `_experiment` 交给工厂，否则会绕过全局额度。"""
+    captured: dict = {}
+    sentinel = object()
+
+    def factory(**kw):
+        captured.update(kw)
+        return object()
+
+    svc = _service("agentic", {"agentic": factory}, experiment=sentinel)
+    svc._build_graph(_request(), Deadline(5000), _prepared())
+    assert captured["experiment"] is sentinel
+    assert captured["budget"] is svc._budget
+    assert captured["request"].trace_id == "trace-1"
 
 
 def test_missing_factory_fails_fast() -> None:

@@ -16,6 +16,7 @@ import json
 import time
 from collections.abc import Sequence
 from dataclasses import dataclass
+from typing import Protocol
 
 import httpx
 
@@ -27,10 +28,28 @@ from docqa_ai.agent.rag_prompts import (
     build_answer_prompt,
     build_rewrite_prompt,
 )
+from docqa_ai.governance.budget import BudgetError
+from docqa_ai.providers.tokens import estimate_tokens
 
 
 class RagLLMError(Exception):
     """LLM 调用失败或输出不符合约定。"""
+
+
+class RagBudgetExceeded(BudgetError):
+    """实验账本或每请求 token 预算拒绝本次 LLM 外呼（fail-closed，零外呼）。"""
+
+
+class LLMCallGovernor(Protocol):
+    """单次 LLM 外呼的账本门禁：调用前占额，成功后按真实 usage 结算，失败退回。"""
+
+    async def authorize(self, reserved: int) -> bool: ...
+
+    async def settle(self, reserved: int, actual: int) -> bool:
+        """结算并返回是否已越过每请求 token 预算。"""
+        ...
+
+    async def release(self, reserved: int) -> None: ...
 
 
 @dataclass
@@ -59,6 +78,7 @@ class DashScopeChat:
         api_key: str,
         base_url: str,
         model: str,
+        governor: LLMCallGovernor | None = None,
     ) -> None:
         if not api_key:
             raise RagLLMError("缺少 LLM API key（DOCQA_ANSWER_API_KEY / DASHSCOPE_API_KEY）")
@@ -66,7 +86,11 @@ class DashScopeChat:
         self._api_key = api_key
         self._base_url = base_url.rstrip("/")
         self._model = model
+        self._governor = governor
         self.usage: dict[str, LLMUsage] = {}
+
+    async def aclose(self) -> None:
+        await self._client.aclose()
 
     @property
     def model(self) -> str:
@@ -94,23 +118,47 @@ class DashScopeChat:
             "temperature": temperature,
         }
         headers = {"Content-Type": "application/json", "Authorization": f"Bearer {self._api_key}"}
+        reserved = estimate_tokens(system) + estimate_tokens(user) + max_tokens
+        governor = self._governor
+        if governor is not None and not await governor.authorize(reserved):
+            # 未外呼被拒：不创建 usage 账本项（既不是成功调用也不是外呼失败）。
+            raise RagBudgetExceeded("experiment or per-request budget denied the LLM call")
         ledger = self._ledger(tag)
         started = time.perf_counter()
         try:
             response = await self._client.post(f"{self._base_url}/chat/completions", json=payload, headers=headers)
         except httpx.HTTPError as exc:
             ledger.failures += 1
+            if governor is not None:
+                await governor.release(reserved)
             raise RagLLMError(f"chat 请求失败: {type(exc).__name__}") from exc
         if response.status_code != 200:
             ledger.failures += 1
+            if governor is not None:
+                await governor.release(reserved)
             raise RagLLMError(f"chat 调用失败 http={response.status_code} body={response.text[:160]}")
-        body = response.json()
-        usage = body.get("usage", {})
+        try:
+            body = response.json()
+            usage = body.get("usage", {})
+            prompt_tokens = int(usage.get("prompt_tokens", 0))
+            completion_tokens = int(usage.get("completion_tokens", 0))
+            content = str(body["choices"][0]["message"]["content"])
+        except (ValueError, KeyError, IndexError, TypeError) as exc:
+            ledger.failures += 1
+            if governor is not None:
+                # HTTP 200 已可能产生费用：按预订上界保守入账，不免费放行。
+                await governor.settle(reserved, reserved)
+            raise RagLLMError(f"chat 响应无法解析: {type(exc).__name__}") from exc
+        actual = prompt_tokens + completion_tokens
+        # 真实 usage 先入账，再结算门禁；即使本次触发超限/拒绝，delta 也能如实带出。
         ledger.calls += 1
-        ledger.prompt_tokens += int(usage.get("prompt_tokens", 0))
-        ledger.completion_tokens += int(usage.get("completion_tokens", 0))
+        ledger.prompt_tokens += prompt_tokens
+        ledger.completion_tokens += completion_tokens
+        if governor is not None and await governor.settle(reserved, actual):
+            # 记账已如实入账；停止继续外呼，由 RAGGraphAdapter 映射为预算耗尽响应。
+            raise RagBudgetExceeded("per-request token budget was exceeded by this LLM call")
         _ = time.perf_counter() - started  # 预留耗时观测，当前只由评测端到端统计
-        return str(body["choices"][0]["message"]["content"])
+        return content
 
 
 def _extract_json_object(content: str) -> dict[str, object]:

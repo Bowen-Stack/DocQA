@@ -14,9 +14,10 @@ from __future__ import annotations
 
 from typing import Any, Protocol
 
-from docqa_ai.agent.graph import AgentGraph, GraphResult
+from docqa_ai.agent.graph import BUDGET_FALLBACK_ANSWER, AgentGraph, GraphResult
 from docqa_ai.agent.graph_port import GraphInput, GraphOutput
 from docqa_ai.agent.rag_graph import AgenticRagGraph, RagResult
+from docqa_ai.agent.rag_llm import RagBudgetExceeded
 
 
 class UsageSource(Protocol):
@@ -128,17 +129,42 @@ class RAGGraphAdapter:
     与 `AgenticAdapter` 语义相同，独立命名是为了让第三臂在类型上显式可辨。
     """
 
-    def __init__(self, graph: Any, usage_source: UsageSource | None = None) -> None:
+    def __init__(
+        self,
+        graph: Any,
+        usage_source: UsageSource | None = None,
+        *,
+        aclose: Any = None,
+    ) -> None:
         self._graph = graph
         self._usage = usage_source
+        self._aclose = aclose
 
     async def run(self, inp: GraphInput) -> GraphOutput:
-        before = _snapshot(self._usage)
-        result: RagResult = await self._graph.run(
-            inp.question,
-            thread_id=inp.thread_id,
-            resume=inp.resume,
-            resume_value=inp.resume_value,
-        )
-        token_in, token_out = _token_delta(before, _snapshot(self._usage))
-        return _from_rag_result(result, token_in, token_out)
+        try:
+            before = _snapshot(self._usage)
+            try:
+                result: RagResult = await self._graph.run(
+                    inp.question,
+                    thread_id=inp.thread_id,
+                    resume=inp.resume,
+                    resume_value=inp.resume_value,
+                )
+            except RagBudgetExceeded:
+                # 额度门禁拒绝：与 baseline 的预算停止同形（零引用、预算耗尽标记）；
+                # 已发生的真实 usage 已记入 chat 账本，按 delta 带出 token 计数。
+                token_in, token_out = _token_delta(before, _snapshot(self._usage))
+                return GraphOutput(
+                    answer=BUDGET_FALLBACK_ANSWER,
+                    citation_indexes=(),
+                    token_in=token_in,
+                    token_out=token_out,
+                    budget_exhausted=True,
+                    tool_executions=(),
+                )
+            token_in, token_out = _token_delta(before, _snapshot(self._usage))
+            return _from_rag_result(result, token_in, token_out)
+        finally:
+            # 生产工厂每次请求构造独立的 DashScopeChat/httpx client；终态/异常都要关闭。
+            if self._aclose is not None:
+                await self._aclose()
