@@ -153,8 +153,8 @@ class ConversationHistoryServiceTest {
                 .extracting("errorCode")
                 .isEqualTo(ErrorCode.COM_VALIDATION_001);
 
-        String reminderStyleToken = KeysetCursor.of(null, SECOND_ID).encode();
-        assertThatThrownBy(() -> service.list(USER_ID, CONVERSATION_ID, reminderStyleToken, 20))
+        String nonCanonicalToken = KeysetCursor.of(null, SECOND_ID).encode();
+        assertThatThrownBy(() -> service.list(USER_ID, CONVERSATION_ID, nonCanonicalToken, 20))
                 .isInstanceOf(BusinessException.class)
                 .extracting("errorCode")
                 .isEqualTo(ErrorCode.COM_VALIDATION_001);

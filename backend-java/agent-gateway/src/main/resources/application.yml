@@ -7,7 +7,7 @@ spring:
   servlet:
     multipart:
       # 网关只做透传，不能自己解析 multipart：解析后请求被包装成 MultipartHttpServletRequest，
-      # 原始输入流已被消费，转发给文档服务与提醒服务的就成了空 body。
+      # 原始输入流已被消费，转发给文档服务的就成了空 body。
       enabled: false
   main:
     web-application-type: servlet
@@ -43,11 +43,6 @@ spring:
             uri: ${DOCQA_DOCUMENT_SERVICE_URI:http://127.0.0.1:8082}
             predicates:
               - Path=/api/v1/documents/**
-          - id: reminder-service
-            uri: ${DOCQA_REMINDER_SERVICE_URI:http://127.0.0.1:8083}
-            predicates:
-              # 通知与提醒同服务：Path 必须与契约的 /api/v1/notifications 面一起改，配错表现为 404 而非启动失败。
-              - Path=/api/v1/reminders/**,/api/v1/notifications/**
 
 management:
   endpoints:
@@ -96,7 +91,7 @@ docqa:
     prompt-version: p1
     masking-version: pii-v2
     # HMAC 共享密钥（与 ai-python DOCQA_AI_INTERNAL_HMAC_SECRET 同值）。非空时按
-    # HmacSigner 规范签名，Python 侧以签名为唯一凭据；空 = 静态 token 兼容期（dev/local）。
+    # HmacSigner 规范签名（method/path/query/timestamp/nonce/body），Python 侧以签名为唯一凭据；空 = 静态 token 兼容期（dev/local）。
     internal-hmac-secret: ${DOCQA_AI_INTERNAL_HMAC_SECRET:}
     allowed-tools:
       - document_search

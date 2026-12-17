@@ -6,11 +6,10 @@ import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
 
 /**
- * 方案 4.2 步 4：Fingerprints×3 的纯工具实现下沉到 common。
+ * 各服务 Fingerprints 工具的纯实现，统一收敛在 common。
  *
- * <p>三个服务原先各自复制了同一份 SHA-256 十六进制工具（仅 reminder 版多一个 byte[] 重载）。
- * 这里取三者并集作为唯一实现；各服务保留同名薄委托类，调用点、包路径、方法签名一律不变，
- * 因此这次下沉不触碰任何业务边界，也不改变任何调用方。
+ * <p>各服务原先各自复制了同一份 SHA-256 十六进制工具；这里作为唯一实现，
+ * 各服务保留同名薄委托类，调用点、包路径、方法签名一律不变。
  */
 public final class Fingerprints {
 

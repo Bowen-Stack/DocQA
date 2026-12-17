@@ -14,8 +14,8 @@ class ErrorCodeTest {
 
     @Test
     void registersExpectedCodes() {
-        assertThat(ErrorCode.values()).hasSize(40);
-        assertThat(Arrays.stream(ErrorCode.values()).map(ErrorCode::code).distinct()).hasSize(40);
+        assertThat(ErrorCode.values()).hasSize(32);
+        assertThat(Arrays.stream(ErrorCode.values()).map(ErrorCode::code).distinct()).hasSize(32);
     }
 
     @Test
@@ -28,8 +28,7 @@ class ErrorCodeTest {
                 "COM", 6L,
                 "USR", 9L,
                 "DOC", 6L,
-                "AGT", 11L,
-                "REM", 8L));
+                "AGT", 11L));
     }
 
     @Test
@@ -58,20 +57,6 @@ class ErrorCodeTest {
     void mapsFrameworkRejectionCodesToContractStatuses() {
         assertThat(ErrorCode.COM_METHOD_NOT_ALLOWED_001.status().value()).isEqualTo(405);
         assertThat(ErrorCode.COM_UNSUPPORTED_MEDIA_001.status().value()).isEqualTo(415);
-    }
-
-    @Test
-    void mapsScheduleImportCodesToContractStatuses() {
-        assertThat(ErrorCode.REM_VALIDATION_002.status().value()).isEqualTo(413);
-        assertThat(ErrorCode.REM_VALIDATION_003.status().value()).isEqualTo(415);
-        assertThat(ErrorCode.REM_CONFLICT_002.status().value()).isEqualTo(409);
-    }
-
-    @Test
-    void mapsReminderStateMachineCodesToContractStatuses() {
-        assertThat(ErrorCode.REM_NOT_FOUND_001.status().value()).isEqualTo(404);
-        assertThat(ErrorCode.REM_CONFLICT_003.status().value()).isEqualTo(409);
-        assertThat(ErrorCode.REM_CONFLICT_004.status().value()).isEqualTo(409);
     }
 
     @Test

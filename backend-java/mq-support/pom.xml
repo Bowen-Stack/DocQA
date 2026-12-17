@@ -23,7 +23,7 @@
         <!--
           org.apache.rocketmq.tools.admin.DefaultMQAdminExt 在 rocketmq-tools 里，不在
           rocketmq-client。这个模块存在的唯一理由就是隔离这层依赖，所以它必须是 compile
-          而不是 optional：使用方（document/reminder）通过本模块间接拿到它，无需各自声明。
+          而不是 optional：使用方（document-service）通过本模块间接拿到它，无需各自声明。
         -->
         <dependency>
             <groupId>org.apache.rocketmq</groupId>

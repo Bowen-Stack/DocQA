@@ -21,7 +21,6 @@ COPY backend-java/common/pom.xml backend-java/common/
 COPY backend-java/mq-support/pom.xml backend-java/mq-support/
 COPY backend-java/user-service/pom.xml backend-java/user-service/
 COPY backend-java/document-service/pom.xml backend-java/document-service/
-COPY backend-java/reminder-service/pom.xml backend-java/reminder-service/
 COPY backend-java/audit-service/pom.xml backend-java/audit-service/
 COPY backend-java/agent-gateway/pom.xml backend-java/agent-gateway/
 RUN cd backend-java && mvn -B -ntp -q dependency:go-offline -Dcheckstyle.skip || true
@@ -29,7 +28,7 @@ COPY . .
 WORKDIR /src/backend-java
 RUN mkdir -p /out \
  && mvn -B -ntp -DskipTests -Dcheckstyle.skip package \
- && for m in user-service document-service reminder-service audit-service agent-gateway; do \
+ && for m in user-service document-service audit-service agent-gateway; do \
       cp "$(ls "$m"/target/"$m"-*.jar | grep -v '\.original$' | head -1)" "/out/$m.jar"; \
     done
 

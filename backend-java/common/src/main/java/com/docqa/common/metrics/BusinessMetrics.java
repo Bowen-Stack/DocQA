@@ -237,17 +237,6 @@ public final class BusinessMetrics {
                 .increment();
     }
 
-    // ---------------------------------------------------------------- 提醒
-
-    /** {@code docqa_reminder_due_published_total}；{@code status} ∈ PUBLISHED/DUPLICATE/FAILED/SKIPPED。 */
-    public void reminderDuePublished(String status) {
-        Counter.builder(PREFIX + "reminder_due_published_total")
-                .description("到点提醒发布次数")
-                .tag("status", tag(status))
-                .register(registry)
-                .increment();
-    }
-
     // ---------------------------------------------------------------- 内部
 
     private Timer.Builder timer(String name, String description, String tagKey, String tagValue) {

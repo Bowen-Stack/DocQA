@@ -23,12 +23,11 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 /**
- * 文档服务的 Bearer 门禁。判定形态与 {@code agent-gateway}、{@code reminder-service} 的同名过滤器一致：
+ * 文档服务的 Bearer 门禁。判定形态与 {@code agent-gateway} 的同名过滤器一致：
  * <strong>默认拦截</strong>{@code /api/v1/} 下的全部请求，只放行预检与 {@link PublicPaths} 登记的免 Bearer 端点。
  *
- * <p>此处曾是「只拦已知前缀」的白名单（仅 {@code /api/v1/documents}），覆盖守卫也因此只能守住一条路径。
- * {@code reminder-service} 的同形态白名单漏掉了 {@code /api/v1/notifications}，令身份属性从不写入、
- * 端点恒返回 500（{@code }）；白名单要人记得来登记，默认拦截则由结构本身保证新端点落到鉴权一侧。
+ * <p>此处曾是「只拦已知前缀」的白名单（仅 {@code /api/v1/documents}），覆盖守卫也因此只能守住一条路径；
+ * 白名单要人记得来登记，默认拦截则由结构本身保证新端点落到鉴权一侧。
  */
 @Component
 @Order(Ordered.HIGHEST_PRECEDENCE + 10)

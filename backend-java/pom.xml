@@ -24,7 +24,6 @@
         <module>user-service</module>
         <module>document-service</module>
         <module>agent-gateway</module>
-        <module>reminder-service</module>
         <module>audit-service</module>
     </modules>
 

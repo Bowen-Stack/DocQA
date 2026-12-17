@@ -25,7 +25,7 @@ class TenantIsolationContractTest {
     private static final Path REPO_ROOT = findRepoRoot();
 
     private static final List<String> MODULES = List.of(
-            "user-service", "document-service", "agent-gateway", "reminder-service", "audit-service");
+            "user-service", "document-service", "agent-gateway", "audit-service");
 
     /** 跨租户运维任务：按全局游标清理过期行，不按单租户过滤。 */
     private static final List<String> GLOBAL_MAINTENANCE_METHODS = List.of("deleteExpiredTerminal");
@@ -34,8 +34,6 @@ class TenantIsolationContractTest {
      * 有意的跨租户扫描（不属于数据泄漏，不要给它们补 tenant_id 谓词）：
      * - JdbcAgentExecutionRepository.findOutboxBatch / outboxBacklog：审计 outbox 的全局 relay，
      *   按单一游标投递；每行自带 tenant_id，由 relay stamp 到消息再下发。
-     * - JdbcReminderRepository.findDue：定时到期扫描，返回 DueReminder(tenantId, row)，
-     *   由投放侧用行上的 tenantId 做消息 stamp 与后续 CAS 写入。
      * - JdbcDocumentRepository.findTenantDocumentById / findStaleParsing / findStaleReindex /
      *   findUnconfirmedDeletions：MQ 消费按全局唯一 documentId 反查归属租户，定时对账跨租户扫描；
      *   查询一并返回行上的 tenant_id，Java↔Python 消息体因此无需携带租户字段。
@@ -82,20 +80,19 @@ class TenantIsolationContractTest {
             }
         }
         assertThat(checked)
-                .as("必须实际扫描到 20 个 Jdbc 仓库，扫描数为 0 说明测试路径写错了")
-                .isEqualTo(20);
+                .as("必须实际扫描到 18 个 Jdbc 仓库，扫描数为 0 说明测试路径写错了")
+                .isEqualTo(18);
         assertThat(offenders)
                 .as("每个业务仓库都必须出现 tenant_id 谓词/列；遗漏即跨租户数据泄漏")
                 .isEmpty();
     }
 
     @Test
-    void fourJwtVerifiersRequireTenantClaim() throws IOException {
+    void threeJwtVerifiersRequireTenantClaim() throws IOException {
         List<String> files = List.of(
                 "backend-java/user-service/src/main/java/com/docqa/user/service/JwtService.java",
                 "backend-java/agent-gateway/src/main/java/com/docqa/agentgateway/service/JwtAuthenticator.java",
-                "backend-java/document-service/src/main/java/com/docqa/document/service/JwtAuthenticator.java",
-                "backend-java/reminder-service/src/main/java/com/docqa/reminder/service/JwtAuthenticator.java");
+                "backend-java/document-service/src/main/java/com/docqa/document/service/JwtAuthenticator.java");
         for (String file : files) {
             String source = Files.readString(REPO_ROOT.resolve(file), StandardCharsets.UTF_8);
             assertThat(source)

@@ -115,7 +115,7 @@ class JwtAuthenticationFilterTest {
     @Test
     void pathsOutsideTheDocumentsPrefixAreFiltered() throws Exception {
         when(jwtAuthenticator.authenticateIdentity(null)).thenThrow(new BusinessException(ErrorCode.USR_AUTH_001));
-        MockHttpServletRequest request = apiRequest("GET", "/api/v1/reminders");
+        MockHttpServletRequest request = apiRequest("GET", "/api/v1/other-business-prefix");
         MockHttpServletResponse response = new MockHttpServletResponse();
         MockFilterChain chain = new MockFilterChain();
 
