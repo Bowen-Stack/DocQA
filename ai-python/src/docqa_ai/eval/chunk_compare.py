@@ -28,7 +28,6 @@ import asyncio
 import json
 import math
 import re
-import sys
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -107,9 +106,7 @@ def label_at(sections: Sequence[Section], offset: int) -> str:
     return sections[-1].label if sections else "正文"
 
 
-def split_fixed(
-    text: str, *, size: int = 800, overlap: int = 100
-) -> list[tuple[int, str]]:
+def split_fixed(text: str, *, size: int = 800, overlap: int = 100) -> list[tuple[int, str]]:
     """按 size 字符切分并在句读边界回退，返回 (start_offset, content)。"""
     if size <= 0:
         raise ValueError("size must be positive")
@@ -150,9 +147,7 @@ def _sentences(text: str) -> list[tuple[int, str]]:
     return out
 
 
-def build_fixed(
-    strategy: str, text: str, sections: Sequence[Section], title: str
-) -> list[Unit]:
+def build_fixed(strategy: str, text: str, sections: Sequence[Section], title: str) -> list[Unit]:
     units: list[Unit] = []
     for idx, (offset, piece) in enumerate(split_fixed(text)):
         label = label_at(sections, offset)
@@ -281,11 +276,7 @@ def retrieve(index: StrategyIndex, query_vector: Sequence[float], *, top_k: int 
 
 def select_queries(catalog: dict[str, Any], doc_ids: Sequence[str], per_doc: int = 10) -> list[dict[str, Any]]:
     docs = {d["document_id"]: d for d in catalog["documents"]}
-    chunk_text = {
-        c["chunk_id"]: normalize(str(c["text"]))
-        for d in catalog["documents"]
-        for c in d["chunks"]
-    }
+    chunk_text = {c["chunk_id"]: normalize(str(c["text"])) for d in catalog["documents"] for c in d["chunks"]}
     selected: list[dict[str, Any]] = []
     for doc_id in doc_ids:
         doc = docs.get(doc_id)
@@ -394,12 +385,10 @@ async def run_compare(
         "queries": len(queries),
         "topK": top_k,
         "embedding": {"model": embedder.model, "dimensions": dimensions},
-        "note": "gold_answer 去掉标点空白后作为命中针，检索上下文包含该针即命中；"
-        "parent_child 返回去重后的父块。",
+        "note": "gold_answer 去掉标点空白后作为命中针，检索上下文包含该针即命中；parent_child 返回去重后的父块。",
         "strategies": per_strategy,
         "perQuery": [
-            {"query_id": q["query_id"], "document_id": q["document_id"], "needle": q["needle"]}
-            for q in queries
+            {"query_id": q["query_id"], "document_id": q["document_id"], "needle": q["needle"]} for q in queries
         ],
     }
 
@@ -420,9 +409,7 @@ def render_table(report: dict[str, Any]) -> str:
 async def _cli(args: argparse.Namespace) -> int:
     catalog = json.loads(args.catalog.read_text(encoding="utf-8"))
     doc_ids = tuple(args.docs.split(",")) if args.docs else DEFAULT_DOCS
-    report = await run_compare(
-        catalog, doc_ids=doc_ids, per_doc=args.per_doc, top_k=args.top_k
-    )
+    report = await run_compare(catalog, doc_ids=doc_ids, per_doc=args.per_doc, top_k=args.top_k)
     print(render_table(report))
     if args.report:
         args.report.parent.mkdir(parents=True, exist_ok=True)

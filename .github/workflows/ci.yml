@@ -149,13 +149,11 @@ jobs:
         run: ruff check .
       - name: Ruff format check
         run: ruff format --check .
-      - name: mypy 类型检查（基线门禁，暂不阻断）
-        # 基线：src/docqa_ai 104 个文件共 110 处错误（mypy 2.5.0 + pydantic 插件）。
-        # 先以非阻断方式拦住新增类型错误，清零一批后再去掉 continue-on-error 并收紧严格度。
-        continue-on-error: true
+      - name: mypy 类型检查（基线门禁）
+        # 基线登记在 scripts/mypy_baseline.json：错误总数或单文件错误数超出基线即失败。
         run: |
           pip install "mypy==2.5.0"
-          mypy
+          python ../scripts/check_mypy_baseline.py
       - name: Pytest with branch coverage and baseline threshold
         id: pytest
         env:
@@ -163,7 +161,7 @@ jobs:
           DOCQA_TEST_REDIS_URL: redis://localhost:6379/0
         run: pytest -p no:warnings -q
       - name: Coverage gate (per module, branch)
-        # 全局 50% 挡不住 agent/rag/eval 退化，这里是分模块分支覆盖门禁（方案 §4.2）。
+        # 全局 50% 挡不住 agent/rag/eval 退化，这里是分模块分支覆盖门禁。
         # 参数是 .coverage 所在目录：门禁自己渲染报告，不读 pytest-cov 那份会缺数据的 json。
         run: python ../ops/check_module_coverage.py .
       - name: Upload Python coverage reports

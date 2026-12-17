@@ -1,0 +1,24 @@
+{
+  "total": 110,
+  "files": {
+    "src/docqa_ai/agent/checkpoint.py": 1,
+    "src/docqa_ai/agent/graph.py": 29,
+    "src/docqa_ai/agent/langchain_graph.py": 6,
+    "src/docqa_ai/agent/service.py": 4,
+    "src/docqa_ai/api/internal_auth.py": 1,
+    "src/docqa_ai/api/main.py": 9,
+    "src/docqa_ai/eval/live.py": 2,
+    "src/docqa_ai/eval/metrics.py": 3,
+    "src/docqa_ai/governance/audit.py": 4,
+    "src/docqa_ai/governance/budget.py": 12,
+    "src/docqa_ai/governance/experiment_budget.py": 11,
+    "src/docqa_ai/governance/memory.py": 4,
+    "src/docqa_ai/governance/pinned_http.py": 5,
+    "src/docqa_ai/providers/planner.py": 7,
+    "src/docqa_ai/rag/service.py": 3,
+    "src/docqa_ai/tools/calculator.py": 2,
+    "src/docqa_ai/tools/mcp/sdk_client.py": 2,
+    "src/docqa_ai/tools/web/client.py": 1,
+    "src/docqa_ai/tracing.py": 4
+  }
+}

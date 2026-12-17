@@ -59,7 +59,8 @@ Java 各模块行覆盖率（同一次运行）：
 | mq-support | 28.00%（仅 50 行适配代码） | 0.25（子模块单独下调） |
 
 类型门禁：`ai-python/pyproject.toml` 新增 `[tool.mypy]`（mypy + pydantic 插件），当前基线
-110 处错误（104 个文件），CI 以 `continue-on-error: true` 非阻断运行，用于拦住新增类型错误。
+110 处错误（19 个文件）登记在 `scripts/mypy_baseline.json`，CI 以基线门禁运行：错误总数或
+单文件错误数超出基线即失败。
 
 ## 3. 评测数字（仓库记录，非本机复测）
 

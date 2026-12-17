@@ -90,9 +90,7 @@ def reciprocal_rank(retrieved: Sequence[str], relevant: Sequence[str]) -> float:
     return 0.0
 
 
-def bootstrap_ci(
-    values: Sequence[float], *, samples: int = 1000, seed: int = 42, alpha: float = 0.05
-) -> list[float]:
+def bootstrap_ci(values: Sequence[float], *, samples: int = 1000, seed: int = 42, alpha: float = 0.05) -> list[float]:
     """固定种子的 percentile bootstrap 置信区间；空样本返回 [0, 0]。"""
     if not values:
         return [0.0, 0.0]
@@ -279,9 +277,7 @@ def judge_independence(
 ) -> dict[str, Any]:
     same_model = planner_model.strip().lower() == judge_model.strip().lower()
     same_family = model_family(planner_model) == model_family(judge_model)
-    same_host = (
-        urlparse(planner_base_url).netloc.lower() == urlparse(judge_base_url).netloc.lower()
-    )
+    same_host = urlparse(planner_base_url).netloc.lower() == urlparse(judge_base_url).netloc.lower()
     independent = not (same_model or same_family or same_host)
     warnings: list[str] = []
     if same_model:
@@ -361,13 +357,9 @@ async def run_ragas_eval(
                 "mrr": round(reciprocal_rank(useful, relevant), 4),
             }
             if answerer is not None and judge is not None:
-                context_texts = [
-                    chunk.content for chunk in retrieved.chunks[:max_contexts]
-                ]
+                context_texts = [chunk.content for chunk in retrieved.chunks[:max_contexts]]
                 answer = await answerer(query["question"], context_texts)
-                verdict = await judge.score(
-                    query["question"], context_texts, answer, str(query["gold_answer"])
-                )
+                verdict = await judge.score(query["question"], context_texts, answer, str(query["gold_answer"]))
                 entry.update(
                     {
                         "answer": answer[:1000],
@@ -420,10 +412,7 @@ def build_report(
     negative_threshold: float,
 ) -> dict[str, Any]:
     metric_names = list(CONTEXT_METRICS) + (list(ANSWER_METRICS) if answerer_enabled else [])
-    metrics = {
-        name: metric_block([float(row[name]) for row in per_query if name in row])
-        for name in metric_names
-    }
+    metrics = {name: metric_block([float(row[name]) for row in per_query if name in row]) for name in metric_names}
     by_doc_type: dict[str, dict[str, Any]] = {}
     for row in per_query:
         bucket = by_doc_type.setdefault(row["doc_type"], {"n": 0, "_rows": []})
@@ -445,9 +434,7 @@ def build_report(
             "documents": len(catalog["documents"]),
             "queries": len(per_query),
             "negativeQueries": len(negatives),
-            "docTypes": sorted(
-                {str(d.get("doc_type") or "legal_statute") for d in catalog["documents"]}
-            ),
+            "docTypes": sorted({str(d.get("doc_type") or "legal_statute") for d in catalog["documents"]}),
         },
         "generatedAt": datetime.now(UTC).isoformat(),
         "topK": top_k,
@@ -457,11 +444,7 @@ def build_report(
             "count": len(negatives),
             "threshold": negative_threshold,
             "falsePositiveRate": round(false_positives / len(negatives), 4) if negatives else 0.0,
-            "meanTopScore": (
-                round(sum(r["topScore"] for r in negatives) / len(negatives), 4)
-                if negatives
-                else 0.0
-            ),
+            "meanTopScore": (round(sum(r["topScore"] for r in negatives) / len(negatives), 4) if negatives else 0.0),
         },
         "generator": {"model": generator_model} if generator_model else None,
         "judge": judge_info,
@@ -550,9 +533,7 @@ def _print_summary(report: dict[str, Any]) -> None:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(
-        prog="docqa_ai.eval.ragas_eval", description="DocQA RAGAS 口径评测"
-    )
+    parser = argparse.ArgumentParser(prog="docqa_ai.eval.ragas_eval", description="DocQA RAGAS 口径评测")
     parser.add_argument("--catalog", type=Path, default=CATALOG_V3)
     parser.add_argument("--live", action="store_true", help="调真实生成模型 + 独立 judge")
     parser.add_argument("--sample", type=int, default=None, help="只评测固定抽样的 N 条正例")
@@ -597,9 +578,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 await planner.aclose()
         _print_summary(report)
         if args.report:
-            args.report.write_text(
-                json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
-            )
+            args.report.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
             print(f"report written: {args.report}")
         return 0
 

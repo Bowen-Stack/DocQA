@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-from pathlib import Path
 from typing import Any
 
 import pytest
@@ -12,6 +11,7 @@ from docqa_ai.eval.live import validate_catalog
 from docqa_ai.eval.ragas_eval import (
     CATALOG_V3,
     RagasEvalError,
+    _parse_json_object,
     average_precision,
     bootstrap_ci,
     build_report,
@@ -21,7 +21,6 @@ from docqa_ai.eval.ragas_eval import (
     reciprocal_rank,
     run_ragas_eval,
     validate_verdict,
-    _parse_json_object,
 )
 
 
@@ -47,9 +46,7 @@ def test_corpus_v3_has_200_plus_questions_and_multi_doc_types() -> None:
         if c.get("kind") == "table" or c.get("is_table")
     }
     assert table_ids
-    referenced = {
-        ref for q in positives for ref in q["relevant"] if ref in table_ids
-    }
+    referenced = {ref for q in positives for ref in q["relevant"] if ref in table_ids}
     assert referenced
     # 每条题都标注了 gold_answer 与 question_type，且至少 12 条负例
     assert all(q.get("gold_answer") for q in positives)
@@ -62,7 +59,9 @@ def test_v2_legal_labels_stay_human_verified_and_new_labels_are_machine_prelabel
     by_id = {q["query_id"]: q for q in catalog["queries"]}
     legacy = [q for q in by_id.values() if q["query_id"].startswith(("q-", "q-")) and q["human_label"]]
     assert len(legacy) >= 40
-    new = [q for q in by_id.values() if q["query_id"].startswith(("emp-", "tx-", "gw-", "pi-", "ar-", "sb-", "pc-", "ob-"))]
+    new = [
+        q for q in by_id.values() if q["query_id"].startswith(("emp-", "tx-", "gw-", "pi-", "ar-", "sb-", "pc-", "ob-"))
+    ]
     assert new and all(q["human_label"] is False and q["label_status"] == "machine_prelabeled" for q in new)
 
 
@@ -87,7 +86,9 @@ def test_bootstrap_ci_is_deterministic_and_bounded() -> None:
 
 
 def test_parse_and_validate_verdict() -> None:
-    parsed = _parse_json_object('```json\n{"faithfulness": 0.8, "answer_relevancy": 0.9, "answer_correctness": 0.7, "reason": "ok"}\n```')
+    parsed = _parse_json_object(
+        '```json\n{"faithfulness": 0.8, "answer_relevancy": 0.9, "answer_correctness": 0.7, "reason": "ok"}\n```'
+    )
     verdict = validate_verdict(parsed)
     assert verdict == {
         "faithfulness": 0.8,
@@ -106,13 +107,17 @@ def test_parse_and_validate_verdict() -> None:
 def test_judge_independence_flags_same_family_or_host() -> None:
     assert model_family("qwen-plus-2025") == "qwen"
     independent = judge_independence(
-        "qwen-plus", "https://dashscope.aliyuncs.com/compatible-mode/v1",
-        "deepseek-chat", "https://api.deepseek.com/v1",
+        "qwen-plus",
+        "https://dashscope.aliyuncs.com/compatible-mode/v1",
+        "deepseek-chat",
+        "https://api.deepseek.com/v1",
     )
     assert independent["independent"] is True and independent["warnings"] == []
     same_family = judge_independence(
-        "qwen-plus", "https://dashscope.aliyuncs.com/compatible-mode/v1",
-        "qwen-max", "https://dashscope.aliyuncs.com/compatible-mode/v1",
+        "qwen-plus",
+        "https://dashscope.aliyuncs.com/compatible-mode/v1",
+        "qwen-max",
+        "https://dashscope.aliyuncs.com/compatible-mode/v1",
     )
     assert same_family["independent"] is False
     assert same_family["sameFamily"] and same_family["sameHost"]
@@ -145,21 +150,33 @@ def _mini_catalog() -> dict[str, Any]:
         ],
         "queries": [
             {
-                "query_id": "q-a1", "question": "年假规定 入职满一年享受几天年假",
-                "question_type": "single_hop", "relevant": ["a-1"],
-                "gold_answer": "五天", "human_label": False, "label_status": "machine_prelabeled",
+                "query_id": "q-a1",
+                "question": "年假规定 入职满一年享受几天年假",
+                "question_type": "single_hop",
+                "relevant": ["a-1"],
+                "gold_answer": "五天",
+                "human_label": False,
+                "label_status": "machine_prelabeled",
             },
             {
-                "query_id": "q-b1", "question": "网关默认端口 8080 管理端口 9090",
-                "question_type": "single_hop", "relevant": ["b-1"],
-                "gold_answer": "默认端口 8080", "human_label": False, "label_status": "machine_prelabeled",
+                "query_id": "q-b1",
+                "question": "网关默认端口 8080 管理端口 9090",
+                "question_type": "single_hop",
+                "relevant": ["b-1"],
+                "gold_answer": "默认端口 8080",
+                "human_label": False,
+                "label_status": "machine_prelabeled",
             },
         ],
         "negative_queries": [
             {
-                "query_id": "n-1", "question": "火星基地的氧气供应方案",
-                "question_type": "unanswerable", "unanswerable": True,
-                "reason": "语料未涉及", "human_label": False, "label_status": "machine_prelabeled",
+                "query_id": "n-1",
+                "question": "火星基地的氧气供应方案",
+                "question_type": "unanswerable",
+                "unanswerable": True,
+                "reason": "语料未涉及",
+                "human_label": False,
+                "label_status": "machine_prelabeled",
             }
         ],
     }
@@ -226,16 +243,27 @@ async def test_run_ragas_eval_with_stub_answerer_and_judge_adds_answer_metrics()
 def test_build_report_marks_negative_false_positive_by_threshold() -> None:
     rows = [
         {
-            "query_id": "q1", "question": "q", "question_type": "single_hop", "doc_type": "d1",
-            "retrieved": ["c1"], "relevant": ["c1"], "topScore": 0.9,
-            "context_precision": 1.0, "context_recall": 1.0, "mrr": 1.0,
+            "query_id": "q1",
+            "question": "q",
+            "question_type": "single_hop",
+            "doc_type": "d1",
+            "retrieved": ["c1"],
+            "relevant": ["c1"],
+            "topScore": 0.9,
+            "context_precision": 1.0,
+            "context_recall": 1.0,
+            "mrr": 1.0,
         }
     ]
     report = build_report(
-        _mini_catalog(), rows,
+        _mini_catalog(),
+        rows,
         [{"query_id": "n1", "question": "x", "topScore": 0.7, "falsePositive": True}],
-        answerer_enabled=False, judge_info=None, generator_model="",
-        top_k=1, negative_threshold=0.5,
+        answerer_enabled=False,
+        judge_info=None,
+        generator_model="",
+        top_k=1,
+        negative_threshold=0.5,
     )
     assert report["negative"]["falsePositiveRate"] == 1.0
     assert report["negative"]["meanTopScore"] == 0.7

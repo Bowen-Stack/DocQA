@@ -7,7 +7,6 @@ import pytest
 from docqa_ai.eval.chunk_compare import (
     Section,
     StrategyIndex,
-    Unit,
     build_fixed,
     build_parent_child,
     build_semantic,
@@ -30,7 +29,11 @@ def _catalog() -> dict:
                 "document_id": "doc-a",
                 "title": "员工手册",
                 "chunks": [
-                    {"chunk_id": "a-1", "article": "第一章 总则", "text": "年假规定：入职满一年享受五天年假。病假三天以上需证明。"},
+                    {
+                        "chunk_id": "a-1",
+                        "article": "第一章 总则",
+                        "text": "年假规定：入职满一年享受五天年假。病假三天以上需证明。",
+                    },
                     {"chunk_id": "a-2", "article": "第二章 考勤", "text": "迟到超过三十分钟按旷工半天处理。"},
                 ],
             },
@@ -134,8 +137,12 @@ def test_fixed_and_contextual_prefix_labels() -> None:
     long_text = "年假规定：入职满一年享受五天年假。" * 40 + "\n\n" + "迟到超过三十分钟按旷工半天处理。" * 30
     long_sections = [
         Section(label="第一章 总则", text=long_text.split("\n\n")[0], start=0, end=len(long_text.split("\n\n")[0])),
-        Section(label="第二章 考勤", text=long_text.split("\n\n")[1],
-                start=len(long_text.split("\n\n")[0]) + 2, end=len(long_text)),
+        Section(
+            label="第二章 考勤",
+            text=long_text.split("\n\n")[1],
+            start=len(long_text.split("\n\n")[0]) + 2,
+            end=len(long_text),
+        ),
     ]
     many = build_fixed("contextual", long_text, long_sections, "员工手册")
     assert len(many) >= 2
@@ -153,7 +160,7 @@ class _FixedEmbedder:
         self.vectors = vectors
         self.calls = 0
 
-    async def embed(self, texts: list[str], timeout: float) -> list[list[float]]:
+    async def embed(self, texts: list[str], timeout_s: float) -> list[list[float]]:
         self.calls += 1
         return [self.vectors.get(t, [0.0, 1.0]) for t in texts]
 
@@ -187,7 +194,7 @@ async def test_semantic_merges_similar_and_splits_dissimilar() -> None:
 @pytest.mark.asyncio
 async def test_semantic_empty_text_returns_no_units() -> None:
     class _Boom:
-        async def embed(self, texts, timeout):  # pragma: no cover - 不应被调用
+        async def embed(self, texts, timeout_s):  # pragma: no cover - 不应被调用
             raise AssertionError("empty text should not call embedder")
 
     assert await build_semantic("   \n\n  ", [], embedder=_Boom()) == []
@@ -240,9 +247,7 @@ def test_select_queries_filters_by_doc_answer_needle_and_per_doc_cap() -> None:
 
 @pytest.mark.asyncio
 async def test_run_compare_report_structure_and_render() -> None:
-    report = await run_compare(
-        _catalog(), doc_ids=("doc-a", "doc-b"), per_doc=10, top_k=2, dimensions=64
-    )
+    report = await run_compare(_catalog(), doc_ids=("doc-a", "doc-b"), per_doc=10, top_k=2, dimensions=64)
     assert report["suite"] == "chunk-strategies"
     assert report["queries"] == 3
     assert report["topK"] == 2
