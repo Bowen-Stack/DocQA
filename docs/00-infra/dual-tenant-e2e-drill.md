@@ -1,6 +1,8 @@
 # 本地双租户 HTTP 演练报告
 
 > 执行日期：2026-11-19 · 状态：**已完成，脚本可复现（22 步断言全绿）**
+> 历史记录：本报告记录 v2.1.0 当时实况（含 `reminder-service :18083`）；该模块已在 v3.0.0 移除，
+> 当前本地启动为 4 个 Java 服务，脚本注释已同步，历史步骤与端口仅作追溯。
 > 复现脚本：[`scripts/e2e-dual-tenant-drill.sh`](../../scripts/e2e-dual-tenant-drill.sh)
 > 关联决策：[`saas-tenant-decisions.md`](../02-design/saas-tenant-decisions.md) D4
 
