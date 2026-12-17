@@ -27,11 +27,11 @@ public final class HmacRequestSigner {
     }
 
     public static void apply(HttpHeaders headers, String secret,
-                             String method, String path, byte[] bodyBytes) {
+                             String method, String path, String query, byte[] bodyBytes) {
         if (secret == null || secret.isBlank()) {
             return;
         }
-        HmacSigner.HmacHeaders signed = HmacSigner.sign(secret, method, path, bodyBytes);
+        HmacSigner.HmacHeaders signed = HmacSigner.sign(secret, method, path, query, bodyBytes);
         headers.add(HmacSigner.TIMESTAMP_HEADER, signed.timestamp());
         headers.add(HmacSigner.SIGNATURE_HEADER, signed.signature());
         headers.add(HmacSigner.NONCE_HEADER, signed.nonce());

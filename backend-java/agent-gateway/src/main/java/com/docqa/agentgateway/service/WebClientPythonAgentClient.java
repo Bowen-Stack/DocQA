@@ -120,7 +120,7 @@ public class WebClientPythonAgentClient implements PythonAgentClient {
                     .header("X-Trace-Id", traceId)
                     .header("traceparent", traceparent(traceId))
                     .headers(h -> HmacRequestSigner.apply(h, properties.getInternalHmacSecret(),
-                            "POST", STREAM_ENDPOINT,
+                            "POST", STREAM_ENDPOINT, "",
                             HmacRequestSigner.bodyBytes(objectMapper, request)))
                     .bodyValue(request)
                     .exchangeToMono(response -> {
@@ -220,7 +220,7 @@ public class WebClientPythonAgentClient implements PythonAgentClient {
                     .header("X-Trace-Id", traceId)
                     .header("traceparent", traceparent(traceId))
                     .headers(h -> HmacRequestSigner.apply(h, properties.getInternalHmacSecret(),
-                            "POST", SYNC_ENDPOINT,
+                            "POST", SYNC_ENDPOINT, "",
                             HmacRequestSigner.bodyBytes(objectMapper, request)))
                     .bodyValue(request)
                     .retrieve()

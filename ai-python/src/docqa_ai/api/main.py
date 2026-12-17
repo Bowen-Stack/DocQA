@@ -595,7 +595,7 @@ def create_app(
         async def internal_token_guard(request: Request, call_next):
             """网关 → 数据面：默认拦截全部路径，白名单只留 /health*（方案 4.2 步 3）。
 
-            配置了 internal_hmac_secret 时以 HMAC 签名（时间戳 + body）为唯一凭据，静态
+            配置了 internal_hmac_secret 时以 HMAC 签名（method/path/query/时间戳/nonce/body）为唯一凭据，静态
             X-Internal-Token 头不再单独放行；未配置时沿用上一轮的静态 token 兼容期
             （Java WebClient 尚未接入签名，属跨服务业务边界，本轮不硬改）。
             """
@@ -620,6 +620,7 @@ def create_app(
                     request.headers.get(TIMESTAMP_HEADER, ""),
                     request.headers.get(SIGNATURE_HEADER, ""),
                     request.headers.get(NONCE_HEADER, ""),
+                    query=request.url.query,
                     nonce_store=RedisNonceStore(redis_client) if redis_client is not None else None,
                 ):
                     return JSONResponse(

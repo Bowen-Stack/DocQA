@@ -14,11 +14,14 @@ import javax.crypto.spec.SecretKeySpec;
  * <pre>
  * METHOD
  * path            （不含 query）
+ * query           （原始查询串，无 query 为空串；必须与实际发出的 query 逐字一致）
  * timestamp       （秒级 unix 时间戳字符串）
  * nonce           （一次性随机串）
  * sha256(body).hexdigest()
  * </pre>
  * 签名 = HMAC-SHA256(secret, 规范串)，十六进制小写。
+ *
+ * <p>query 参与签名：否则已签名的 GET/DELETE 可被改写查询参数（tenantId/userId）后复用。
  *
  * <p>空 body 用空字节数组参与哈希。nonce 默认随机 UUID（无连字符）。
  * 时间戳默认当前秒；测试可注入确定性值交叉验证。
@@ -33,17 +36,19 @@ public final class HmacSigner {
 
     public record HmacHeaders(String timestamp, String nonce, String signature) {}
 
-    public static HmacHeaders sign(String secret, String method, String path, byte[] body) {
-        return sign(secret, method, path, body == null ? new byte[0] : body,
+    public static HmacHeaders sign(String secret, String method, String path, String query, byte[] body) {
+        return sign(secret, method, path, query, body,
                 epochSecond(), UUID.randomUUID().toString().replace("-", ""));
     }
 
-    public static HmacHeaders sign(String secret, String method, String path, byte[] body,
+    public static HmacHeaders sign(String secret, String method, String path, String query, byte[] body,
                                    long timestamp, String nonce) {
         String ts = String.valueOf(timestamp);
         String bodyHash = sha256Hex(body == null ? new byte[0] : body);
+        String rawQuery = query == null ? "" : query;
         byte[] canonical = (method.toUpperCase() + "\n"
                 + path + "\n"
+                + rawQuery + "\n"
                 + ts + "\n"
                 + nonce + "\n"
                 + bodyHash).getBytes(StandardCharsets.UTF_8);

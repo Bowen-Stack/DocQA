@@ -22,37 +22,51 @@ class HmacSignerTest {
     private static final long TIMESTAMP = 1_700_000_000L;
     private static final String NONCE = "nonce-fixed-001";
 
-    // 由 Python sign(...) 计算的预期签名（HMAC-SHA256，hex）
+    // 由 Python sign(...) 计算的预期签名（HMAC-SHA256，hex；规范串含空 query 行）
     private static final String EXPECTED_SIGNATURE =
-            "472e26a3a1140e812d3f6d39eca02a8ceee8beb22727dccf83313bce2f49e44f";
+            "a94840057c73547b05e41e5a920e52526f9c13767e19320e3cad3395aa4bea7f";
+    private static final String MEMORIES_QUERY =
+            "tenantId=00000000-0000-0000-0000-000000000001&userId=00000000-0000-0000-0000-000000000002";
 
     @Test
     void crossValidateWithPython() {
         HmacSigner.HmacHeaders headers =
-                HmacSigner.sign(SECRET, METHOD, PATH, BODY, TIMESTAMP, NONCE);
+                HmacSigner.sign(SECRET, METHOD, PATH, "", BODY, TIMESTAMP, NONCE);
         assertThat(headers.timestamp()).isEqualTo(String.valueOf(TIMESTAMP));
         assertThat(headers.nonce()).isEqualTo(NONCE);
         assertThat(headers.signature()).isEqualTo(EXPECTED_SIGNATURE);
     }
 
     @Test
+    void crossValidateQueryVectorWithPython() {
+        HmacSigner.HmacHeaders headers = HmacSigner.sign(
+                SECRET, "GET", "/internal/memories", MEMORIES_QUERY, new byte[0], TIMESTAMP, "nonce-fixed-002");
+        assertThat(headers.signature())
+                .isEqualTo("36e17733b8f05c331340c1650836195b18c5ad4f48312d60d3b1bd73bf9ef77d");
+        HmacSigner.HmacHeaders tampered = HmacSigner.sign(
+                SECRET, "GET", "/internal/memories", MEMORIES_QUERY.replace("0002", "0003"),
+                new byte[0], TIMESTAMP, "nonce-fixed-002");
+        assertThat(tampered.signature()).isNotEqualTo(headers.signature());
+    }
+
+    @Test
     void emptyBodyProducesStableSignature() {
         HmacSigner.HmacHeaders empty =
-                HmacSigner.sign(SECRET, "GET", "/internal/memories", new byte[0], TIMESTAMP, NONCE);
+                HmacSigner.sign(SECRET, "GET", "/internal/memories", "", new byte[0], TIMESTAMP, NONCE);
         // 空 body 的 sha256 hex 是已知常量 e3b0c442...；这里只校验签名稳定且非空
         assertThat(empty.signature()).isNotBlank();
         // 同输入两次签名必须一致（确定性）
         HmacSigner.HmacHeaders again =
-                HmacSigner.sign(SECRET, "GET", "/internal/memories", new byte[0], TIMESTAMP, NONCE);
+                HmacSigner.sign(SECRET, "GET", "/internal/memories", "", new byte[0], TIMESTAMP, NONCE);
         assertThat(again.signature()).isEqualTo(empty.signature());
     }
 
     @Test
     void blankSecretIsNoOpAtApplyLayer() {
         org.springframework.http.HttpHeaders headers = new org.springframework.http.HttpHeaders();
-        HmacRequestSigner.apply(headers, "", "POST", "/agent/ask", BODY);
+        HmacRequestSigner.apply(headers, "", "POST", "/agent/ask", "", BODY);
         assertThat(headers).isEmpty();
-        HmacRequestSigner.apply(headers, null, "POST", "/agent/ask", BODY);
+        HmacRequestSigner.apply(headers, null, "POST", "/agent/ask", "", BODY);
         assertThat(headers).isEmpty();
     }
 }

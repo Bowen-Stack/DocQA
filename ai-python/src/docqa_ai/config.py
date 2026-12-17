@@ -302,7 +302,7 @@ class Settings(BaseSettings):
     metrics_host: str = "127.0.0.1"
     metrics_port: int = Field(default=9090, ge=1, le=65535)
 
-    # 方案 4.2 步 3：内部鉴权升级为 HMAC 签名请求（时间戳 + body）。
+    # 方案 4.2 步 3：内部鉴权升级为 HMAC 签名请求（method/path/query/时间戳/nonce/body）。
     # 非空时以签名为唯一凭据，静态 X-Internal-Token 头不再单独放行；空时保留上一轮的
     # 静态 token 兼容期（Java WebClient 尚未接入签名，属跨服务业务边界，本轮不硬改）。
     # 生产 fail-fast 仍只校验 internal_token，语义不变。

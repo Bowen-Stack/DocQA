@@ -37,12 +37,13 @@ public class PythonMemoryClient {
 
     public MemoryListData list(UUID tenantId, UUID userId, String traceId) {
         try {
+            String query = "tenantId=" + tenantId + "&userId=" + userId;
             JsonNode body = webClient.get()
-                    .uri("/internal/memories?tenantId={tenantId}&userId={userId}", tenantId, userId)
+                    .uri("/internal/memories?" + query)
                     .header("X-Trace-Id", traceId)
                     .header("traceparent", traceparent(traceId))
                     .headers(h -> HmacRequestSigner.apply(h, properties.getInternalHmacSecret(),
-                            "GET", "/internal/memories", new byte[0]))
+                            "GET", "/internal/memories", query, new byte[0]))
                     .retrieve()
                     .bodyToMono(JsonNode.class)
                     .block(properties.getResponseTimeout().plusMillis(500));
@@ -64,12 +65,14 @@ public class PythonMemoryClient {
     /** 返回 false 表示数据面没有这条记忆（404）；其余失败按错误码抛出，不静默当成已删除。 */
     public boolean delete(UUID tenantId, UUID userId, UUID memoryKey, String traceId) {
         try {
+            String path = "/internal/memories/" + memoryKey;
+            String query = "tenantId=" + tenantId + "&userId=" + userId;
             Integer status = webClient.delete()
-                    .uri("/internal/memories/{key}?tenantId={tenantId}&userId={userId}", memoryKey, tenantId, userId)
+                    .uri(path + "?" + query)
                     .header("X-Trace-Id", traceId)
                     .header("traceparent", traceparent(traceId))
                     .headers(h -> HmacRequestSigner.apply(h, properties.getInternalHmacSecret(),
-                            "DELETE", "/internal/memories/" + memoryKey, new byte[0]))
+                            "DELETE", path, query, new byte[0]))
                     .exchangeToMono(response -> response.releaseBody().thenReturn(response.statusCode().value()))
                     .block(properties.getResponseTimeout().plusMillis(500));
             if (status == null) {

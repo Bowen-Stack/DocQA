@@ -92,6 +92,42 @@ def test_signature_covers_method_and_path() -> None:
     )
 
 
+def test_signature_covers_raw_query_string() -> None:
+    headers = sign(SECRET, "GET", "/internal/memories", query="tenantId=t1&userId=u1")
+    # 篡改 query 必须失败；签名正确但 query 不同不能放行。
+    assert not verify(
+        SECRET,
+        "GET",
+        "/internal/memories",
+        b"",
+        headers[TIMESTAMP_HEADER],
+        headers[SIGNATURE_HEADER],
+        headers[NONCE_HEADER],
+        query="tenantId=t1&userId=u2",
+    )
+    # 参数顺序也是原始 query 的一部分：重排不等于原签名。
+    assert not verify(
+        SECRET,
+        "GET",
+        "/internal/memories",
+        b"",
+        headers[TIMESTAMP_HEADER],
+        headers[SIGNATURE_HEADER],
+        headers[NONCE_HEADER],
+        query="userId=u1&tenantId=t1",
+    )
+    assert verify(
+        SECRET,
+        "GET",
+        "/internal/memories",
+        b"",
+        headers[TIMESTAMP_HEADER],
+        headers[SIGNATURE_HEADER],
+        headers[NONCE_HEADER],
+        query="tenantId=t1&userId=u1",
+    )
+
+
 def test_verify_rejects_replayed_nonce() -> None:
     """nonce 一次性——同一签名请求第二次校验必须拒绝（防重放）。"""
     headers = sign(SECRET, "POST", "/agent/ask", b'{"q":1}')
@@ -130,6 +166,16 @@ async def test_hmac_guard_rejects_bad_signature() -> None:
     headers[SIGNATURE_HEADER] = "0" * 64
     async with _client(_hmac_app()) as client:
         assert (await client.get("/openapi.json", headers=headers)).status_code == 401
+
+
+async def test_hmac_guard_rejects_tampered_query() -> None:
+    headers = sign(SECRET, "GET", "/openapi.json", query="a=1")
+    async with _client(_hmac_app()) as client:
+        tampered = await client.get("/openapi.json?a=2", headers=headers)
+        assert tampered.status_code == 401
+    fresh = sign(SECRET, "GET", "/openapi.json", query="a=1")
+    async with _client(_hmac_app()) as client:
+        assert (await client.get("/openapi.json?a=1", headers=fresh)).status_code == 200
 
 
 async def test_hmac_guard_exempts_health_probes() -> None:
@@ -202,4 +248,18 @@ def test_cross_validate_java_vector() -> None:
     )
     assert headers[TIMESTAMP_HEADER] == "1700000000"
     assert headers[NONCE_HEADER] == "nonce-fixed-001"
-    assert headers[SIGNATURE_HEADER] == ("472e26a3a1140e812d3f6d39eca02a8ceee8beb22727dccf83313bce2f49e44f")
+    assert headers[SIGNATURE_HEADER] == ("a94840057c73547b05e41e5a920e52526f9c13767e19320e3cad3395aa4bea7f")
+
+
+def test_cross_validate_java_query_vector() -> None:
+    """带 query 的交叉向量：与 Java HmacSignerTest 的 query 向量一致。"""
+    headers = sign(
+        secret="cross-validate-secret",
+        method="GET",
+        path="/internal/memories",
+        body=b"",
+        query="tenantId=00000000-0000-0000-0000-000000000001&userId=00000000-0000-0000-0000-000000000002",
+        timestamp=1_700_000_000,
+        nonce="nonce-fixed-002",
+    )
+    assert headers[SIGNATURE_HEADER] == "36e17733b8f05c331340c1650836195b18c5ad4f48312d60d3b1bd73bf9ef77d"

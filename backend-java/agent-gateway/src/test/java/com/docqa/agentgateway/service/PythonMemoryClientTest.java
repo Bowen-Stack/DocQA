@@ -66,6 +66,33 @@ class PythonMemoryClientTest {
     }
 
     @Test
+    void signsTheExactQueryStringItSends() {
+        properties.setInternalHmacSecret("memory-hmac-secret");
+        AtomicReference<ClientRequest> captured = new AtomicReference<>();
+        PythonMemoryClient client = client(request -> {
+            captured.set(request);
+            return Mono.just(json(HttpStatus.OK, LIST_BODY));
+        });
+
+        client.list(TENANT_ID, USER_ID, TRACE_ID);
+
+        ClientRequest request = captured.get();
+        String rawQuery = request.url().getRawQuery();
+        String timestamp = request.headers().getFirst(
+                com.docqa.agentgateway.security.HmacSigner.TIMESTAMP_HEADER);
+        String nonce = request.headers().getFirst(
+                com.docqa.agentgateway.security.HmacSigner.NONCE_HEADER);
+        String signature = request.headers().getFirst(
+                com.docqa.agentgateway.security.HmacSigner.SIGNATURE_HEADER);
+        com.docqa.agentgateway.security.HmacSigner.HmacHeaders expected =
+                com.docqa.agentgateway.security.HmacSigner.sign(
+                        "memory-hmac-secret", "GET", "/internal/memories", rawQuery, new byte[0],
+                        Long.parseLong(timestamp), nonce);
+        assertThat(signature).isEqualTo(expected.signature());
+        assertThat(rawQuery).isEqualTo("tenantId=" + TENANT_ID + "&userId=" + USER_ID);
+    }
+
+    @Test
     void deleteReturnsTrueOn204AndFalseOn404() {
         AtomicReference<ClientRequest> captured = new AtomicReference<>();
         PythonMemoryClient deleted = client(request -> {
