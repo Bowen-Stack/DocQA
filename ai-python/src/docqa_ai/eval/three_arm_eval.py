@@ -214,7 +214,7 @@ def main(argv: list[str] | None = None) -> int:
                 f"[{name}] R@5={s['recall_at_k']['5']} nDCG@5={s['ndcg_at_k']['5']} "
                 f"full@5={s['full_evidence_at_5_count']}/{s['query_count']} "
                 f"multi_hop_full@5={mh.get('full_evidence_at_5_count')} "
-                f"false_refusal={s['false_refusal_count']} cite_support={s['citation_support_rate']}"
+                f"false_refusal={s['false_refusal_count']} gold_answer_cite_support={s['citation_support_rate']}"
             )
         d = payload["decision"]
         print(f"decision: keep_langchain={d['keep_langchain']} regressions={d['regressions']}")

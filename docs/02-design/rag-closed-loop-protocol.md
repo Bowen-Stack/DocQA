@@ -3,9 +3,9 @@
 > 本文件在闭环代码实现与任何结果产生**之前**写定；结果出来之后只允许追加「执行记录」，
 > 不允许回头改假设、终点或判定规则。修改即视为一次新的预注册版本，需保留旧版本。
 
-## 1. 动机（来自 S3 实测，不是事后挑指标）
+## 1. 动机（来自前序实测，不是事后挑指标）
 
-S3 真实检索层（`runs/20261214T120426Z-55e6b86`）分题型：
+前序真实检索层（`runs/20261214T120426Z-55e6b86`）分题型：
 
 | 题型 | n | R@1 | R@3 | R@5 | MRR | nDCG@5 | full-evidence@5 |
 |---|---|---|---|---|---|---|---|
@@ -15,8 +15,8 @@ S3 真实检索层（`runs/20261214T120426Z-55e6b86`）分题型：
 | hard_negative | 2 | 0.5000 | 0.7500 | 0.7500 | 0.7500 | 0.6935 | 1/2 |
 
 生成层：拒答准确率 1.0、误拒答 0.0、引用支持率 0.9787。**最弱环节是多跳检索的排序与完整证据覆盖**，
-拒答与引用支持没有明显缺口。按方案 §10 的依赖关系（多跳差 → 问题分解），S4 选「查询理解 →
-分解/改写 → 再检索 → 证据评价」这一条闭环，不一次全上其它 RAG 改进。
+拒答与引用支持没有明显缺口。据此选「查询理解 → 分解/改写 → 再检索 → 证据评价」这一条闭环，
+不一次全上其它 RAG 改进。
 
 ## 2. 假设
 
@@ -37,17 +37,17 @@ top-5 → 作答）提高 `multi_hop` 的 **full-evidence@5**（6 题中 top-5 �
 | 记录 | 每题 baseline / loop 各自 evidence、答案、tokens、耗时 | 同左 |
 
 作答 prompt 与 `eval/answers.py` 原 `_SYSTEM_PROMPT` / `build_prompt` **逐字一致**（有测试断言），
-因此「生成层口径」相对 S3 不变。
+因此「生成层口径」相对前序评测不变。
 
 ## 4. 预注册参数（写死，不因结果调整）
 
 | 参数 | 值 | 依据 |
 |---|---|---|
-| `SUPPORT_THRESHOLD`（证据充分阈值） | **0.72** | S3 §1.6 已留档观察工作点（0.5 / 0.72 / 0.75 / 0.78 扫描），不是本轮新调 |
+| `SUPPORT_THRESHOLD`（证据充分阈值） | **0.72** | 同集前序观测（`eval-protocol.md` 记录的 0.5 / 0.72 / 0.75 / 0.78 扫描）留下的观察工作点；属同集后设选择，不是本轮新调，也不作跨数据集泛化硬门禁 |
 | `max_rounds`（检索轮数上限，含首轮） | **2** | 最多 1 次改写/分解后的再检索；控制成本上界 |
 | `evidence_top_k` | **5** | 与 baseline top_k 一致 |
 | 主对照 `on_insufficient` | **`answer`** | 证据不足时仍把当前证据交给模型作答/拒答，与 baseline 同一拒答口径；`review`（interrupt）模式另做演示与测试，不进入主对照 |
-| 作答模型 | `qwen-plus` / temperature 0 / max_tokens 512 | 与 S3 `answers.py` 一致 |
+| 作答模型 | `qwen-plus` / temperature 0 / max_tokens 512 | 与前序 `answers.py` 一致 |
 
 ## 5. 终点（主/次分开报，不合成综合分）
 
@@ -55,7 +55,10 @@ top-5 → 作答）提高 `multi_hop` 的 **full-evidence@5**（6 题中 top-5 �
   `relevant` 块的题数）。
 - **次终点（检索）**：overall 与 by-type 的 Recall@1/3/5、MRR、nDCG@5；overall full-evidence@5。
   （最终证据排序按候选合并后的 rerank 分数降序，与 baseline 同口径计算指标。）
-- **次终点（生成）**：`citation_support_rate`（47 题，确定性校验）、`refusal_accuracy`（8 条无答案）、
+- **次终点（生成）**：`gold_answer_citation_support_rate`（gold-answer grounded 的确定性检索地基指标：
+  gold answer 关键片段是否被引用块覆盖，47 题；兼容旧键 `citation_support_rate` 同值，兼容检查数
+  `gold_answer_citation_checked_count` / `citation_checked_count`。**它不等于“模型实际回答被引用支持”**，
+  后者需独立 judge/生成评测，本轮不宣称）、`refusal_accuracy`（8 条无答案）、
   `false_refusal_rate`（48 条正例）、`invalid_citations`。
 - **成本 / 延迟**：LLM 调用次数、prompt/completion tokens（取真实 usage）、端到端 p50/p95 延迟。
 - **机制观察项**：分解触发题数、改写轮次分布、每次检索的查询数、`interrupt` 演示次数。
@@ -68,7 +71,7 @@ top-5 → 作答）提高 `multi_hop` 的 **full-evidence@5**（6 题中 top-5 �
    nDCG@5 更高）；
 2. 不回归：overall R@5 与 overall full-evidence@5 **不低于** baseline；
 3. 不回归：`false_refusal_rate ≤ 0.10` 且误拒答题数不多于 baseline + 1；
-4. 不回归：`citation_support_rate` 不低于 baseline − 1 题（47 题分母）。
+4. 不回归：`gold_answer_citation_support_rate`（兼容旧键 `citation_support_rate`）不低于 baseline − 1 题（47 题分母）。
 
 任一不满足即判「**无收益**」：不把它写成默认路径或对外口径，报告如实写「无收益 / 回退」。
 成本指标（LLM 调用、tokens、延迟）只报差异，不作为保留条件。
@@ -77,14 +80,14 @@ top-5 → 作答）提高 `multi_hop` 的 **full-evidence@5**（6 题中 top-5 �
 
 - 同参数下**独立运行两次**核对检索层指标（temperature 0 下作答层仍可能有非确定性）；
 - `multi_hop` 只有 6 题，**只报描述统计**，不做显著性检验、不宣称跨任务/跨语料泛化；
-- 沿用同一 56 题既做阈值观察点（S3）又做本轮评测，**没有独立留出集**——这是已知限制，
-  结论只能写成「在该题集上观察到的变化」。
+- 沿用同一 56 题既做前序阈值观察点又做本轮评测，**没有独立留出集**——这是已知限制，
+  结论只能写成「在该题集上观察到的变化」。0.72 是同集后设观察工作点，不作为跨数据集泛化硬门禁。
 
 ## 8. 明确不做
 
 - 不改 `corpus_v2.json`（不增题、不改题、不改标签）；
 - 不调 `SUPPORT_THRESHOLD`、不换 embedding/rerank/作答模型；
-- 不与 S3 三层指标混算，不把 `review` 演示计入主对照；
+- 不与前序三层指标混算，不把 `review` 演示计入主对照；
 - 不为让闭环「看起来有收益」而回改终点或挑子集。
 
 ## 9. 执行记录（运行完成后追加，不改上文）
@@ -126,13 +129,16 @@ R@1=0.5 / full=true / nDCG@5=1.0、top_score=0.8909；生成层引用支持由 f
 | overall full-evidence@5 | 46/48 | 47/48 | 46/48 | 47/48 |
 | refusal_accuracy（8 无答案） | 1.0 | 1.0 | 1.0 | 1.0 |
 | false_refusal（48 正例） | 0 | 0 | 0 | 0 |
-| citation_support_rate（47 题） | 0.9787 | 1.0 | 0.9787 | 1.0 |
+| gold_answer_citation_support_rate（47 题；兼容旧键 `citation_support_rate`） | 0.9787 | 1.0 | 0.9787 | 1.0 |
 | invalid_citations / error_ids | 0 / 无 | 0 / 无 | 0 / 无 | 0 / 无 |
 | 平均轮次 / 多轮题数 | — | 1.2143 / 12 | — | 1.2143 / 12 |
 | 端到端 p50 / p95 (ms) | 1096.9 / 2829.8 | 3007.2 / 5387.1 | 1139.1 / 2773.4 | 2845.6 / 5973.9 |
 
 按预注册 §6，保留规则只约束：主终点改善、overall R@5 与 full-evidence@5 不降、
-false_refusal ≤0.10 且不多于 baseline+1、citation_support 不低于 baseline−1 题、无 loop 错误。
+false_refusal ≤0.10 且不多于 baseline+1、gold-answer citation support 不低于 baseline−1 题、无 loop 错误。
+表中 citation_support 口径为 gold-answer grounded（gold answer 关键片段是否被引用块覆盖），
+不是“模型实际回答被引用支持”；该历史表沿用旧列名，新记录同时输出 `gold_answer_citation_support_rate`
+与 `gold_answer_citation_checked_count`。
 以上在两次运行均满足，故 **判定：保留（keep）为可选闭环管线**；本轮不改生产默认检索链路
 （`RetrievalService` 不默认走闭环）。
 
@@ -167,5 +173,6 @@ false_refusal ≤0.10 且不多于 baseline+1、citation_support 不低于 basel
   baseline 的 `retrieval_p50/p95`（Run1 344.7/434.0 ms，Run2 353.6/699.9 ms）为检索阶段单独耗时。
   这两项只是报告字段口径修正，未改变任何检索/作答/判定结果，记录保持原样未重写。
 - **边界**：结论只适用于本 56 题、本检索栈、本模型与 0.72 阈值；不宣称跨语料/跨模型泛化；
-  `review` 演示只证明机制，不计入主对照；同一题集已在 S3 做过阈值扫描，本轮无独立留出集。
+  `review` 演示只证明机制，不计入主对照；同一题集已在前序做过阈值扫描，本轮无独立留出集；
+  0.72 仅为同集观察工作点/后设选择，不宣称跨语料/跨模型泛化。
 

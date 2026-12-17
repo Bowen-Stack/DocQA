@@ -169,6 +169,7 @@ def _supported(item: _QuestionItem, texts: Sequence[str], citations: Sequence[in
     if item.query.get("citation_check", True) is False:
         return None
     cited = "".join(texts[index - 1] for index in citations if 1 <= index <= len(texts))
+    # Deterministic gold-answer grounding check (not "model answer is fully citation-supported").
     return live_eval.citation_supported(str(item.query["gold_answer"]), cited)
 
 
@@ -401,11 +402,17 @@ def _summarize(records: Sequence[dict[str, Any]], arm_name: str) -> dict[str, An
         "false_refusal_ids": [
             row["query_id"] for row, arm in zip(positives, pos_arms, strict=True) if arm["refused"] is True
         ],
+        "gold_answer_citation_support_rate": (
+            round(sum(1 for row in citation_rows if row["citation_supported"]) / len(citation_rows), 4)
+            if citation_rows
+            else 0.0
+        ),
         "citation_support_rate": (
             round(sum(1 for row in citation_rows if row["citation_supported"]) / len(citation_rows), 4)
             if citation_rows
             else 0.0
         ),
+        "gold_answer_citation_checked_count": len(citation_rows),
         "citation_checked_count": len(citation_rows),
         "invalid_citation_ids": [
             row["query_id"]
@@ -454,7 +461,9 @@ def _compare(baseline: dict[str, Any], loop: dict[str, Any]) -> dict[str, Any]:
         regressions.append(f"false_refusal {baseline['false_refusal_count']}->{loop['false_refusal_count']}")
     citation_floor = baseline["citation_support_rate"] - 1 / max(1, baseline["citation_checked_count"])
     if loop["citation_support_rate"] < citation_floor:
-        regressions.append(f"citation_support {baseline['citation_support_rate']}->{loop['citation_support_rate']}")
+        regressions.append(
+            f"gold_answer_citation_support {baseline['citation_support_rate']}->{loop['citation_support_rate']}"
+        )
     if loop["error_ids"]:
         regressions.append(f"loop errors: {loop['error_ids']}")
     keep = bool(primary_improved and not regressions)
@@ -788,7 +797,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 f"MRR={summary['mrr']} nDCG@5={summary['ndcg_at_k']['5']} "
                 f"full@5={summary['full_evidence_at_5_count']}/{summary['query_count']} "
                 f"refusal={summary['refusal_accuracy']} false_refusal={summary['false_refusal_count']} "
-                f"cite_support={summary['citation_support_rate']} rounds_mean={summary['rounds']['mean']} "
+                f"gold_answer_cite_support={summary['citation_support_rate']} rounds_mean={summary['rounds']['mean']} "
                 f"latency_p50={summary['latency_ms']['p50']}ms"
             )
             print(

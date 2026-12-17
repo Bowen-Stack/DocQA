@@ -2,7 +2,7 @@
 
 > 类型：架构决策记录（ADR）｜口径冻结：2026-12-14（v2.1）｜S5 文档核对补齐：2026-12-16
 > 单一事实源：[eval-protocol.md](eval-protocol.md)（v2.1，`gates_v2.json` v1.2）
-> 证据：《AI Agent 工程质量最终方案 S3》§1、《S4》§1、`docs/02-design/golden-set-v2-review.md`、各次 run 原始记录。
+> 证据：`docs/02-design/eval-protocol.md`、`docs/02-design/rag-closed-loop-protocol.md`、`docs/02-design/golden-set-v2-review.md`、各次 run 原始记录。
 
 ## 1. 背景与问题
 

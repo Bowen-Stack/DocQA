@@ -563,9 +563,10 @@ async def run_live(
     negative_false_hit_rate = sum(1 for row in negatives if row["false_hit"]) / len(negatives) if negatives else 0.0
     positives = [row for row in accumulator.rows if not row.get("unanswerable")]
     citation_rows = [row for row in positives if row.get("citation_checked")]
-    citation_support_rate = (
-        sum(1 for row in citation_rows if row["top1_supported"]) / len(citation_rows) if citation_rows else 0.0
-    )
+    # gold-answer grounded 确定性检索地基指标：gold answer 关键片段是否被 top1 检索块覆盖。
+    # 不是「模型实际回答被引用支持」；旧键 citation_support_rate 作为兼容别名保留。
+    gold_answer_citation_support = sum(1 for row in citation_rows if row["top1_supported"])
+    gold_answer_citation_support_rate = gold_answer_citation_support / len(citation_rows) if citation_rows else 0.0
     positive_scores = [row["top_score"] for row in positives]
     negative_scores = [row["top_score"] for row in negatives]
     negative_score_auc = rank_auc(positive_scores, negative_scores)
@@ -586,7 +587,11 @@ async def run_live(
         "mrr": round(summary.mrr, 4),
         "ndcg_at_k": {str(k): round(v, 4) for k, v in summary.ndcg_at_k.items()},
         "by_question_type": by_type,
-        "citation_support_rate": round(citation_support_rate, 4),
+        "gold_answer_citation_support_rate": round(gold_answer_citation_support_rate, 4),
+        # Backward-compatible alias: historical name meant gold-answer grounded support.
+        "citation_support_rate": round(gold_answer_citation_support_rate, 4),
+        "gold_answer_citation_checked_count": len(citation_rows),
+        "citation_checked_count": len(citation_rows),
         "negative_false_hit_rate": round(negative_false_hit_rate, 4),
         "negative_false_hit_rate_at_operating_point": round(
             sum(1 for row in negatives if row["top_score"] >= OBSERVED_OPERATING_POINT) / len(negatives), 4
@@ -740,16 +745,22 @@ def gate_violations(payload: dict[str, Any], gates: dict[str, Any]) -> list[str]
         ("recall_at_5", "recall_at_k", "5", "min", "Recall@5"),
         ("mrr", "mrr", None, "min", "MRR"),
         ("ndcg_at_5", "ndcg_at_k", "5", "min", "nDCG@5"),
-        ("citation_support_rate", "citation_support_rate", None, "min", "引用支持率"),
+        (
+            "citation_support_rate",
+            "gold_answer_citation_support_rate",
+            "citation_support_rate",
+            "min",
+            "gold answer 引用覆盖率(检索地基)",
+        ),
         ("negative_score_auc", None, None, "min", "正负例分数 AUC"),
     )
-    for gate_key, payload_key, sub, bound, label in checks:
+    for gate_key, payload_key, legacy_key, bound, label in checks:
         if payload_key is None:
             actual = float(separation.get("auc", 0.0))
-        elif sub:
-            actual = payload[payload_key][sub]
+        elif gate_key == "citation_support_rate":
+            actual = payload.get(payload_key, payload.get(legacy_key))
         else:
-            actual = payload[payload_key]
+            actual = payload[payload_key] if legacy_key is None else payload[payload_key][legacy_key]
         threshold = retrieval[gate_key]["max"] if bound == "max" else retrieval[gate_key]["min"]
         failed = actual > threshold if bound == "max" else actual < threshold
         if failed:
@@ -799,7 +810,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             f"MRR={payload['mrr']} nDCG@5={payload['ndcg_at_k']['5']}"
         )
         print(
-            f"citation_support={payload['citation_support_rate']} "
+            f"gold_answer_citation_support={payload['gold_answer_citation_support_rate']} "
             f"neg_false_hit={payload['negative_false_hit_rate']} "
             f"latency p50={payload['latency_ms']['p50']}ms p95={payload['latency_ms']['p95']}ms"
         )

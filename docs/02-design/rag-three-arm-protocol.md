@@ -2,11 +2,11 @@
 
 > 本文件在第三臂（`langchain`）代码实现与任何三臂结果产生**之前**写定；结果出来后只允许追加
 > 「执行记录」，不允许回头改假设、终点或判定规则。修改即视为新预注册版本，需保留旧版本。
-> 本协议**不修改** `rag-closed-loop-protocol.md`（S4）与 `eval-protocol.md`（v2.1）的任何口径。
+> 本协议**不修改** `rag-closed-loop-protocol.md` 与 `eval-protocol.md`（v2.1）的任何口径。
 
-## 1. 动机（来自 S4 实测，不是事后挑指标）
+## 1. 动机（来自闭环对照实测，不是事后挑指标）
 
-S4 闭环对照（`rag-closed-loop-protocol.md` §9）两次独立运行均 `decision.keep=true`：
+闭环对照（`rag-closed-loop-protocol.md` §9）两次独立运行均 `decision.keep=true`：
 `multi_hop full-evidence@5` 5→6、`nDCG@5` 0.8301→0.8946；收益只来自 `q-mh-1` 一题，
 无独立留出集，闭环延迟 2.6–2.7×、tokens 1.65×。这些边界原样继承。
 
@@ -36,17 +36,22 @@ analyzer/rewriter/answerer 的组件层实现。
 
 | 参数 | 值 | 依据 |
 |---|---|---|
-| `SUPPORT_THRESHOLD` | 0.72 | S4 §4 观察工作点，不新调 |
+| `SUPPORT_THRESHOLD` | 0.72 | 同集观察工作点（`rag-closed-loop-protocol.md` 记录的 0.72，同集后设选择），不新调，也不作跨数据集泛化硬门禁 |
 | `evidence_top_k` | 5 | 与 baseline 一致 |
-| 主对照 `on_insufficient` | answer | 与 S4 一致；review 另做演示不入对照 |
-| 题集 | 56 题 v2.1（48 正 + 8 负） | 与 S4 同一题集，无独立留出集 |
-| 运行次数 | 至少 1 次完整三臂；资源允许则 2 次 | 与 S3/S4 口径一致 |
+| 主对照 `on_insufficient` | answer | 与闭环对照一致；review 另做演示不入对照 |
+| 题集 | 56 题 v2.1（48 正 + 8 负） | 与闭环对照同一题集，无独立留出集 |
+| 运行次数 | 至少 1 次完整三臂；资源允许则 2 次 | 与前序同集评测口径一致 |
 
-## 5. 终点（沿用 S4，不合成综合分）
+## 5. 终点（沿用闭环对照，不合成综合分）
 
 - 主终点：`multi_hop full-evidence@5`（agentic vs baseline；langchain vs agentic）；
 - 次终点：overall R@5 / full-evidence@5、multi_hop nDCG@5；
-- 护栏：false_refusal_rate ≤ 0.10，citation_support_rate 不低于 baseline − 1 题；
+- 护栏：false_refusal_rate ≤ 0.10；`gold_answer_citation_support_rate`（gold-answer grounded 确定性检索地基指标，
+  gold answer 关键片段是否被引用块覆盖；兼容旧键 `citation_support_rate` 同值）不低于 baseline − 1 题。
+  该指标**不是**“模型实际回答被引用支持”的判定；
+- 预算/资源护栏：RAG 两臂每次 LLM 外呼前经实验账本授权并占用每请求 token 预算，成功按真实
+  usage 结算、失败/拒绝释放；额度拒绝或超限映射为预算耗尽失败（无工具外呼、无 `AgentGraph` 工具限流链）。
+  成本与耗尽次数只描述，不改变主终点判定；
 - 成本：tokens / 检索调用数 / 延迟只描述，不进判定（judge 不参与推断）。
 
 ## 6. 保留 / 回退规则（先于结果写定）
@@ -61,7 +66,8 @@ analyzer/rewriter/answerer 的组件层实现。
 
 ## 7. 稳定性与统计边界
 
-- 同一 56 题既做 S3 阈值观察、S4 对照又做本轮对照，无独立留出集——已知限制；
+- 同一 56 题既做前序阈值观察、闭环对照又做本轮对照，无独立留出集——已知限制；0.72 是同集观察工作点/后设选择，
+  不作为跨数据集泛化硬门禁；
 - 收益集中在 1 题时不做"泛化更好"的宣称；
 - 只写"观察到的差异"，不写"证明等价"；样本不足以支撑显著性结论。
 
@@ -91,7 +97,7 @@ analyzer/rewriter/answerer 的组件层实现。
 | overall R@1 | 0.8125 | 0.7917 | 0.7917 |
 | MRR | 0.9236 | 0.9271 | 0.9271 |
 | false_refusal | 0 | 0 | 0 |
-| citation_support | 0.9362 | 0.9574 | 0.9574 |
+| gold_answer_citation_support_rate（兼容旧键 `citation_support_rate`） | 0.9362 | 0.9574 | 0.9574 |
 | latency p50 (ms) | 1114.6 | 3684.3 | 3596.1 |
 
 ### 9.2 判定（按 §6，先于结果写定）
@@ -100,16 +106,19 @@ analyzer/rewriter/answerer 的组件层实现。
   误拒 0=0、citation 0.9574=0.9574）。`regressions=[]` → **`decision.keep_langchain=True`**。
 - 与组件层单测结论一致：parser/prompt/retriever 等价单测（28 passed）预测的行为在真实数据上成立——
   两臂差异为 0，说明 LangChain 组件替换**保真**，不引入检索/生成口径变化。
-- 相对 baseline：两臂均改善主终点（3→5）与 overall full@5（44→47）；与 S4 结论方向一致。
+- 相对 baseline：两臂均改善主终点（3→5）与 overall full@5（44→47）；与闭环对照结论方向一致。
+- citation 口径：表中为 gold-answer grounded 确定性检索地基指标（gold answer 关键片段是否被引用块覆盖），
+  不是“模型实际回答被引用支持”；历史列名 `citation_support` 保留，新记录同时输出
+  `gold_answer_citation_support_rate` 与 `gold_answer_citation_checked_count`。
 
 ### 9.3 如实记录的边界（不改判定）
 
-- **只跑 1 次**：本轮未做两次独立运行，稳定性弱于 S4（S4 有 Run1/Run2）；R@1 从 baseline 0.8125
-  降到两臂 0.7917，与 S4 §9.3 记录的"R@1/MRR 不宜当稳定量"一致，不当作退化结论。
+- **只跑 1 次**：本轮未做两次独立运行，稳定性弱于闭环对照（其有 Run1/Run2）；R@1 从 baseline 0.8125
+  降到两臂 0.7917，与 `rag-closed-loop-protocol.md` §9.3 记录的"R@1/MRR 不宜当稳定量"一致，不当作退化结论。
 - **延迟**：baseline p50 1114.6ms，两臂约 3.6s（≈3.2×），闭环成本显著，只描述不外推。
 - **成本**：本次三臂合计 392 calls / 222,570 tokens（prompt 207,354 + completion 15,216），
   三臂共享一个 usage 账本，未做逐臂拆分，不写"更省/更贵"的推断。
-- **无独立留出集**：同一 56 题既做 S3 阈值扫描、S4 对照又做本轮对照；收益集中在 multi_hop（n=6），
+- **无独立留出集**：同一 56 题既做前序阈值扫描、闭环对照又做本轮对照；收益集中在 multi_hop（n=6），
   只报观察差异，不宣称泛化。
 - **组件层"等价"的依据**：单测证明输出/解析/prompt 等价 + 本次同集指标完全一致；
   样本不足以做统计显著性检验，不写"证明两框架等价"。

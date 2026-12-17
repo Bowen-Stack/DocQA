@@ -209,6 +209,8 @@ async def run_answers(
             if not unanswerable and query is not None and query.get("citation_check", True) is not False:
                 cited_text = "".join(texts[index - 1] for index in verdict["citations"] if 1 <= index <= len(texts))
                 if not verdict["refused"]:
+                    # Deterministic grounding check: does cited context cover gold-answer key spans?
+                    # This is NOT "model answer is fully supported by citation".
                     supported = citation_supported(query["gold_answer"], cited_text)
             records.append(
                 {
@@ -244,11 +246,18 @@ async def run_answers(
         "missed_negative_ids": [row["query_id"] for row in negatives if row["refused"] is not True],
         "false_refusal_rate": round(len(refused_positives) / len(positives), 4) if positives else 0.0,
         "false_refusal_ids": [row["query_id"] for row in refused_positives],
+        # gold-answer grounded citation coverage (deterministic)
+        "gold_answer_citation_support_rate": (
+            round(sum(1 for row in citation_rows if row["citation_supported"]) / len(citation_rows), 4)
+            if citation_rows
+            else 0.0
+        ),
         "citation_support_rate": (
             round(sum(1 for row in citation_rows if row["citation_supported"]) / len(citation_rows), 4)
             if citation_rows
             else 0.0
         ),
+        "gold_answer_citation_checked_count": len(citation_rows),
         "citation_checked_count": len(citation_rows),
         "invalid_citation_ids": invalid_citations,
         "latency_ms": {
@@ -272,7 +281,7 @@ def answer_gate_violations(payload: dict[str, Any], gates: dict[str, Any]) -> li
     checks = (
         ("refusal_accuracy", "min", "拒答准确率"),
         ("false_refusal_rate", "max", "误拒答率"),
-        ("citation_support_rate", "min", "引用支持率(生成层)"),
+        ("citation_support_rate", "min", "gold answer 引用覆盖率(生成层/检索地基)"),
     )
     for key, bound, label in checks:
         actual = payload[key]
@@ -310,7 +319,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(
             f"model={payload['model']} pos={payload['query_count']} neg={payload['negative_query_count']} "
             f"refusal_acc={payload['refusal_accuracy']} false_refusal={payload['false_refusal_rate']} "
-            f"citation_support={payload['citation_support_rate']}"
+            f"gold_answer_citation_support={payload['citation_support_rate']}"
         )
         print(
             f"latency p50={payload['latency_ms']['p50']}ms p95={payload['latency_ms']['p95']}ms "
