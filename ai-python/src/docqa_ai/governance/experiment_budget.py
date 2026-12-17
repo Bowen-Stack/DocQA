@@ -8,7 +8,7 @@ from typing import Protocol
 from redis.asyncio import Redis
 from redis.exceptions import RedisError, WatchError
 
-from docqa_ai.governance.budget import BudgetStateInvalid, BudgetUnavailable
+from docqa_ai.governance.budget import BudgetStateInvalid, BudgetUnavailable, watch_retry_delay
 
 EXPERIMENT_KEY_SUFFIX = "session-tokens"
 _CALLS_FIELD = "callsUsed"
@@ -76,7 +76,7 @@ class RedisExperimentBudgetStore:
         call_limit: int,
         token_limit: int,
         prefix: str = "agent:budget:",
-        max_attempts: int = 3,
+        max_attempts: int = 20,
         sleep: Callable[[float], object] = asyncio.sleep,
     ) -> None:
         if call_limit < 0 or token_limit < 0:
@@ -143,7 +143,7 @@ class RedisExperimentBudgetStore:
                 await pipe.execute()
                 return True
             except WatchError:
-                await self._sleep(0.005 * (attempt + 1))
+                await self._sleep(watch_retry_delay(attempt))
             except RedisError as exc:
                 raise BudgetUnavailable("redis experiment budget write failed") from exc
             finally:
@@ -176,7 +176,7 @@ class RedisExperimentBudgetStore:
                     token_limit=self._token_limit,
                 )
             except WatchError:
-                await self._sleep(0.005 * (attempt + 1))
+                await self._sleep(watch_retry_delay(attempt))
             except RedisError as exc:
                 raise BudgetUnavailable("redis experiment budget write failed") from exc
             finally:
@@ -216,7 +216,7 @@ class RedisExperimentBudgetStore:
                     token_limit=self._token_limit,
                 )
             except WatchError:
-                await self._sleep(0.005 * (attempt + 1))
+                await self._sleep(watch_retry_delay(attempt))
             except RedisError as exc:
                 raise BudgetUnavailable("redis experiment budget write failed") from exc
             finally:
