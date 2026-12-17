@@ -4,6 +4,9 @@
 
 **上传课件与文档，异步解析并建立向量索引，用带引用溯源的 RAG Agent 回答基于文档内容的问题。**
 
+> **这个项目不是什么**：不是通用 Agent 平台，也不是扫描件 OCR 系统。核心是**文档解析 + 混合检索 +
+> 引用溯源 + 可复现检索评测**；S4 已在此之上实现有同集收益证据的 Agentic RAG 闭环，但不宣称对任意开放域问题有效。
+
 [![CI](https://github.com/Bowen-Stack/DocQA/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Bowen-Stack/DocQA/actions/workflows/ci.yml)
 [![eval-nightly](https://github.com/Bowen-Stack/DocQA/actions/workflows/eval-nightly.yml/badge.svg)](https://github.com/Bowen-Stack/DocQA/actions/workflows/eval-nightly.yml)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue?style=flat-square)](LICENSE)
@@ -18,7 +21,29 @@ LangGraph 决策循环 + pgvector 混合检索（向量 + 词法）+ rerank + �
 工具调用协议支持 json / native tool_calls 双通道（`DOCQA_AI_TOOL_PROTOCOL`，默认 json）。
 Agent 侧以 LangGraph 决策循环驱动检索与工具，支持 Postgres checkpoint 断点续跑、高风险工具的人在回路审批，以及按用户命名空间隔离的长期记忆（默认关）。
 
-## 真实模型评测（2026-11-25，DashScope，跨文档）
+> **图臂选择（S5 升级）**：`DOCQA_AI_AGENT_GRAPH=baseline|agentic|langchain`，默认 `baseline`（plan/tool 两节点，行为字节级不变）。
+> `agentic` 为 LangGraph 六节点 Agentic RAG 闭环（查询理解→检索→证据评价→改写再检索→作答/拒答，含
+> `interrupt()` 人工复核 + PG checkpointer）；`langchain` 编排与 agentic 完全相同，仅组件层换成
+> `langchain-core` 的 `ChatPromptTemplate` / `JsonOutputParser` / `BaseRetriever`。
+> 两臂需真实 LLM provider 配置（`DOCQA_AI_LLM_PROVIDER=openai` 且配齐 `DOCQA_AI_LLM_BASE_URL` / `DOCQA_AI_LLM_API_KEY` / `DOCQA_AI_LLM_MODEL`，复用与 planner 同一套凭据面）；缺配置时启动即拒绝、不静默降级。
+> 三臂同集对照协议见 [rag-three-arm-protocol.md](docs/02-design/rag-three-arm-protocol.md)。
+
+## 评测结果索引（当前口径见 S3/S4 报告）
+
+> **口径更新（2026-12-16，S5 文档核对）**：下表是 2026-11-25 的**早期小样本**结果，保留作历史沿革，
+> **不是当前评测结论**。当前口径已固定为 56 题 v2.1 人工核验集（`human_verified`）+ 真实 PG 混合检索
+> （向量 + 词法 + RRF）+ 真实 rerank，另有 Agentic RAG 闭环同集对照。当前口径以仓库内可复现协议与 run 产物为准
+> （见 [eval-protocol.md](docs/02-design/eval-protocol.md)、[rag-closed-loop-protocol.md](docs/02-design/rag-closed-loop-protocol.md)、[rag-three-arm-protocol.md](docs/02-design/rag-three-arm-protocol.md)）：
+> - 检索层（56 题 / `runs/20261214T120426Z-55e6b86/`）：R@1=0.8229、R@5=0.9792、MRR=0.9340、nDCG@5=0.9352；
+> - 生成层（`runs/20261214T120758Z-55e6b86/`）：8/8 无答案题全部拒答、0 误拒答、citation_support_rate=0.9787；
+> - 闭环对照（S4，两次独立 run）：multi-hop `full_evidence@5` 5/6→6/6，`decision.keep=true`；
+> - 三臂对照（S5，1 次 run `20261216T110622Z`）：baseline / agentic / langchain 的 multi-hop
+>   `full_evidence@5` = 3 / 5 / 5，agentic 与 langchain 逐指标完全一致，`keep_langchain=true`
+>   （组件层替换保真，详见 `rag-three-arm-protocol.md` §9）。
+>
+> 下表历史数值仅说明「早期链路曾跑通」，不可用于泛化声明。
+
+### 历史小样本结果（2026-11-25，DashScope，跨文档）
 
 | 指标 | 数值 | 口径 |
 |---|---|---|
@@ -33,8 +58,9 @@ Agent 侧以 LangGraph 决策循环驱动检索与工具，支持 Postgres check
 Nightly 的 R@1 下限已按这次小样本结果评审为 **0.92**（MRR 仍为 0.95）：它用于防止低于当前公开基线，
 并不表示 0.929 已达到泛化质量目标；扩充黄金集后必须重新评审阈值。未据此声称远端 nightly 已通过。
 **数据集仍是内置标注集、样本量不足以证明泛化能力**；评测已覆盖跨文档召回（候选池混入
-干扰文档）与「文档无答案」负例（3 条，观察误召回率与 top_score 分布）。真实 PDF 课件
-黄金集（30~50 条）扩充中，offline/real 对照表见
+干扰文档）与「文档无答案」负例（观察误召回率与 top_score 分布）。真实 PDF 课件黄金集已扩充至
+56 题并完成人工核验（v2.1，`human_verified`），口径单一事实源见
+[docs/02-design/eval-protocol.md](docs/02-design/eval-protocol.md)；offline/real 对照表见
 [docs/02-design/retrieval-eval.md](docs/02-design/retrieval-eval.md)。
 
 > 口径说明：recall 系列在全语料 scope（含跨文档干扰文档）下测得，未启用词法通道（纯向量 + rerank）；
@@ -57,7 +83,6 @@ flowchart LR
     FE[frontend-vue] -->|/api/v1| GW[agent-gateway 8080]
     GW --> US[user-service 8081]
     GW --> DS[document-service 8082]
-    GW --> RS[reminder-service 8083]
     GW -->|/agent| AI[ai-python 18000]
     DS -->|parse-requested| MQ[(RocketMQ)]
     MQ --> PW[parse-worker / vector-worker]
@@ -69,7 +94,6 @@ flowchart LR
     DS --> MINIO[(MinIO)]
     US --> MYSQL[(MySQL)]
     DS --> MYSQL
-    RS --> MYSQL
     GW --> MQ
 ```
 
@@ -86,7 +110,7 @@ flowchart LR
 # 仅首次：生成项目内配置（gitignored）
 Copy-Item ops/env/local.env.example ops/env/local.env
 
-# 全容器一条命令（中间件 + 6 服务 + 解析/向量 worker + 前端）
+# 全容器一条命令（中间件 + 5 服务 + 解析/向量 worker + 前端）
 .\scripts\start-dev.ps1 -Containers
 # 网关 http://127.0.0.1:18080 / 前端 http://127.0.0.1:18090
 

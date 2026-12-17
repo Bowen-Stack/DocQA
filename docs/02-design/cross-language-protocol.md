@@ -409,7 +409,7 @@ Java 的 `PiiMasker` 始终按 v2 规则掩码（更严格，不会漏遮），`
 
 - 物理名遵守 RocketMQ 5.x 的 `[%A-Za-z0-9_-]` 约束，点号形式只是逻辑名，与 `parse-requested` 等既有 topic 同构。
 - **消费者组与解析 worker 分开**：同一组内共享位点会让一条卡住的解析消息阻塞全部删除请求，而删除是短任务、失败语义也不同。
-- 本期消息总量从 5 个 topic 增至 7 个，`mq_enabled=false` 时的 `Noop` 发布器行为与解析链路一致：不投递、只记 WARN，由补投扫描兜底。
+- 本期消息总量从 5 个 topic 增至 7 个（v3.0.0 移除提醒域后当前为 6 个 topic），`mq_enabled=false` 时的 `Noop` 发布器行为与解析链路一致：不投递、只记 WARN，由补投扫描兜底。
 
 ### 5.3 `vector-change-requested`（Java -> Python）
 
@@ -481,7 +481,11 @@ MySQL 提交与投递之间崩溃会留下**孤儿向量**：网关已查不到�
 
 因此 `userId` 在请求里只承担排障与审计归属；租户安全由 Java 侧保证——`documentId` 在投递前已按 `id = ? AND user_id = ?` 校验所有权，Python 收到的 ID 不可能属于他人。`documentId` 是全局唯一 UUID，跨用户碰撞的概率与「MySQL 主键碰撞」同级，不构成额外风险面。
 
-## 6. 第六部分：`reminder-due` 的订阅侧
+## 6. 第六部分：`reminder-due` 的订阅侧（历史，v3.0.0 已退役）
+
+> **历史章节（v3.0.0 已退役）**：提醒与通知域及 `reminder-due` 链路已随 `reminder-service` 在 v3.0.0 移除；
+> 当前消息面为 6 个 topic（`parse-requested` / `parse-completed` / `parse-failed` / `vector-change-requested` /
+> `vector-change-completed` / `audit-event`）。以下保留当时的设计记录，不再对应当前运行期能力。
 
 S4 新增的不是**跨语言**边界，而是第一条**服务内**异步边界：`reminder-service` 既是 `reminder-due` 的生产者，从 2.3.0 起也是它唯一的消费者。**topic 总数仍是 7**，Python 侧零参与——不新增 HTTP 端点、不新增模型调用、不消耗任何真实调用预算。本节登记在本文，是因为 §5.2 的 topic 清单和 §0 的总则（trace、幂等、PII）就是全系统消息面的落籍处；把「七个 topic 里六个跨语言、一个不跨语言」写清楚，比让读者自己从表里反推更可靠。
 

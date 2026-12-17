@@ -17,7 +17,7 @@
 # 仅首次：从模板生成项目内配置（gitignored，不写 Windows 全局作用域）
 Copy-Item ops/env/local.env.example ops/env/local.env
 
-.\scripts\start-dev.ps1          # compose up → 等健康 → 幂等授权 → 构建 → 起 5 个 Java 服务
+.\scripts\start-dev.ps1          # compose up → 等健康 → 幂等授权 → 构建 → 起 4 个 Java 服务
 .\scripts\stop-dev.ps1           # 只停应用进程
 .\scripts\stop-dev.ps1 -Infra    # 连容器一起停（卷保留，数据不丢）
 ```
@@ -38,7 +38,7 @@ Copy-Item ops/env/local.env.example ops/env/local.env
 | MySQL 8.4 | `127.0.0.1:13306` | RocketMQ NameServer | `127.0.0.1:19876` |
 | PostgreSQL + pgvector | `127.0.0.1:15432` | RocketMQ Broker / VIP | `127.0.0.1:20911` / `20909` |
 | Redis | `127.0.0.1:16380` | Python 数据面 API | `127.0.0.1:18000` |
-| MinIO API / Console | `127.0.0.1:19100` / `19101` | Java 网关 / user / document / reminder | `18080` / `18081` / `18082` / `18083` |
+| MinIO API / Console | `127.0.0.1:19100` / `19101` | Java 网关 / user / document | `18080` / `18081` / `18082` |
 | 前端 Vite | `127.0.0.1:5173` | LangFuse（可选，`-WithLangfuse`） | `127.0.0.1:13000` |
 
 > RocketMQ 的 broker 会把 `brokerIP1:listenPort` 注册进 NameServer，客户端按此直连；
@@ -48,16 +48,19 @@ Copy-Item ops/env/local.env.example ops/env/local.env
 
 ### 数据库
 
-首次数据搬迁时，既有 `docqa` 库（16 张表、含 Flyway V1–V10 与 `default` 租户行）经 `mysqldump`
-导入 `docqa-mysql` 容器卷；备份统一放在 `ops/backup/`（gitignored，不入库）。
+首次数据搬迁时，当时的既有 `docqa` 库（16 张表、含 Flyway V1–V10 与 `default` 租户行；其中
+`reminder` / `reminder_trigger` 已在 v3.0.0 随提醒域移除）经 `mysqldump` 导入 `docqa-mysql` 容器卷；
+备份统一放在 `ops/backup/`（gitignored，不入库）。
 `start-dev.ps1` 每次启动会幂等重放 `ops/sql/least-privilege.sql.tmpl`（账号 host 为 `%`，因为
 Windows 侧经端口映射连入时 MySQL 看到的是 bridge 网关地址）。迁移仍由 document-service 启动时跑 Flyway。
 
-授权重放之后有一道对账：库里任何一张基表都必须出现在 `ss_app` 的授权面上，否则脚本直接拒启。
+授权重放之后有一道对账：除已退役的 `reminder` / `reminder_trigger`（要求 `ss_app` 零授权，遗留授权会被撤销）外，
+库里任何一张基表都必须出现在 `ss_app` 的授权面上，否则脚本直接拒启。
 漏授权不会让任何进程起不来，它只在运行时以 `ERROR 1142 → SQLState 42000 → BadSqlGrammarException`
 出现，日志里只剩一行异常类型名——`audit_relay_cursor` 就是这样让网关的 outbox relay 空转了近 750 次。
 新表须同时补进 `ops/sql/least-privilege.sql.tmpl` 与 `ops/sql/apply-least-privilege.ps1` 的
-`$businessTables`（后者把未纳管表视为硬失败，只有 `-DryRun` 放行）。
+`$businessTables`（后者把未纳管表视为硬失败，只有 `-DryRun` 放行；已退役表单列在 `$retiredTables`，
+放行未纳管预检并对遗留授权做撤销）。
 
 授权模板与新表存在先后关系：模板里指向**尚未创建**的表（例如 V13 的 `model_connection`）的 GRANT
 会在步骤 4 被推迟，等服务起来、Flyway 建表之后由 `[6b]` 补齐并做上面那道覆盖率对账。

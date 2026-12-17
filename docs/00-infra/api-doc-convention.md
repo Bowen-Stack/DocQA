@@ -21,7 +21,6 @@
 
 - 文档上传、完成、状态查询：`document-service` Owner。
 - 问答与会话：`agent-gateway` Owner。
-- 提醒：`reminder-service` Owner。
 - 登录/JWT：`user-service` Owner。
 - `/agent/*` 的 Java 请求与响应适配：`agent-gateway` Owner；Python 侧实现：`ai-python` Owner。
 
@@ -69,7 +68,7 @@
 
 格式：`[模块码]-[类型]-[序号]`，例如 `DOC-VALIDATION-003`。
 
-- 模块码：`COM`、`USR`、`DOC`、`AGT`、`REM`、`AUD`。
+- 模块码：`COM`、`USR`、`DOC`、`AGT`、`AUD`。
 - 类型：`VALIDATION`、`AUTH`、`FORBIDDEN`、`NOT_FOUND`、`CONFLICT`、`RATE_LIMIT`、`BUDGET`、`UPSTREAM`、`INTERNAL`。
 - 序号为三位数字，模块内唯一，不复用已删除的编号。
 - 错误码一旦发布，语义不可改变；废弃时保留映射并标注替代码。
@@ -78,7 +77,7 @@
 
 - 写接口在契约中必须声明幂等键位置、作用域和判重方式。
 - 上传初始化/完成使用 `Idempotency-Key` Header，服务端按 `userId + operation + key` 记录 24 小时结果。
-- 提醒创建使用 `Idempotency-Key`，避免前端重试造成重复提醒。
+- 文档重命名、标签替换与软删除等写操作使用 `Idempotency-Key`，避免前端重试造成重复写入。
 - 问答接口按 `conversationId + question` 做短期缓存，但不把缓存命中等同于幂等写。
 - 契约必须定义重复请求返回同一结果还是冲突错误，不能留空让实现自行发挥。
 
