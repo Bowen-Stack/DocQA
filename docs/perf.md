@@ -110,9 +110,10 @@ WATCH / MULTI 记账，原先最多重试 3 次（5 / 10 / 15 ms），10 并发�
 
 凭据从系统环境变量 `DASHSCOPE_API_KEY` 读取，直连 DashScope（OpenAI 兼容面
 `https://dashscope.aliyuncs.com/compatible-mode/v1`，rerank 走原生
-`/api/v1/services/rerank/text-rerank/text-rerank`）。每段各 5 次采样，取 P50 / P95 / 均值；
-生成与嵌入的 token 口径为服务端 `usage` 返回。数值为单机回环 + 公网往返，代表真实模型网络
+`/api/v1/services/rerank/text-rerank/text-rerank`）。数值为单机回环 + 公网往返，代表真实模型网络
 与推理延迟的量级，不等同于线上并发容量。
+
+### 5.1 单环节延迟（各 5 次采样）
 
 | 环节 | 模型 | P50 | P95 | mean | 口径 |
 |---|---|---|---|---|---|
@@ -120,10 +121,21 @@ WATCH / MULTI 记账，原先最多重试 3 次（5 / 10 / 15 ms），10 并发�
 | 嵌入 | `text-embedding-v3` | 248 ms | 400 ms | 295 ms | 单文档片段，`dimensions=1024` |
 | 重排 | `gte-rerank-v2` | 294 ms | 330 ms | 286 ms | 1 query × 3 文档，相关性 top1=0.935 验证语义检索生效 |
 
+### 5.2 端到端问答延迟（12 次采样，`scripts/latency_real_e2e.py`）
+
+走完整生产链路：真实 PG 向量库（3 个 chunk 的真实 `text-embedding-v3` 向量）→
+`RetrievalService`（真实向量 + 词法并行 + RRF + 真实 `gte-rerank-v2`）→ `LLMAnswerer`
+（真实 `qwen-plus` 生成）。分段计时。
+
+| 段 | P50 | mean | 说明 |
+|---|---|---|---|
+| 检索（embedding + 双路召回 + rerank） | 284 ms | 337 ms | 3 个 chunk 的小体量；真实语料更大时随命中块数上升 |
+| 生成（qwen-plus） | 1085 ms | 1233 ms | 作答 JSON 输出（含 `refused`/`citations` 解析） |
+| 端到端 | 1397 ms | 1570 ms | 检索 + 生成串联 |
+
 对比：§4 全栈压测的问答 P50 约 230–242 ms 是**离线确定性模型**（`offline-extractive`，无网络
-往返）；真实 `qwen-plus` 单次生成 P50 即约 2400 ms，两者相差一个量级，不能互相替代。真实模型下
-端到端问答延迟应以「生成（~2.4 s）为主导 + 嵌入/重排各 ~0.3 s」估算，具体取决于检索命中块数
-与生成长度。
+往返）；真实模型端到端问答 P50 约 1.4 s（生成段 ~1.1 s 主导），相差一个量级，不能互相替代。
+真实部署的端到端延迟应以「生成为主导 + 检索段 ~0.3 s」估算，具体取决于检索命中块数与生成长度。
 
 ## 6. 尚未测量的项
 
