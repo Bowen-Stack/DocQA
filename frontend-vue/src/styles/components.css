@@ -247,10 +247,9 @@ form > button[type='submit']:disabled {
   accent-color: var(--color-primary);
 }
 
-/* 表格：七个数据表共用一套骨架 ---------------------------------------- */
+/* 表格：六个数据表共用一套骨架 ---------------------------------------- */
 
 .document-table,
-.schedule-table,
 .quota-table,
 .audit-table,
 .usage-table,
@@ -264,8 +263,6 @@ form > button[type='submit']:disabled {
 
 .document-table th,
 .document-table td,
-.schedule-table th,
-.schedule-table td,
 .quota-table th,
 .quota-table td,
 .audit-table th,
@@ -284,7 +281,6 @@ form > button[type='submit']:disabled {
 }
 
 .document-table th,
-.schedule-table th,
 .quota-table th,
 .audit-table th,
 .usage-table th,
@@ -301,7 +297,6 @@ form > button[type='submit']:disabled {
 }
 
 .document-table tbody tr:hover td,
-.schedule-table tbody tr:hover td,
 .quota-table tbody tr:hover td,
 .audit-table tbody tr:hover td,
 .usage-table tbody tr:hover td,
@@ -312,7 +307,6 @@ form > button[type='submit']:disabled {
 
 /* 表格的标题统一左移降号：默认的居中粗体会被读成一行表头而不是这段说明。 */
 .document-table caption,
-.schedule-table caption,
 .quota-table caption,
 .audit-table caption,
 .usage-table caption,
@@ -822,242 +816,6 @@ form > button[type='submit']:disabled {
   color: var(--color-text-muted);
 }
 
-/* 提醒 ---------------------------------------------------------------- */
-
-.reminders__group {
-  margin-top: var(--space-8);
-}
-
-.reminders__list {
-  list-style: none;
-  margin: var(--space-5) 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 0;
-}
-
-.reminders__item {
-  border-top: var(--border-width) solid var(--color-border);
-  padding: var(--space-4) 0;
-}
-
-.reminders__head,
-.reminders__times,
-.reminders__rule {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: var(--space-4);
-  margin: 0 0 var(--space-2);
-  font-size: var(--text-sm);
-  color: var(--color-text-muted);
-}
-
-.reminders__title {
-  color: var(--color-text);
-  font-weight: 600;
-  font-size: var(--text-lg);
-}
-
-.reminders__status {
-  border: var(--border-width) solid var(--color-border-strong);
-  border-radius: var(--radius);
-  padding: 0 var(--space-2);
-  color: var(--color-text-muted);
-  font-size: var(--text-micro);
-  letter-spacing: var(--tracking-label);
-  text-transform: uppercase;
-}
-
-.reminders__desc {
-  margin: 0 0 var(--space-2);
-  white-space: pre-wrap;
-}
-
-/* RRULE 原文是契约字段，等宽展示但不做语义翻译，避免与 Java 的实现产生第二套解释。 */
-.reminders__rrule {
-  font-family: var(--font-mono);
-  overflow-wrap: anywhere;
-}
-
-.reminders__kinds {
-  display: flex;
-  gap: var(--space-7);
-  max-width: 560px;
-  border: var(--border-width) solid var(--color-border);
-  border-radius: var(--radius);
-  background: var(--color-surface-raised);
-  padding: var(--space-3) var(--space-5);
-  margin: 0 0 var(--space-5);
-}
-
-.reminders__created {
-  margin: var(--space-5) 0 0;
-  color: var(--color-primary);
-  font-size: var(--text-sm);
-}
-
-/* 状态机按钮与说明同处一行：动作与「不可回退」的限制必须同屏可读。 */
-.reminders__actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: var(--space-3);
-  margin: var(--space-2) 0 0;
-  font-size: var(--text-sm);
-}
-
-/* 课表导入 ------------------------------------------------------------ */
-
-.schedule-panel__counts {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: var(--space-3);
-  margin: var(--space-5) 0;
-}
-
-/* 同一组数字可能来自预览也可能来自导入，标签就是这两者的唯一区分。 */
-.schedule-panel__stage {
-  border-left: var(--border-width-accent) solid var(--color-primary);
-  padding-left: var(--space-3);
-  font-size: var(--text-xs);
-  font-weight: 500;
-  letter-spacing: var(--tracking-label);
-}
-
-.schedule-panel__echo {
-  color: var(--color-text-muted);
-  font-size: var(--text-xs);
-}
-
-.schedule-count {
-  border: var(--border-width) solid var(--color-border-strong);
-  border-radius: var(--radius);
-  padding: 0 var(--space-3);
-  font-size: var(--text-sm);
-  font-variant-numeric: tabular-nums;
-}
-
-/* STALE 是「跳过这一个事件」而不是整批失败，但必须显眼，否则部分跳过会被读成全量写入。 */
-.schedule-count--warn {
-  color: var(--color-warn-text);
-  border-color: var(--color-warn-border);
-  background: var(--color-warn-bg);
-}
-
-.schedule-table td > * + * {
-  margin-left: var(--space-3);
-}
-
-/* UID 与 RRULE 是文件原文，等宽展示且允许任意位置断行，避免长 UID 撑破表格。 */
-.schedule-table__code {
-  font-family: var(--font-mono);
-  font-size: var(--text-xs);
-  color: var(--color-text-muted);
-  overflow-wrap: anywhere;
-}
-
-/* 通知 ---------------------------------------------------------------- */
-
-.notifications__filter {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  font-size: var(--text-sm);
-  color: var(--color-text-muted);
-  margin: var(--space-5) 0 0;
-}
-
-.notifications__toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: var(--space-3);
-  margin: var(--space-4) 0;
-}
-
-.notifications__count {
-  color: var(--color-text-faint);
-  font-size: var(--text-xs);
-  font-variant-numeric: tabular-nums;
-  letter-spacing: var(--tracking-label);
-}
-
-.notifications__note {
-  margin: var(--space-3) 0;
-  color: var(--color-primary);
-  font-size: var(--text-sm);
-}
-
-.notifications__list {
-  list-style: none;
-  margin: var(--space-5) 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 0;
-}
-
-.notifications__item {
-  display: flex;
-  gap: var(--space-3);
-  border-top: var(--border-width) solid var(--color-border);
-  padding: var(--space-4) 0;
-}
-
-/* 未读条目只加一条左边框：颜色已经用在徽标上，避免同一行两处强调。 */
-.notifications__item--unread {
-  border-left: var(--border-width-accent) solid var(--color-primary);
-  padding-left: var(--space-4);
-}
-
-.notifications__pick {
-  display: flex;
-  align-items: flex-start;
-  padding-top: var(--space-1);
-}
-
-.notifications__body {
-  flex: 1;
-  min-width: 0;
-}
-
-.notifications__head,
-.notifications__times {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: var(--space-4);
-  margin: 0 0 var(--space-1);
-  font-size: var(--text-sm);
-  color: var(--color-text-muted);
-}
-
-.notifications__title {
-  color: var(--color-text);
-  font-weight: 600;
-  font-size: var(--text-lg);
-  overflow-wrap: anywhere;
-}
-
-.notifications__badge {
-  border: var(--border-width) solid var(--color-primary);
-  border-radius: var(--radius);
-  background: var(--color-primary-soft);
-  padding: 0 var(--space-2);
-  color: var(--color-primary);
-  font-size: var(--text-micro);
-  letter-spacing: var(--tracking-label);
-}
-
-.notifications__desc {
-  margin: 0 0 var(--space-1);
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-
 /* 主题选择器：原生 select，不加组件包装层，键盘与读屏行为由浏览器负责。 */
 .theme-switch {
   display: flex;
@@ -1201,7 +959,7 @@ form > button[type='submit']:disabled {
   overflow-wrap: anywhere;
 }
 
-/* 写入回执是一次性动作的结果，配色与通知说明一致：加边框会被读成又一枚状态徽章。 */
+/* 写入回执是一次性动作的结果：只改文字色不加边框，加边框会被读成又一枚状态徽章。 */
 .admin-controls__result,
 .admin-quotas__result,
 .admin-users__result,
@@ -1326,7 +1084,7 @@ form > button[type='submit']:disabled {
   padding-left: var(--space-2);
 }
 
-/* 角色勾选组沿用提醒页那套 fieldset 节奏：边界要包住「这一组是一个整集替换」这个语义。 */
+/* 角色勾选组沿用表单 fieldset 节奏：边界要包住「这一组是一个整集替换」这个语义。 */
 .users-table__roles {
   display: flex;
   flex-wrap: wrap;
@@ -1472,7 +1230,7 @@ form > button[type='submit']:disabled {
  *
  * 上一版的病根不在配色，而在「把接口契约的排版当成了界面的排版」：
  * 每条数据占一行纯文本、每行四个等权按钮、每页一段契约说明铺在主视觉上。
- * 这一层不动任何测试挂载点（.reminders__item / tbody tr / .admin-state 等），
+ * 这一层不动任何测试挂载点（tbody tr / .admin-state 等），
  * 只重做三件事：把数据压进有列宽的表格、把状态变成可扫读的指示灯、把动作分出主次。
  * 断点仍只落在下方已有的两处 @media 里，不新增第三处。
  * ========================================================================== */
@@ -1620,8 +1378,7 @@ form > button[type='submit']:disabled {
  * 状态指示灯：一个色点 + 文案。用点而不是胶囊标签，是因为表格里同时有
  * 六个状态值，六种颜色的胶囊会变成一堵彩墙；点只占 6px，颜色才是唯一信号。
  */
-.doc-status,
-.reminders__status {
+.doc-status {
   display: inline-flex;
   align-items: center;
   gap: var(--space-3);
@@ -1632,8 +1389,7 @@ form > button[type='submit']:disabled {
   white-space: nowrap;
 }
 
-.doc-status::before,
-.reminders__status::before {
+.doc-status::before {
   content: '';
   flex: none;
   width: var(--dot-size);
@@ -1642,27 +1398,20 @@ form > button[type='submit']:disabled {
   background: currentColor;
 }
 
-.doc-status[data-status='INDEXED'],
-.reminders__status[data-status='ACTIVE'] {
+.doc-status[data-status='INDEXED'] {
   color: var(--color-ok-text);
 }
 
 .doc-status[data-status='PARSING'],
 .doc-status[data-status='PENDING'],
 .doc-status[data-status='QUEUED'],
-.doc-status[data-status='UPLOADED'],
-.reminders__status[data-status='PAUSED'] {
+.doc-status[data-status='UPLOADED'] {
   color: var(--color-warn-text);
 }
 
 .doc-status[data-status='FAILED'],
-.doc-status[data-status='DEAD'],
-.reminders__status[data-status='CANCELLED'] {
+.doc-status[data-status='DEAD'] {
   color: var(--color-danger);
-}
-
-.reminders__status[data-status='COMPLETED'] {
-  color: var(--color-text-faint);
 }
 
 /* 三、上传：整块虚线区就是选择器 ---------------------------------------- */
@@ -1736,239 +1485,7 @@ form > button[type='submit']:disabled {
   font-size: var(--text-sm);
 }
 
-/* 四、提醒：每条规则是一条时间线上的节点 -------------------------------- */
-
-/*
- * 看板独立成左列，新建 / 课表导入 / 通知沉到右列：
- * 这三块是「往里加东西」的入口，与「看已经有什么」不是同一条动线，
- * 四张卡片等宽竖排会让页面读起来像四个并列的表格。
- */
-.app-main:has(.reminders-board) {
-  display: grid;
-  grid-template-columns: minmax(0, 1.75fr) minmax(320px, 1fr);
-  align-items: start;
-  gap: var(--space-6);
-}
-
-.app-main:has(.reminders-board) > .reminders-board {
-  grid-column: 1;
-  grid-row: 1 / span 3;
-}
-
-.app-main:has(.reminders-board) > *:not(.reminders-board) {
-  grid-column: 2;
-  margin-top: 0;
-}
-
-.reminders__group h2 {
-  font-size: var(--text-md);
-  font-weight: 600;
-  letter-spacing: var(--tracking-label);
-  text-transform: uppercase;
-  color: var(--color-text-muted);
-}
-
-.reminders__group > p {
-  max-width: 60ch;
-  font-size: var(--text-xs);
-}
-
-.reminders__list {
-  position: relative;
-  margin-top: var(--space-4);
-}
-
-/* 贯穿整列的竖线：它把「一串独立的卡片」读成「一条时间轴」。 */
-.reminders__list::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: calc(var(--dot-size) / 2 - var(--border-width) / 2);
-  width: var(--border-width);
-  background: var(--color-border);
-}
-
-.reminders__item {
-  position: relative;
-  padding: var(--space-5) 0 var(--space-5) var(--space-7);
-  border-top: none;
-}
-
-/* 节点上的状态点：颜色取自同一份 data-status 语义，与右侧文字同色。 */
-.reminders__item::before {
-  content: '';
-  position: absolute;
-  top: calc(var(--space-5) + 7px);
-  left: 0;
-  width: var(--dot-size);
-  height: var(--dot-size);
-  border-radius: 50%;
-  background: var(--color-text-faint);
-  box-shadow: 0 0 0 3px var(--color-surface);
-}
-
-.reminders__item:has([data-status='ACTIVE'])::before {
-  background: var(--color-ok-text);
-}
-
-.reminders__item:has([data-status='PAUSED'])::before {
-  background: var(--color-warn-text);
-}
-
-.reminders__item:has([data-status='CANCELLED'])::before {
-  background: var(--color-danger);
-}
-
-.reminders__head {
-  align-items: center;
-  gap: var(--space-4);
-  margin-bottom: var(--space-3);
-}
-
-.reminders__title {
-  font-size: var(--text-lg);
-  font-weight: 600;
-  letter-spacing: 0;
-}
-
-/* 类型名是给「这条规则从哪来」做区分，不是标题的一部分：用小字加一条分隔竖线挂上去。 */
-.reminders__kind {
-  padding-left: var(--space-4);
-  border-left: var(--border-width) solid var(--color-border-strong);
-  color: var(--color-text-faint);
-  font-size: var(--text-micro);
-  letter-spacing: var(--tracking-label);
-}
-
-.reminders__times {
-  gap: var(--space-2) var(--space-4);
-  margin-bottom: var(--space-3);
-  font-size: var(--text-sm);
-}
-
-/* 「下次触发」的标签压到最小、值放大：扫一列时读的是时刻，不是「下次触发」四个字。 */
-.reminders__label {
-  color: var(--color-text-faint);
-  font-size: var(--text-micro);
-  letter-spacing: var(--tracking-label);
-}
-
-.reminders__label + .reminders__when {
-  margin-right: var(--space-4);
-}
-
-.reminders__when {
-  color: var(--color-text);
-  font-size: var(--text-md);
-  font-variant-numeric: tabular-nums;
-}
-
-.reminders__past,
-.reminders__lead {
-  color: var(--color-text-muted);
-  font-variant-numeric: tabular-nums;
-}
-
-.reminders__lead {
-  font-size: var(--text-xs);
-}
-
-.reminders__desc {
-  margin-bottom: var(--space-3);
-  color: var(--color-text-muted);
-  font-size: var(--text-sm);
-}
-
-/* 重复规则折进 details：原文保留可查，但不占扫读行。 */
-.reminders__rule {
-  margin: 0 0 var(--space-3);
-  font-size: var(--text-xs);
-  color: var(--color-text-faint);
-}
-
-.reminders__rule > summary {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-3);
-  padding: var(--space-1) 0;
-  list-style: none;
-  cursor: pointer;
-}
-
-.reminders__rule > summary::-webkit-details-marker {
-  display: none;
-}
-
-.reminders__rule > summary::before {
-  content: '';
-  width: 0;
-  height: 0;
-  border-top: 3px solid transparent;
-  border-bottom: 3px solid transparent;
-  border-left: 4px solid currentColor;
-  transition: transform var(--duration-fast) var(--ease-out);
-}
-
-.reminders__rule[open] > summary::before {
-  transform: rotate(90deg);
-}
-
-.reminders__tz {
-  color: var(--color-text-faint);
-  font-family: var(--font-mono);
-  font-size: var(--text-micro);
-}
-
-.reminders__rrule {
-  margin: var(--space-2) 0 0;
-  padding: var(--space-3) var(--space-4);
-  background: var(--color-bg);
-  border-radius: var(--radius);
-  font-family: var(--font-mono);
-  font-size: var(--text-xs);
-  overflow-wrap: anywhere;
-}
-
-/*
- * 状态机按钮降级为轻量描边：同一条目上并排三个「不可回退」的主按钮，
- * 会把最需要被看见的标题压下去。主次由填充与描边区分，不靠字号。
- */
-.reminders__actions {
-  gap: var(--space-2);
-  margin-top: var(--space-3);
-}
-
-.reminders__actions button {
-  min-height: 26px;
-  padding: 0 var(--space-4);
-  border-color: var(--color-border-strong);
-  background: transparent;
-  color: var(--color-text-muted);
-  font-size: var(--text-xs);
-  font-weight: 400;
-}
-
-.reminders__actions button:hover:not(:disabled) {
-  border-color: var(--color-primary);
-  background: var(--color-primary-soft);
-  color: var(--color-primary);
-}
-
-.reminders__filter {
-  display: flex;
-  align-items: center;
-  gap: var(--space-4);
-  margin-top: var(--space-5);
-}
-
-.reminders__filter-label {
-  color: var(--color-text-faint);
-  font-size: var(--text-micro);
-  letter-spacing: var(--tracking-label);
-}
-
-/* 五、表单控件：去掉浏览器默认外观 -------------------------------------- */
+/* 四、表单控件：去掉浏览器默认外观 -------------------------------------- */
 
 .field > span:first-child {
   color: var(--color-text-faint);
@@ -2016,23 +1533,21 @@ textarea {
   resize: vertical;
 }
 
-/* 六、按钮主次：默认实心仍是「主动作」，重复出现的动作降到描边 ------------- */
+/* 五、按钮主次：默认实心仍是「主动作」，重复出现的动作降到描边 ------------- */
 
 /*
  * 工具条里的按钮（查询 / 清空条件 / 刷新 / 清除已结束）与表单提交按钮同级，
  * 但它们的语义是「辅助操作」，全部实心会让一屏出现四五个同权重的主按钮。
  */
 .document-list__toolbar button,
-.upload-panel > button,
-.reminders__footer button {
+.upload-panel > button {
   border-color: var(--color-border-strong);
   background: transparent;
   color: var(--color-text-muted);
 }
 
 .document-list__toolbar button:hover:not(:disabled),
-.upload-panel > button:hover:not(:disabled),
-.reminders__footer button:hover:not(:disabled) {
+.upload-panel > button:hover:not(:disabled) {
   border-color: var(--color-primary);
   background: var(--color-primary-soft);
   color: var(--color-primary);
@@ -2054,11 +1569,11 @@ form > button[type='submit']:hover:not(:disabled),
   filter: brightness(1.08);
 }
 
-/* 七、首页工作台：三列各回答「这条线上现在有什么」 ---------------------- */
+/* 六、首页工作台：两列各回答「这条线上现在有什么」 ---------------------- */
 
 .workbench__grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-7);
 }
 
@@ -2227,7 +1742,7 @@ form > button[type='submit']:hover:not(:disabled),
   text-align: center;
 }
 
-/* 八、筛选项与骨架屏 ---------------------------------------------------- */
+/* 七、筛选项与骨架屏 ---------------------------------------------------- */
 
 .document-list__toolbar {
   align-items: flex-end;
@@ -2254,13 +1769,12 @@ form > button[type='submit']:hover:not(:disabled),
 }
 
 /* ==========================================================================
- * 阅读室 / 提醒簿版式修正
+ * 阅读室版式修正
  * 旧两栏网格挂在 `.app-main` 的直接子元素上；页面加了展示包裹层之后，
  * 整个页面变成唯一子节点，被塞进 300px 的第一列，右侧留出一大片纸底。
  * 这里把网格下移到页面自己的容器，让版心重新铺满 1200px。
  * ========================================================================== */
-.app-main:has(.ask-sheet),
-.app-main:has(.ink-reminders) {
+.app-main:has(.ask-sheet) {
   display: block;
 }
 
@@ -2270,8 +1784,7 @@ form > button[type='submit']:hover:not(:disabled),
   background: var(--color-bg);
 }
 
-.ask-sheet,
-.ink-reminders {
+.ask-sheet {
   display: grid;
   align-items: start;
   min-width: 0;
@@ -2285,13 +1798,8 @@ form > button[type='submit']:hover:not(:disabled),
   color: var(--color-text);
 }
 
-.ink-reminders {
-  grid-template-columns: minmax(0, 1.7fr) minmax(340px, 1fr);
-  gap: var(--space-6);
-}
 
-.ask-sheet > .ask-sheet__head,
-.ink-reminders > .ink-section-head {
+.ask-sheet > .ask-sheet__head {
   grid-column: 1 / -1;
   width: 100%;
   margin: 0;
@@ -2322,71 +1830,6 @@ form > button[type='submit']:hover:not(:disabled),
   gap: var(--space-4);
 }
 
-.ink-reminders > .reminders-board {
-  grid-column: 1;
-  align-self: stretch;
-}
-
-.ink-reminders > *:not(.reminders-board):not(.ink-section-head):not(.ink-reminders__lower) {
-  grid-column: 2;
-  margin-top: 0;
-}
-
-/* 课表导入与通知并排沉到第二排：主工作区只留「看板 / 新建」两栏。 */
-.ink-reminders__lower {
-  grid-column: 1 / -1;
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  align-items: start;
-  gap: var(--space-6);
-}
-.ink-reminders__lower > * {
-  margin-top: 0;
-}
-
-/* 空态做成一页札记：朱砂闲章 + 两步指引，代替左页孤零零一行灰字。 */
-.reminders__empty {
-  /* 异步加载后才插入 DOM，滚动观察器已经跑完，用自身动画入场。 */
-  animation: ink-first 500ms var(--ease-out) both;
-  display: grid;
-  justify-items: center;
-  gap: var(--space-4);
-  max-width: 440px;
-  margin: var(--space-9) auto var(--space-7);
-  padding: var(--space-8);
-  text-align: center;
-  border: var(--border-width) dashed var(--color-border-strong);
-  background: var(--color-surface-raised);
-}
-.reminders__empty-seal {
-  display: grid;
-  place-items: center;
-  width: 48px;
-  height: 48px;
-  border-radius: var(--radius);
-  background: var(--color-primary);
-  color: var(--color-on-primary);
-  transform: rotate(-4deg);
-}
-.reminders__empty strong {
-  font-family: var(--font-ui);
-  font-size: var(--text-xl);
-}
-.reminders__empty p {
-  margin: 0;
-}
-.reminders__empty ol {
-  margin: 0;
-  padding-left: 1.4em;
-  text-align: left;
-  color: var(--color-text-muted);
-  font-size: var(--text-sm);
-  line-height: var(--leading-base);
-}
-.reminders__empty li + li {
-  margin-top: var(--space-2);
-}
-
 @media (max-width: 1024px) {
   .ink-section-head {
     flex-direction: column;
@@ -2403,45 +1846,21 @@ form > button[type='submit']:hover:not(:disabled),
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  /* 提醒看板同理：右列在平板档只剩 300 出头，新建表单的输入框会窄到无法核对。 */
-  .app-main:has(.reminders-board) {
-    display: block;
-  }
-
   /* 展示层包裹后的双栏同样回退，避免对话区在平板档只剩十来个字。 */
-  .ask-sheet,
-  .ink-reminders {
+  .ask-sheet {
     display: block;
   }
   .ask-sheet > .card {
     position: static;
     margin-top: var(--space-6);
   }
-  .ask-sheet > .ask__stream,
-  .ink-reminders > *:not(.ink-section-head) {
+  .ask-sheet > .ask__stream {
     margin-top: var(--space-6);
   }
 
-  /* 三列工作台在平板档每列不到 300：会话标题会整片截断，改成两列并让提醒跨行。 */
+  /* 两列工作台在平板档收紧列距，标题仍能整行显示。 */
   .workbench__grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: var(--space-6);
-  }
-
-  .workbench__lane:nth-child(3) {
-    grid-column: 1 / -1;
-    padding-top: var(--space-5);
-    padding-left: 0;
-    border-top: var(--border-width) solid var(--color-border);
-    border-left: none;
-  }
-
-  .app-main:has(.reminders-board) > .reminders-board {
-    grid-row: auto;
-  }
-
-  .app-main:has(.reminders-board) > *:not(.reminders-board) {
-    margin-top: var(--space-6);
   }
 
   .document-table__detail {
@@ -2506,10 +1925,6 @@ form > button[type='submit']:hover:not(:disabled),
     min-width: 760px;
   }
 
-  .schedule-table {
-    min-width: 620px;
-  }
-
   .quota-table {
     min-width: 720px;
   }
@@ -2536,10 +1951,6 @@ form > button[type='submit']:hover:not(:disabled),
   /* 记忆表三列里事实文本不定长，压到 640 以下时间列会被挤成断字符。 */
   .memory-table {
     min-width: 640px;
-  }
-
-  .ink-reminders__lower {
-    grid-template-columns: 1fr;
   }
 }
 
@@ -2578,7 +1989,7 @@ form > button[type='submit']:hover:not(:disabled),
 /* 总览厅登记读数 */
 .hall-meta {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-6);
   max-width: var(--content-max-width);
   margin: 0 auto var(--space-8);
@@ -2613,10 +2024,10 @@ form > button[type='submit']:hover:not(:disabled),
   color: var(--color-text-muted);
 }
 
-/* 展厅守则四签 */
+/* 展厅守则三签 */
 .gallery-notes {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: var(--space-6);
   margin: var(--space-8) 0;
 }
@@ -2881,14 +2292,12 @@ form > button[type='submit']:hover:not(:disabled),
 
 /* 登记册行：无 hover 位移、无单侧竖条 */
 .document-table tbody tr,
-.memory-table tbody tr,
-.reminders__item {
+.memory-table tbody tr {
   transition: background var(--duration-fast) var(--ease-out);
 }
 
 .document-table tbody tr:hover,
-.memory-table tbody tr:hover,
-.reminders__item:hover {
+.memory-table tbody tr:hover {
   background: var(--color-surface-raised);
 }
 
@@ -2953,7 +2362,6 @@ form > button[type='submit']:hover:not(:disabled),
   }
   .document-table tbody tr,
   .memory-table tbody tr,
-  .reminders__item,
   .citations__frame {
     transition: none;
   }

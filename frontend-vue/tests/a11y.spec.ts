@@ -15,12 +15,9 @@ const BREAKPOINTS = [639, 1024, 1025];
 
 /** `role="status"` 的合法宿主：一次性动作结果 + 加载占位，别处出现就说明有人把常驻文本做成了播报区。 */
 const STATUS_OWNERS = [
-  'src/components/NotificationPanel.vue',
-  'src/components/ScheduleImportPanel.vue',
   'src/components/ui/SkeletonBlock.vue',
   'src/views/AskView.vue',
   'src/views/LoginView.vue',
-  'src/views/RemindersView.vue',
   'src/views/admin/AdminControlsView.vue',
   'src/views/admin/AdminMemoriesView.vue',
   'src/views/admin/AdminModelConnectionsView.vue',
@@ -128,13 +125,12 @@ describe('响应式三档断点', () => {
     expect([...cssTexts.values()].join('')).not.toContain('--breakpoint');
   });
 
-  it('scrolls the eight wide tables instead of restacking their rows', () => {
+  it('scrolls the seven wide tables instead of restacking their rows', () => {
     // 窄屏把 td 竖排成卡片会丢掉 table/row/cell 角色， 不能用  换。
     const text = read('src/styles/components.css');
 
     expect(text).toContain('.table-scroll');
     expect(ownersOf('class="table-scroll"').sort()).toEqual([
-      'src/components/ScheduleImportPanel.vue',
       'src/views/DocumentsView.vue',
       'src/views/admin/AdminAuditView.vue',
       'src/views/admin/AdminMemoriesView.vue',
@@ -174,9 +170,8 @@ describe('可见焦点与键盘可达', () => {
 describe('表格结构与标题', () => {
   const tableFiles = [...productionTexts.entries()].filter(([, text]) => text.includes('<table'));
 
-  it('finds exactly the eight data tables', () => {
+  it('finds exactly the seven data tables', () => {
     expect(tableFiles.map(([file]) => file).sort()).toEqual([
-      'src/components/ScheduleImportPanel.vue',
       'src/views/DocumentsView.vue',
       'src/views/admin/AdminAuditView.vue',
       'src/views/admin/AdminMemoriesView.vue',
@@ -202,11 +197,6 @@ describe('表格结构与标题', () => {
 describe('live region 范围', () => {
   it('keeps role="status" on one-shot results and the loading placeholder', () => {
     expect(ownersOf('role="status"')).toEqual(STATUS_OWNERS);
-    expect(openingTagOf(read('src/components/ScheduleImportPanel.vue'), 'data-testid="ics-result"')).toContain('role="status"');
-    expect(openingTagOf(read('src/components/NotificationPanel.vue'), 'data-testid="notifications-note"')).toContain(
-      'role="status"',
-   );
-    expect(openingTagOf(read('src/views/RemindersView.vue'), 'class="reminders__created"')).toContain('role="status"');
     expect(openingTagOf(read('src/views/LoginView.vue'), 'data-testid="login-notice"')).toContain('role="status"');
     expect(openingTagOf(read('src/views/AskView.vue'), 'data-testid="ask-notice"')).toContain('role="status"');
     expect(openingTagOf(read('src/views/admin/AdminControlsView.vue'), 'class="admin-controls__result"')).toContain(
@@ -237,10 +227,8 @@ describe('live region 范围', () => {
     }
 
     expect(hosts.sort()).toEqual([
-      'src/components/ScheduleImportPanel.vue',
       'src/views/AskView.vue',
       'src/views/HomeView.vue',
-      'src/views/RemindersView.vue',
     ]);
   });
 });

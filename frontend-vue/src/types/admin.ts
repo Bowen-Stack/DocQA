@@ -56,7 +56,7 @@ export type UsageBucket = 'day';
  * 所以 PUT 成功后界面回显的是「重读到的值」，不能宣称已经瞬时生效。
  */
 export interface KillSwitchState {
-  /** 为 `true` 时新的问答返回 503 `AGT-UPSTREAM-003`；登录、上传、提醒与审计查询不受影响。 */
+  /** 为 `true` 时新的问答返回 503 `AGT-UPSTREAM-003`；登录、上传与审计查询不受影响。 */
   active: boolean;
   /** 最近一次写入时刻；元数据缺失时为 null，**不改变 `active` 的判读**（S9-L2 的既有边界）。 */
   updatedAt: string | null;

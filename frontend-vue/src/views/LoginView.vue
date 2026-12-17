@@ -130,10 +130,6 @@ async function submit(): Promise<void> {
           <dt><InkIcon name="citation" :size="16" /></dt>
           <dd>带引用的问答，受预算与内容边界约束</dd>
         </div>
-        <div>
-          <dt><InkIcon name="bell" :size="16" /></dt>
-          <dd>课表导入与到点提醒</dd>
-        </div>
       </dl>
     </section>
     <BaseCard

@@ -123,7 +123,7 @@ describe('http layer', () => {
     server.use(
       mswHttp.get('/api/v1/boom', () =>
         HttpResponse.json(
-          problem({ status: 422, code: 'REM-VALIDATION-001', detail: '字段校验未通过。', errors: [{ field: 'title', message: '不得为空' }] }),
+          problem({ status: 422, code: 'DOC-VALIDATION-001', detail: '字段校验未通过。', errors: [{ field: 'title', message: '不得为空' }] }),
           { status: 422, headers: { 'Content-Type': 'application/problem+json' } },
         ),
       ),
@@ -133,7 +133,7 @@ describe('http layer', () => {
     expect(error).toBeInstanceOf(ApiError);
     const apiError = error as ApiError;
     expect(apiError.status).toBe(422);
-    expect(apiError.code).toBe('REM-VALIDATION-001');
+    expect(apiError.code).toBe('DOC-VALIDATION-001');
     expect(apiError.detail).toBe('字段校验未通过。');
     expect(apiError.traceId).toBe('4bf92f3577b34da6a3ce929d0e0e4736');
     expect(apiError.fieldMessage('title')).toBe('不得为空');

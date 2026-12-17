@@ -12,13 +12,12 @@ declare module 'vue-router' {
 
 /**
  * 视图全部懒加载：打开 /login 只下载登录页与其依赖，ADMIN 页面按路由切分，
- * 不再把全部 12 个视图塞进首屏单 chunk。
+ * 不再把全部 11 个视图塞进首屏单 chunk。
  */
 export const routes: RouteRecordRaw[] = [
   { path: '/', name: 'home', component: () => import('../views/HomeView.vue') },
   { path: '/documents', name: 'documents', component: () => import('../views/DocumentsView.vue') },
   { path: '/ask', name: 'ask', component: () => import('../views/AskView.vue') },
-  { path: '/reminders', name: 'reminders', component: () => import('../views/RemindersView.vue') },
   // 管理端页面各自一个 URL：审计查询的游标与用量窗口要能进 query，塞进一个 /admin 的 tab 就做不到。
   { path: '/admin/ai-controls', name: 'admin-ai-controls', component: () => import('../views/admin/AdminControlsView.vue'), meta: { requiresAdmin: true } },
   { path: '/admin/tenant-controls', name: 'admin-tenant-controls', component: () => import('../views/admin/AdminTenantControlsView.vue'), meta: { requiresAdmin: true } },

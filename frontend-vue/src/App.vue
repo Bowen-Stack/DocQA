@@ -14,7 +14,7 @@ type NavItem = {
 };
 
 /**
- * 主导航只有三项。把「账户」沉到底部、把治理面折进第二组：
+ * 主导航只有两项。把「账户」沉到底部、把治理面折进第二组：
  * 学习动线越短，误点治理面（每个动作都会写审计）的概率越低。
  */
 const primaryNav: readonly NavItem[] = [
@@ -27,11 +27,6 @@ const primaryNav: readonly NavItem[] = [
     name: 'ask',
     label: '问答',
     paths: ['M3 3.5h10v6.2H7.2L4.2 12V9.7H3z', 'M5.6 6.2h4.8'],
-  },
-  {
-    name: 'reminders',
-    label: '提醒',
-    paths: ['M8 2.6a5.1 5.1 0 1 0 0 10.2A5.1 5.1 0 0 0 8 2.6z', 'M8 5.4V8l1.9 1.2'],
   },
 ];
 

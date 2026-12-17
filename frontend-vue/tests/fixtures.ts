@@ -1,7 +1,6 @@
 import { HttpResponse, http as mswHttp, type RequestHandler } from 'msw';
 import type { ApiEnvelope, ProblemDetail, UserRole, UserStatus } from '../src/types/api';
 import type { AskData } from '../src/types/conversations';
-import { REMINDER_STATUSES, type ReminderListItemData, type ReminderStatus } from '../src/types/reminders';
 
 export const DEMO_TOKEN = 'demo-access-token';
 export const DEMO_USER_ID = '00000000-0000-0000-0000-000000000001';
@@ -426,29 +425,6 @@ export interface DocumentOpCall {
   body: unknown;
 }
 
-/** multipart 的 Part 形态只有服务端侧能看到，本地断言必须读真实请求而不是 axios 内部对象。 */
-export interface SchedulePartCall {
-  name: string;
-  /** `string` 表示浏览器按普通表单字段发送（不产生 Part 级 Content-Type），`file` 表示带类型的文件 Part。 */
-  kind: 'string' | 'file';
-  contentType: string | null;
-  value: string;
-  sizeBytes: number | null;
-}
-
-export interface ScheduleFormCall {
-  path: string;
-  key: string | null;
-  parts: SchedulePartCall[];
-}
-
-/** 状态 PATCH 实际收到的请求，用于断言「同三元组复用同键、版本一变就换新键」。 */
-export interface StatusUpdateCall {
-  reminderId: string;
-  key: string | null;
-  body: { status?: string; version?: number };
-}
-
 /** 管理面操作实际收到的请求：路径、查询串、幂等键头与请求体都按服务端视角记录。 */
 export interface AdminOpCall {
   method: string;
@@ -462,12 +438,7 @@ export const callLog = {
   askedKeys: [] as string[],
   askedBodies: [] as Record<string, unknown>[],
   createdKeys: [] as string[],
-  reminderKeys: [] as string[],
-  reminderBodies: [] as Record<string, unknown>[],
   documentOps: [] as DocumentOpCall[],
-  scheduleForms: [] as ScheduleFormCall[],
-  statusCalls: [] as StatusUpdateCall[],
-  notificationReads: [] as Record<string, unknown>[],
   adminOps: [] as AdminOpCall[],
   userOps: [] as AdminOpCall[],
   /** 改密只留幂等键：口令是契约上的 writeOnly 字段，测试账本也不是它的落点。 */
@@ -478,16 +449,38 @@ export function clearCallLog(): void {
   callLog.askedKeys.length = 0;
   callLog.askedBodies.length = 0;
   callLog.createdKeys.length = 0;
-  callLog.reminderKeys.length = 0;
-  callLog.reminderBodies.length = 0;
   callLog.documentOps.length = 0;
-  callLog.scheduleForms.length = 0;
-  callLog.statusCalls.length = 0;
-  callLog.notificationReads.length = 0;
   callLog.adminOps.length = 0;
   callLog.userOps.length = 0;
   callLog.passwordKeys.length = 0;
   clearStubState();
+}
+
+/** 恢复各管理面桩态；每个用例前由 clearCallLog 调用，避免跨用例串味。 */
+function clearStubState(): void {
+  adminStubState.killSwitch = { active: false, updatedAt: null, updatedBy: null };
+  adminStubState.tenantKillSwitch = { active: false, updatedAt: null, updatedBy: null };
+  adminStubState.controlsAuditFails = false;
+  adminStubState.tenantControlsAuditFails = false;
+  adminStubState.limitsKnown = true;
+  adminStubState.quotaOverrides.clear();
+  adminStubState.missingQuotaUsers.clear();
+  adminStubState.langfuseBaseUrl = '';
+  usersStubState.roleOverrides.clear();
+  usersStubState.statusOverrides.clear();
+  modelConnectionsStubState.rows = [];
+  modelConnectionsStubState.probeOk = true;
+  modelConnectionsStubState.probeFailureReason = 'HTTP_4XX';
+  modelConnectionsStubState.presetsFail = false;
+  modelConnectionsStubState.nextId = 1;
+}
+
+/** 管理面桩共用的错误响应：problem+json，状态码与 detail 由调用方给。 */
+function statusProblem(status: number, code: string, detail: string, instance: string) {
+  return HttpResponse.json(problem({ status, code, detail, instance }), {
+    status,
+    headers: { 'Content-Type': 'application/problem+json' },
+  });
 }
 
 function recordDocumentOp(method: string, request: Request, body: unknown): void {
@@ -651,578 +644,6 @@ export const conversationHandlers = [
     callLog.askedKeys.push(request.headers.get('Idempotency-Key') ?? '');
     callLog.askedBodies.push((await request.json()) as Record<string, unknown>);
     return HttpResponse.json(envelope(askData()), { status: 201 });
-  }),
-];
-
-export const DEMO_REMINDER_ID = '00000000-0000-0000-0000-0000000000f1';
-export const DEMO_COURSE_REMINDER_ID = '00000000-0000-0000-0000-0000000000fa';
-
-/**
- * 第 2 行是**暂停**样本：契约  规定暂停只改状态、`nextTriggerAt` 保留原计划值，
- * 所以这一行带着一个未来的时刻却不会响——前端若按「时刻是否为空」分组就会把它说成待触发。
- * 第 3 行只在游标页出现。
- */
-export function reminderListItem(index: number): ReminderListItemData {
-  const paused = index === 2;
-  return {
-    reminderId: `00000000-0000-0000-0000-0000000000f${index}`,
-    kind: index === 1 ? 'DEADLINE' : 'CUSTOM',
-    status: paused ? 'PAUSED' : 'ACTIVE',
-    title: `提醒 ${index}`,
-    description: index === 1 ? '第三章习题' : null,
-    rrule: index === 1 ? 'FREQ=DAILY;COUNT=1' : 'FREQ=WEEKLY;BYDAY=MO;UNTIL=20261231T160000Z',
-    dtstart: '2026-10-25T02:00:00Z',
-    timezone: 'Asia/Shanghai',
-    exdates: paused ? ['2026-11-02T02:00:00Z'] : [],
-    // 契约：`DEADLINE` 与 `CUSTOM` 行的提前量已经并进 dtstart，读侧恒为 0。
-    leadMinutes: 0,
-    nextTriggerAt: `2026-10-2${index}T13:59:59Z`,
-    lastTriggeredAt: paused ? '2026-10-19T02:05:00Z' : null,
-    version: index,
-    createdAt: `2026-10-2${index}T10:15:50.000Z`,
-    updatedAt: `2026-10-2${index}T10:17:12Z`,
-  };
-}
-
-/**
- * 唯一的终态样本：`nextTriggerAt` 为 null 是终态的**结果**而不是判据，
- * 它承载「没有下次触发就显示破折号而不是编一个时刻」与「终态行没有按钮」两条断言。
- */
-export function terminalReminderListItem(overrides: Record<string, unknown> = {}) {
-  return {
-    ...reminderListItem(9),
-    reminderId: '00000000-0000-0000-0000-0000000000f9',
-    kind: 'DEADLINE',
-    status: 'COMPLETED',
-    title: '提交实验报告',
-    nextTriggerAt: null,
-    lastTriggeredAt: '2026-10-20T12:00:00Z',
-    ...overrides,
-  };
-}
-
-/**
- * 唯一带非零提前量的行：只有 `COURSE` 携带真实 `leadMinutes`，
- * 「上课时刻 = 触发时刻 + 提前量」这条显示层换算必须有它才测得到。
- */
-export function courseReminderListItem(overrides: Record<string, unknown> = {}) {
-  return {
-    ...reminderListItem(4),
-    reminderId: DEMO_COURSE_REMINDER_ID,
-    kind: 'COURSE',
-    title: '线性代数',
-    description: '教学楼 A-203',
-    rrule: 'FREQ=WEEKLY;BYDAY=MO;UNTIL=20270110T155959Z',
-    exdates: [],
-    leadMinutes: 15,
-    nextTriggerAt: '2026-10-26T00:50:00Z',
-    lastTriggeredAt: '2026-10-19T00:50:00Z',
-    status: 'ACTIVE',
-    ...overrides,
-  };
-}
-
-/**
- * 创建响应按请求体回算：`DEADLINE` 的 `nextTriggerAt` 等于 `dueAt` 减 `leadMinutes`，
- * 与契约描述一致；`CUSTOM` 用 `dtstart` 充当样本下一次触发时间，桩不重实现 RRULE 展开。
- */
-export function reminderCreateData(body: Record<string, unknown>) {
-  const kind = body.kind === 'CUSTOM' ? 'CUSTOM' : 'DEADLINE';
-  const leadMinutes = typeof body.leadMinutes === 'number' ? body.leadMinutes : 0;
-  const next = kind === 'DEADLINE'
-    ? Date.parse(String(body.dueAt)) - leadMinutes * 60_000
-    : Date.parse(String(body.dtstart));
-  return {
-    reminderId: DEMO_REMINDER_ID,
-    status: 'ACTIVE',
-    kind,
-    title: String(body.title ?? ''),
-    rrule: kind === 'DEADLINE' ? 'FREQ=DAILY;COUNT=1' : String(body.rrule ?? ''),
-    dtstart: kind === 'DEADLINE' ? new Date(next).toISOString() : String(body.dtstart ?? ''),
-    timezone: String(body.timezone ?? 'UTC'),
-    exdates: [],
-    nextTriggerAt: new Date(next).toISOString(),
-    version: 0,
-    idempotentReplay: false,
-    createdAt: '2026-10-28T10:00:00Z',
-    updatedAt: '2026-10-28T10:00:00Z',
-  };
-}
-
-/** 桩的提醒会话态：PATCH 写在这里、GET 读穿它，两条读出来的行因此不会互相矛盾。 */
-interface ReminderStubState {
-  status: ReminderStatus;
-  version: number;
-  nextTriggerAt: string | null;
-  updatedAt: string;
-}
-
-const reminderOverrides = new Map<string, ReminderStubState>();
-const statusKeyRegistry = new Map<string, { fingerprint: string; body: Record<string, unknown> }>();
-/**
- * 「算不出未来 occurrence」的替身：桩不重实现 RRULE 展开，
- * 用这张表把恢复分支的第四个成因（409 `REM-CONFLICT-004`）显式摆出来。
- */
-export const exhaustedReminders = new Set<string>();
-
-function clearStubState(): void {
-  reminderOverrides.clear();
-  statusKeyRegistry.clear();
-  exhaustedReminders.clear();
-  notificationReads.clear();
-  adminStubState.killSwitch = { active: false, updatedAt: null, updatedBy: null };
-  adminStubState.tenantKillSwitch = { active: false, updatedAt: null, updatedBy: null };
-  adminStubState.controlsAuditFails = false;
-  adminStubState.tenantControlsAuditFails = false;
-  adminStubState.limitsKnown = true;
-  adminStubState.quotaOverrides.clear();
-  adminStubState.missingQuotaUsers.clear();
-  adminStubState.langfuseBaseUrl = '';
-  usersStubState.roleOverrides.clear();
-  usersStubState.statusOverrides.clear();
-  modelConnectionsStubState.rows = [];
-  modelConnectionsStubState.probeOk = true;
-  modelConnectionsStubState.probeFailureReason = 'HTTP_4XX';
-  modelConnectionsStubState.presetsFail = false;
-  modelConnectionsStubState.nextId = 1;
-}
-
-/** 状态机判定只用到看板行的这四个字段。 */
-interface StubReminderRow {
-  reminderId: string;
-  status: string;
-  version: number;
-  nextTriggerAt: string | null;
-  updatedAt: string;
-}
-
-/** 桩里的一条看板行：夹具值叠加 PATCH 成功后的覆盖值。 */
-function reminderStubRow(reminderId: string): StubReminderRow | null {
-  const rows = [reminderListItem(1), reminderListItem(2), reminderListItem(3), courseReminderListItem()];
-  const base = rows.find((item) => item.reminderId === reminderId);
-  if (base === undefined) {
-    return null;
-  }
-  const override = reminderOverrides.get(reminderId);
-  return {
-    reminderId,
-    status: override?.status ?? base.status,
-    version: override?.version ?? base.version,
-    nextTriggerAt: override?.nextTriggerAt ?? base.nextTriggerAt,
-    updatedAt: override?.updatedAt ?? base.updatedAt,
-  };
-}
-
-type DashboardRow = ReturnType<typeof reminderListItem>;
-
-/** 读穿桩态：状态变更成功后，看板重读必须看到新状态与新版本。 */
-function applyReminderOverride(item: DashboardRow): DashboardRow {
-  const override = reminderOverrides.get(item.reminderId);
-  if (override === undefined) {
-    return item;
-  }
-  return {
-    ...item,
-    status: override.status,
-    version: override.version,
-    nextTriggerAt: override.nextTriggerAt,
-    updatedAt: override.updatedAt,
-  };
-}
-
-function statusProblem(status: number, code: string, detail: string, instance: string) {
-  return HttpResponse.json(problem({ status, code, detail, instance }), {
-    status,
-    headers: { 'Content-Type': 'application/problem+json' },
-  });
-}
-
-/**
- * 判定顺序与 `ReminderStatusService.transition()` 逐条对齐：幂等守卫 → 404 → 同态 no-op →
- * 非法边 409 → 恢复重算无结果 409 → CAS 0 行 409。五种结果互不重叠，客户端才能按错误码分流。
- * `no-op` 回显当前行的真实版本且 `idempotentReplay` 为 false——这与后端的构造调用一致。
- */
-const reminderStatusHandlers = [
-  mswHttp.patch('/api/v1/reminders/:reminderId', async ({ request, params }) => {
-    const reminderId = String(params.reminderId);
-    const instance = `/api/v1/reminders/${reminderId}`;
-    const key = request.headers.get('Idempotency-Key');
-    const body = (await request.json()) as { status?: string; version?: number };
-    callLog.statusCalls.push({ reminderId, key, body });
-
-    const fingerprint = `${reminderId}|${String(body.status)}|${String(body.version)}`;
-    const recorded = key === null ? undefined : statusKeyRegistry.get(key);
-    if (recorded !== undefined) {
-      if (recorded.fingerprint !== fingerprint) {
-        return statusProblem(409, 'REM-CONFLICT-001', '同一 Idempotency-Key 已用于不同请求。', instance);
-      }
-      return HttpResponse.json(envelope({ ...recorded.body, idempotentReplay: true }));
-    }
-
-    const current = reminderStubRow(reminderId);
-    if (current === null) {
-      return statusProblem(404, 'REM-NOT_FOUND-001', '提醒不存在。', instance);
-    }
-    const target = body.status;
-    if (current.status === target) {
-      return HttpResponse.json(
-        envelope({
-          reminderId,
-          status: current.status,
-          nextTriggerAt: current.nextTriggerAt,
-          version: current.version,
-          updatedAt: current.updatedAt,
-          idempotentReplay: false,
-        }),
-     );
-    }
-    if (current.status === 'COMPLETED' || current.status === 'CANCELLED') {
-      return statusProblem(409, 'REM-CONFLICT-004', '该提醒当前状态不允许此变更。', instance);
-    }
-
-    let nextTriggerAt: string | null = null;
-    if (target === 'ACTIVE') {
-      if (exhaustedReminders.has(reminderId)) {
-        // 后端在这里传的是英文 detail，中文动作说明由界面补上（cr-log 观察项）。
-        return statusProblem(
-          409,
-          'REM-CONFLICT-004',
-          'the rule has no occurrence at or after now, so the reminder cannot be resumed',
-          instance,
-       );
-      }
-      // 恢复是「按当前时刻重算」，绝不能沿用暂停期间保留的那个旧计划值——桩不重实现 RRULE 展开，
-      // 只保证返回值来自服务端且与保留值不同，界面才有「时刻确实被重排过」可断言。
-      nextTriggerAt = '2026-12-31T01:00:00.000Z';
-    } else if (target === 'PAUSED') {
-      nextTriggerAt = current.nextTriggerAt;
-    }
-
-    if (body.version !== current.version) {
-      return statusProblem(409, 'REM-CONFLICT-003', '提醒已被更新，请刷新后重试。', instance);
-    }
-
-    const updatedAt = '2026-10-31T12:00:00.000Z';
-    const data = {
-      reminderId,
-      status: target,
-      nextTriggerAt,
-      version: Number(current.version) + 1,
-      updatedAt,
-      idempotentReplay: false,
-    };
-    reminderOverrides.set(reminderId, {
-      status: (target ?? current.status) as ReminderStatus,
-      version: data.version,
-      nextTriggerAt,
-      updatedAt,
-    });
-    if (key !== null) {
-      statusKeyRegistry.set(key, { fingerprint, body: data });
-    }
-    return HttpResponse.json(envelope(data));
-  }),
-];
-
-export const reminderHandlers = [
-  mswHttp.get('/api/v1/reminders', ({ request }) => {
-    const params = new URL(request.url).searchParams;
-    const status = params.get('status');
-    if (status !== null && !REMINDER_STATUSES.includes(status as (typeof REMINDER_STATUSES)[number])) {
-      return statusProblem(400, 'COM-VALIDATION-001', '请求参数校验失败。', '/api/v1/reminders');
-    }
-    const cursor = params.get('cursor');
-    // 过滤与分页都在服务端做：先读穿桩态，再按 status 收敛，游标结构保持不变。
-    const page = (cursor === null ? [reminderListItem(1), reminderListItem(2)] : [reminderListItem(3)])
-      .map(applyReminderOverride)
-      .filter((item) => status === null || item.status === status);
-    if (cursor === null) {
-      return HttpResponse.json(envelope({ items: page, nextCursor: 'PAGE2', limit: 20 }));
-    }
-    if (cursor === 'PAGE2') {
-      return HttpResponse.json(envelope({ items: page, nextCursor: null, limit: 20 }));
-    }
-    return statusProblem(400, 'COM-VALIDATION-001', '游标非法。', '/api/v1/reminders');
-  }),
-  mswHttp.post('/api/v1/reminders', async ({ request }) => {
-    callLog.reminderKeys.push(request.headers.get('Idempotency-Key') ?? '');
-    const body = (await request.json()) as Record<string, unknown>;
-    callLog.reminderBodies.push(body);
-    return HttpResponse.json(envelope(reminderCreateData(body)), { status: 201 });
-  }),
-  ...reminderStatusHandlers,
-];
-
-export const DEMO_SCHEDULE_ECHO = { fallbackTimezone: 'Asia/Shanghai', leadMinutes: 10 };
-
-/** 逐事件判定样本取契约示例的「待新建」形态：预览里 `CREATE` 的 `reminderId` 必须是 null。 */
-export function scheduleItem(overrides: Record<string, unknown> = {}) {
-  return {
-    uid: 'linear-algebra-2026-fall-mon-0800',
-    summary: '线性代数',
-    sequence: 3,
-    currentSequence: null,
-    action: 'CREATE',
-    dtstart: '2026-09-07T00:00:00Z',
-    timezone: 'Asia/Shanghai',
-    rrule: 'FREQ=WEEKLY;BYDAY=MO;UNTIL=20270110T155959Z',
-    exdates: ['2026-10-05'],
-    nextTriggerAt: '2026-09-06T23:50:00Z',
-    followingTriggerAt: '2026-09-13T23:50:00Z',
-    reminderId: null,
-    description: null,
-    ...overrides,
-  };
-}
-
-/** 文件版本比库内更旧：导入跳过该事件，但既不报错也不回滚整批。 */
-export function staleScheduleItem() {
-  return scheduleItem({
-    uid: 'discrete-math-wed-1000',
-    summary: '离散数学',
-    sequence: 1,
-    currentSequence: 4,
-    action: 'STALE',
-    dtstart: '2026-09-09T02:00:00Z',
-    rrule: 'FREQ=WEEKLY;BYDAY=WE',
-    exdates: [],
-    nextTriggerAt: '2026-09-09T01:50:00Z',
-    followingTriggerAt: '2026-09-16T01:50:00Z',
-    reminderId: '0192f3a4-7b2c-7d10-9e8f-1234567890ad',
-  });
-}
-
-/** 桩复刻契约不变量「`itemCount` 等于四类之和，也等于 `items` 长度」，而不是硬编码计数。 */
-function scheduleCounts(items: Record<string, unknown>[]) {
-  const countOf = (action: string) => items.filter((item) => item.action === action).length;
-  return {
-    itemCount: items.length,
-    createCount: countOf('CREATE'),
-    updateCount: countOf('UPDATE'),
-    unchangedCount: countOf('UNCHANGED'),
-    staleCount: countOf('STALE'),
-  };
-}
-
-export function schedulePreviewData(
-  echo: { fallbackTimezone: string; leadMinutes: number } = DEMO_SCHEDULE_ECHO,
-  items: Record<string, unknown>[] = [scheduleItem(), staleScheduleItem()],
-) {
-  return { ...scheduleCounts(items), ...echo, items };
-}
-
-/**
- * `idempotentReplay` 为真时 `items` 恒为空数组而四类计数保持首次结果——
- * 这条只有桩复刻了，前端「重放没有明细、继续展示预览行」的回退分支才测得到。
- */
-export function scheduleImportData(
-  echo: { fallbackTimezone: string; leadMinutes: number } = DEMO_SCHEDULE_ECHO,
-  items: Record<string, unknown>[] = [scheduleItem(), staleScheduleItem()],
-  replay = false,
-) {
-  return { ...scheduleCounts(items), ...echo, idempotentReplay: replay, items: replay ? [] : items };
-}
-
-/**
- * 从请求 `Content-Type` 里取 boundary。契约上这个头只能由浏览器/axios 自己生成，
- * 所以 boundary 也就是「调用方没有手写 Content-Type」的证据。
- */
-function multipartBoundary(contentType: string | null): string {
-  const match = /boundary=(?:"([^"]+)"|([^;]+))/i.exec(contentType ?? '');
-  const boundary = match?.[1] ?? match?.[2];
-  if (boundary === undefined) {
-    throw new Error(`请求头没有可用的 multipart boundary：${String(contentType)}`);
-  }
-  return boundary.trim();
-}
-
-/**
- * 按 boundary 切原始信封，而不是调 `request.formData()`：Node 侧 undici 会用 `webidl.is.File`
- * 做品牌检查，认不出 jsdom 的 `File`/`Blob` 实例，handler 会直接抛异常。
- * 解析字节还有一个好处——它断言的是服务端真正看到的 Part 头形态，而不是 JS 对象的类型。
- */
-function parseMultipartParts(raw: string, boundary: string): SchedulePartCall[] {
-  const parts: SchedulePartCall[] = [];
-  for (const chunk of raw.split(`--${boundary}`)) {
-    const segment = chunk.replace(/^\r\n/, '');
-    // 首段是空前导、末段是闭合标记 `--`，两者都没有 Part 头。
-    if (segment === '' || segment.startsWith('--')) {
-      continue;
-    }
-    const headEnd = segment.indexOf('\r\n\r\n');
-    if (headEnd < 0) {
-      continue;
-    }
-    const headers = segment.slice(0, headEnd);
-    const content = segment.slice(headEnd + 4).replace(/\r\n$/, '');
-    const name = /Content-Disposition: form-data; name="([^"]*)"/i.exec(headers)?.[1];
-    if (name === undefined) {
-      continue;
-    }
-    const filename = /filename="([^"]*)"/i.exec(headers)?.[1];
-    const contentType = /(?:^|\r\n)Content-Type: ([^\r\n]+)/i.exec(headers)?.[1]?.trim() ?? null;
-    parts.push({
-      name,
-      kind: filename === undefined ? 'string' : 'file',
-      contentType,
-      value: filename ?? content,
-      sizeBytes: filename === undefined ? null : new TextEncoder().encode(content).length,
-    });
-  }
-  return parts;
-}
-
-export async function recordScheduleForm(request: Request): Promise<ScheduleFormCall> {
-  const boundary = multipartBoundary(request.headers.get('content-type'));
-  const parts = parseMultipartParts(new TextDecoder().decode(await request.arrayBuffer()), boundary);
-  const call: ScheduleFormCall = {
-    path: new URL(request.url).pathname,
-    key: request.headers.get('Idempotency-Key'),
-    parts,
-  };
-  callLog.scheduleForms.push(call);
-  return call;
-}
-
-export function schedulePart(call: ScheduleFormCall, name: string): SchedulePartCall | undefined {
-  return call.parts.find((part) => part.name === name);
-}
-
-/** 契约上响应要回显「本次判定实际使用的兜底时区」，因此这两个值取自提交的 Part 而不是写死。 */
-function echoOfForm(call: ScheduleFormCall) {
-  const minutes = Number(schedulePart(call, 'leadMinutes')?.value ?? '');
-  return {
-    fallbackTimezone: schedulePart(call, 'fallbackTimezone')?.value ?? '',
-    leadMinutes: Number.isFinite(minutes) ? minutes : -1,
-  };
-}
-
-export const scheduleHandlers = [
-  mswHttp.post('/api/v1/reminders/ics/preview', async ({ request }) => {
-    const call = await recordScheduleForm(request);
-    return HttpResponse.json(envelope(schedulePreviewData(echoOfForm(call))));
-  }),
-  mswHttp.post('/api/v1/reminders/ics/import', async ({ request }) => {
-    const call = await recordScheduleForm(request);
-    return HttpResponse.json(envelope(scheduleImportData(echoOfForm(call))), { status: 201 });
-  }),
-];
-
-export const DEMO_NOTIFICATION_READ_AT = '2026-10-31T12:00:00.000Z';
-
-/**
- * 契约 `NotificationData` 的十个字段全部给齐：`description`/`nextTriggerAt`/`readAt` 是
- * 「键恒在、值可为 null」的镜像前提，缺键会让前端的 null 分支在测试里永远走不到。
- * 第 1 行是未读的课表提醒（配合 COURSE 行的 `leadMinutes` 测上课时刻换算），
- * 第 2 行是已读的截止提醒，第 3 行只在游标页出现。
- */
-export function notificationData(index: number, overrides: Record<string, unknown> = {}) {
-  const rows: Record<number, Record<string, unknown>> = {
-    1: {
-      notificationId: `00000000-0000-0000-0000-0000000000b${index}`,
-      reminderId: DEMO_COURSE_REMINDER_ID,
-      kind: 'COURSE',
-      title: '线性代数',
-      description: null,
-      plannedTriggerAt: '2026-10-26T00:50:00Z',
-      nextTriggerAt: '2026-10-27T00:50:00Z',
-      deliveredAt: '2026-10-26T00:50:03Z',
-      readAt: null,
-      createdAt: '2026-10-26T00:50:03Z',
-    },
-    2: {
-      notificationId: `00000000-0000-0000-0000-0000000000b${index}`,
-      reminderId: reminderListItem(1).reminderId,
-      kind: 'DEADLINE',
-      title: '提交线性代数作业',
-      description: '第三章习题',
-      plannedTriggerAt: '2026-10-21T13:59:59Z',
-      nextTriggerAt: null,
-      deliveredAt: '2026-10-21T14:00:01Z',
-      readAt: '2026-10-21T14:00:05Z',
-      createdAt: '2026-10-21T14:00:01Z',
-    },
-    3: {
-      notificationId: `00000000-0000-0000-0000-0000000000b${index}`,
-      reminderId: reminderListItem(3).reminderId,
-      kind: 'CUSTOM',
-      title: '每周错题复盘',
-      description: null,
-      plannedTriggerAt: '2026-10-19T02:05:00Z',
-      nextTriggerAt: '2026-10-26T02:00:00Z',
-      deliveredAt: '2026-10-19T02:05:02Z',
-      readAt: null,
-      createdAt: '2026-10-19T02:05:02Z',
-    },
-  };
-  return { ...(rows[index] ?? rows[1]), ...overrides };
-}
-
-/** 已读的桩态：`readAt` 由 null 变有只发生在这里，重复标记不会改写它。 */
-const notificationReads = new Map<string, string>();
-
-function readAtOf(notification: Record<string, unknown>): string | null {
-  const stamped = notificationReads.get(String(notification.notificationId));
-  if (stamped !== undefined) {
-    return stamped;
-  }
-  return (notification.readAt as string | null) ?? null;
-}
-
-function notificationPage(items: Record<string, unknown>[], nextCursor: string | null, limit: number) {
-  const rows = items.map((item) => ({ ...item, readAt: readAtOf(item) }));
-  return HttpResponse.json(envelope({ items: rows, nextCursor, limit }));
-}
-
-export const notificationHandlers = [
-  mswHttp.get('/api/v1/notifications', ({ request }) => {
-    const params = new URL(request.url).searchParams;
-    const unreadOnly = params.get('unreadOnly') === 'true';
-    const all = [notificationData(1), notificationData(2), notificationData(3)];
-    const visible = unreadOnly ? all.filter((item) => readAtOf(item) === null) : all;
-    const limit = Number(params.get('limit') ?? '20');
-    const cursor = params.get('cursor');
-    if (cursor === null) {
-      // 排序键是 `plannedTriggerAt DESC, id DESC`；前两行落在首页，第三行在游标页。
-      const first = visible.slice(0, 2);
-      return notificationPage(first, visible.length > 2 ? 'PAGE2' : null, limit);
-    }
-    if (cursor === 'PAGE2') {
-      return notificationPage(visible.slice(2), null, limit);
-    }
-    return statusProblem(400, 'COM-VALIDATION-001', '游标非法。', '/api/v1/notifications');
-  }),
-  mswHttp.post('/api/v1/notifications/read', async ({ request }) => {
-    const body = (await request.json().catch(() => null)) as { all?: boolean; ids?: string[] } | null;
-    callLog.notificationReads.push(body ?? {});
-    const instance = '/api/v1/notifications/read';
-    const reject = (detail: string) => statusProblem(400, 'COM-VALIDATION-001', detail, instance);
-    if (typeof body?.all !== 'boolean') {
-      return reject('all 是必填布尔值。');
-    }
-    const ids = body.ids ?? [];
-    if (body.all && body.ids !== undefined) {
-      // 契约的 `minItems: 1` 让 `ids: []` 也一并被拒，两种形态都是 400。
-      return reject('all=true 时不得同时提交 ids。');
-    }
-    if (!body.all && ids.length === 0) {
-      return reject('all=false 时 ids 至少需要一项。');
-    }
-    if (ids.length > 500) {
-      return reject('一次最多提交 500 个通知 id。');
-    }
-
-    const allRows = [notificationData(1), notificationData(2), notificationData(3)];
-    const targets = body.all ? allRows : allRows.filter((item) => ids.includes(String(item.notificationId)));
-    let updated = 0;
-    for (const row of targets) {
-      if (readAtOf(row) === null) {
-        notificationReads.set(String(row.notificationId), DEMO_NOTIFICATION_READ_AT);
-        updated += 1;
-      }
-    }
-    // 越权与不存在的 id 不在集合内：不逐项报错、不返回 404，`updated` 只数真正由空变有的行。
-    return HttpResponse.json(envelope({ updated, all: body.all }));
   }),
 ];
 

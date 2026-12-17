@@ -18,10 +18,6 @@ const ICONS: Record<string, Shape[]> = {
     { tag: 'path', attrs: { d: 'M3 3h10v7H7l-3 2.5V10H3V3z' } },
     { tag: 'path', attrs: { d: 'M6.5 6.2c0-1 2.8-1 2.8 0 0 .9-2.8 1-2.8 2.1M7.9 10.1v.6' } },
   ],
-  bell: [
-    { tag: 'path', attrs: { d: 'M4 11.5h8l-1.2-1.8V6.4a2.8 2.8 0 0 0-5.6 0v3.3L4 11.5z' } },
-    { tag: 'path', attrs: { d: 'M6.8 13.2a1.2 1.2 0 0 0 2.4 0' } },
-  ],
   seal: [
     { tag: 'rect', attrs: { x: '3', y: '3', width: '10', height: '10', rx: '1' } },
     { tag: 'path', attrs: { d: 'M5.2 6h5.6M5.2 8h5.6M5.2 10h3.2' } },

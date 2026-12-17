@@ -9,15 +9,14 @@ interface Backend {
 }
 
 // 每个 Java 服务监听独立端口，dev 期由代理按路径前缀寻址，前端代码只使用同源相对路径。
-// 分组依据是网关自己的路由谓词（`agent-gateway/application.yml` 的 Path 列表）：管理面三个控制器
-// 本就长在网关里，`/users` 与 `/auth` 同服务，`/notifications` 与 `/reminders` 同服务。
+// 分组依据是网关自己的路由谓词（`agent-gateway/application.yml` 的 Path 列表）：
+// `/auth` 与 `/users` 归 user-service（8081），`/documents` 归 document-service（8082），
+// `/conversations` 与管理面三个控制器归 agent-gateway（8080）。
 // 少一条前缀不是报错而是静默降级——dev 服务器会走 SPA fallback 返回 index.html，页面拿到的是 HTML 而不是 JSON。
 const BACKENDS: readonly Backend[] = [
   { context: '/api/v1/auth', envName: 'VITE_PROXY_AUTH_URL', fallback: 'http://127.0.0.1:8081' },
   { context: '/api/v1/users', envName: 'VITE_PROXY_AUTH_URL', fallback: 'http://127.0.0.1:8081' },
   { context: '/api/v1/documents', envName: 'VITE_PROXY_DOCUMENT_URL', fallback: 'http://127.0.0.1:8082' },
-  { context: '/api/v1/reminders', envName: 'VITE_PROXY_REMINDER_URL', fallback: 'http://127.0.0.1:8083' },
-  { context: '/api/v1/notifications', envName: 'VITE_PROXY_REMINDER_URL', fallback: 'http://127.0.0.1:8083' },
   { context: '/api/v1/conversations', envName: 'VITE_PROXY_GATEWAY_URL', fallback: 'http://127.0.0.1:8080' },
   { context: '/api/v1/admin', envName: 'VITE_PROXY_GATEWAY_URL', fallback: 'http://127.0.0.1:8080' },
 ];
