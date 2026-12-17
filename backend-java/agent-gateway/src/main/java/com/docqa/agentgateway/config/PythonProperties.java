@@ -40,6 +40,14 @@ public class PythonProperties {
     @NotBlank
     private String maskingVersion = "pii-v2";
 
+    /**
+     * 图臂模式（与数据面 {@code Settings.agent_graph_mode} 对齐，同取环境变量
+     * {@code DOCQA_AI_AGENT_GRAPH_MODE}）。纳入问答缓存 key：baseline / agentic / langchain
+     * 三臂对同一问题会给出不同答案，必须各自独立的缓存命名空间，否则切臂后旧缓存会串味。
+     */
+    @NotBlank
+    private String agentGraphMode = "baseline";
+
     @NotEmpty
     private List<String> allowedTools = new ArrayList<>(List.of(
             "document_search",
@@ -132,6 +140,14 @@ public class PythonProperties {
 
     public void setMaskingVersion(String maskingVersion) {
         this.maskingVersion = maskingVersion;
+    }
+
+    public String getAgentGraphMode() {
+        return agentGraphMode;
+    }
+
+    public void setAgentGraphMode(String agentGraphMode) {
+        this.agentGraphMode = agentGraphMode;
     }
 
     public List<String> getAllowedTools() {

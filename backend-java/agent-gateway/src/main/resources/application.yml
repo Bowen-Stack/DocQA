@@ -96,6 +96,8 @@ docqa:
     max-rounds: 3
     prompt-version: p1
     masking-version: pii-v2
+    # 图臂模式，与数据面 DOCQA_AI_AGENT_GRAPH_MODE 同值；纳入问答缓存 key 以隔离三臂答案。
+    agent-graph-mode: ${DOCQA_AI_AGENT_GRAPH_MODE:baseline}
     # HMAC 共享密钥（与 ai-python DOCQA_AI_INTERNAL_HMAC_SECRET 同值）。非空时按
     # HmacSigner 规范签名（method/path/query/timestamp/nonce/body），Python 侧以签名为唯一凭据；空 = 静态 token 兼容期（dev/local）。
     internal-hmac-secret: ${DOCQA_AI_INTERNAL_HMAC_SECRET:}

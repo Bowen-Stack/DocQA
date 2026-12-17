@@ -109,7 +109,8 @@ public class QaCacheService {
                 + ":" + Hashing.sha256(documentScope)
                 + ":" + Hashing.sha256(historyValue)
                 + ":" + Hashing.sha256(normalizedQuestion)
-                + ":" + pythonProperties.getPromptVersion();
+                + ":" + pythonProperties.getPromptVersion()
+                + ":" + pythonProperties.getAgentGraphMode();
     }
 
     public record PythonHistoryMessageMask(String role, String piiMaskedContent) {
