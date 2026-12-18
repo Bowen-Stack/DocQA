@@ -159,6 +159,9 @@ Docker 多阶段 + GHCR / GitHub Actions 三端门禁 + 真库契约测试。
 - **断点续传依赖分片会话有效期**：上传中断后重连可续传（复用未过期分片会话、自动补签缺失分片）；会话过期后需重新发起。
 - 默认离线占位、LangGraph 两节点循环的依赖取舍、RAG 正文纯文本渲染（零 XSS 面）等逐条说明见
 [产品指南](docs/product-guide.md)与 [docs/02-design/](docs/02-design/)。
+- **Embedding 通道故障是有意 fail-fast**：`_embed` 失败时本次检索报错，不会静默退回纯词法（避免调用方在不知情下拿到仅 BM25 的答案）；词法/rerank 通道故障才会降级并在 span 标记 `fallback`。若要改降级策略需作为显式配置与协议变更单独评审。
+- **Redis nonce 降级开关**：默认 Redis 故障时退化到进程内去重并告警；多副本生产部署请设置 `DOCQA_AI_INTERNAL_NONCE_FAIL_CLOSED=true`，此时不可用返回 503 `AGT-AUTH-004` 而非放宽防重放窗口。
+- **Embedding 维度/模型切换**：见 [docs/02-design/embedding-dimension-migration.md](docs/02-design/embedding-dimension-migration.md)。
 迁移注释中的历史阶段代号见 [索引](docs/02-design/migration-comment-codes.md)。
 
 ## 文档
@@ -166,6 +169,16 @@ Docker 多阶段 + GHCR / GitHub Actions 三端门禁 + 真库契约测试。
 - [本地启动指南](docs/00-infra/getting-started.md) / [产品与界面完整指南](docs/product-guide.md)
 - [跨语言契约](docs/02-design/cross-language-protocol.md) / [检索评测](docs/02-design/retrieval-eval.md)
 - [贡献指南](CONTRIBUTING.md) / [安全策略](SECURITY.md) / [变更日志](CHANGELOG.md)
+
+## 本地一键验证
+
+```powershell
+cd ai-python
+.venv\Scripts\python.exe -m pytest tests -q -o addopts="" -p no:cacheprovider   # 预期：1204 passed, 15 skipped
+```
+
+带覆盖率跑全量：`.venv\Scripts\python.exe -m pytest tests -q`（门槛 75%，当前实测 87.44%）。
+真模型 56 题集回归需要配置 provider 后运行 `python -m docqa_ai.eval --suite all`（见 [VERIFY.md](VERIFY.md)）。
 
 ## 许可证
 

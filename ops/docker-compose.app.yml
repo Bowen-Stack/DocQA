@@ -184,7 +184,7 @@ services:
         mysql -h mysql -uroot --default-character-set=utf8mb4 docqa < /tmp/grants.sql
 
   user-service:
-    image: ghcr.io/Bowen-Stack/docqa-user-service:${DOCQA_IMAGE_TAG:-2.2.2}
+    image: ghcr.io/bowen-stack/docqa-user-service:${DOCQA_IMAGE_TAG:-2.2.2}
     build:
       context: ..
       dockerfile: Dockerfile
@@ -210,7 +210,7 @@ services:
         condition: service_completed_successfully
 
   document-service:
-    image: ghcr.io/Bowen-Stack/docqa-document-service:${DOCQA_IMAGE_TAG:-2.2.2}
+    image: ghcr.io/bowen-stack/docqa-document-service:${DOCQA_IMAGE_TAG:-2.2.2}
     build:
       context: ..
       dockerfile: Dockerfile
@@ -238,7 +238,7 @@ services:
         condition: service_completed_successfully
 
   admin-service:
-    image: ghcr.io/Bowen-Stack/docqa-admin-service:${DOCQA_IMAGE_TAG:-2.2.2}
+    image: ghcr.io/bowen-stack/docqa-admin-service:${DOCQA_IMAGE_TAG:-2.2.2}
     build:
       context: ..
       dockerfile: Dockerfile
@@ -264,7 +264,7 @@ services:
         condition: service_completed_successfully
 
   audit-service:
-    image: ghcr.io/Bowen-Stack/docqa-audit-service:${DOCQA_IMAGE_TAG:-2.2.2}
+    image: ghcr.io/bowen-stack/docqa-audit-service:${DOCQA_IMAGE_TAG:-2.2.2}
     build:
       context: ..
       dockerfile: Dockerfile
@@ -290,7 +290,7 @@ services:
         condition: service_completed_successfully
 
   ai-python:
-    image: ghcr.io/Bowen-Stack/docqa-ai-python:${DOCQA_IMAGE_TAG:-2.2.2}
+    image: ghcr.io/bowen-stack/docqa-ai-python:${DOCQA_IMAGE_TAG:-2.2.2}
     build:
       context: ..
       dockerfile: Dockerfile
@@ -307,7 +307,7 @@ services:
         condition: service_completed_successfully
 
   parse-worker:
-    image: ghcr.io/Bowen-Stack/docqa-ai-python:${DOCQA_IMAGE_TAG:-2.2.2}
+    image: ghcr.io/bowen-stack/docqa-ai-python:${DOCQA_IMAGE_TAG:-2.2.2}
     build:
       context: ..
       dockerfile: Dockerfile
@@ -333,7 +333,7 @@ services:
         condition: service_completed_successfully
 
   vector-worker:
-    image: ghcr.io/Bowen-Stack/docqa-ai-python:${DOCQA_IMAGE_TAG:-2.2.2}
+    image: ghcr.io/bowen-stack/docqa-ai-python:${DOCQA_IMAGE_TAG:-2.2.2}
     build:
       context: ..
       dockerfile: Dockerfile
@@ -356,7 +356,7 @@ services:
         condition: service_completed_successfully
 
   agent-gateway:
-    image: ghcr.io/Bowen-Stack/docqa-agent-gateway:${DOCQA_IMAGE_TAG:-2.2.2}
+    image: ghcr.io/bowen-stack/docqa-agent-gateway:${DOCQA_IMAGE_TAG:-2.2.2}
     build:
       context: ..
       dockerfile: Dockerfile
@@ -381,7 +381,7 @@ services:
         condition: service_healthy
 
   frontend:
-    image: ghcr.io/Bowen-Stack/docqa-frontend:${DOCQA_IMAGE_TAG:-2.2.2}
+    image: ghcr.io/bowen-stack/docqa-frontend:${DOCQA_IMAGE_TAG:-2.2.2}
     build:
       context: ..
       dockerfile: Dockerfile

@@ -419,7 +419,10 @@ LEFT JOIN information_schema.TABLE_PRIVILEGES p
       AND p.GRANTEE = '''ss_app''@''$accountHost'''
 WHERE t.TABLE_SCHEMA = 'docqa'
   AND t.TABLE_TYPE = 'BASE TABLE'
-  AND t.TABLE_NAME <> 'flyway_schema_history'
+  -- flyway_schema_history 是迁移账本；reminder / reminder_trigger 是 v3.0.0 退役表，
+  -- 运行期无服务读写，模板刻意不授 ss_app（见 least-privilege.sql.tmpl 与
+  -- apply-least-privilege.ps1 的 $retiredTables），对账必须同样放行。
+  AND t.TABLE_NAME NOT IN ('flyway_schema_history', 'reminder', 'reminder_trigger')
   AND p.TABLE_NAME IS NULL
 ORDER BY t.TABLE_NAME;
 "@

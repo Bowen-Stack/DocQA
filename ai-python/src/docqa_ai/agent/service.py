@@ -22,9 +22,11 @@ from docqa_ai.agent.checkpoint import close_checkpointer
 from docqa_ai.agent.errors import CheckpointBusyError, DeadlineExceeded, PiiLeakError, PlannerProtocolError
 from docqa_ai.agent.graph import BUDGET_FALLBACK_ANSWER, AgentGraph, question_fingerprint
 from docqa_ai.agent.graph_port import GraphInput, GraphOutput, GraphPort
+from docqa_ai.agent.response import audit_pii_block as _audit_pii_block
+from docqa_ai.agent.response import build_agent_response
 from docqa_ai.business_metrics import BusinessMetrics
 from docqa_ai.config import Settings
-from docqa_ai.governance.audit import AuditCollector, ensure_at_least_one
+from docqa_ai.governance.audit import AuditCollector
 from docqa_ai.governance.budget import (
     BudgetError,
     BudgetSnapshot,
@@ -54,11 +56,8 @@ from docqa_ai.protocol.errors import (
     upstream_unavailable,
 )
 from docqa_ai.protocol.models import (
-    PROTOCOL_VERSION,
     AgentAskRequest,
     AgentAskResponse,
-    Citation,
-    PendingApproval,
 )
 from docqa_ai.providers.planner import ContextBlock, PlanContext, Planner, PlannerTimeout, PlannerUnavailable
 from docqa_ai.providers.tokens import estimate_tokens
@@ -75,8 +74,6 @@ from docqa_ai.tools.web.toolset import WebToolset
 
 LOGGER = logging.getLogger(__name__)
 
-_INSUFFICIENT_ANSWER = "未能根据已授权资料生成可靠回答，请补充资料或缩小问题范围。"
-_MAX_ANSWER = 8000
 _MEMORY_ACK = "已记住这条信息，后续问答会把它作为参考；它不会改变工具与引用规则。"
 _MEMORY_EMPTY = "记忆内容为空，未写入。请在「记住：」之后补充要记忆的事实。"
 
@@ -118,17 +115,6 @@ class _StreamDepth:
 
     def observe_depth(self, current: int) -> None:
         self.max_depth = max(self.max_depth, current)
-
-
-def _audit_pii_block(collector: AuditCollector, categories: tuple[str, ...], count: int) -> None:
-    collector.add(
-        "PII_LEAK_BLOCKED",
-        "agent_service",
-        severity="ERROR",
-        piiCategories=list(categories),
-        piiCount=count,
-        maskingVersion=PII_VERSION,
-    )
 
 
 def _map_agent_error(
@@ -976,6 +962,7 @@ class AgentAskService:
                 chunk_index=chunk.chunk_index,
                 content=chunk.content,
                 score=chunk.score,
+                confidence=chunk.confidence,
             )
             for chunk in retrieved.chunks
             if chunk.document_id in scopes
@@ -1006,116 +993,18 @@ class AgentAskService:
         *,
         model: str,
     ) -> AgentAskResponse:
-        scopes = {scope.document_id for scope in request.document_scopes}
-        block_map = {block.index: block for block in blocks}
-        citations: list[Citation] = []
-        cited_scores: list[float] = []
-        if not result.budget_exhausted:
-            for index in result.citation_indexes:
-                block = block_map.get(index)
-                if block is None or block.document_id not in scopes:
-                    continue
-                if any(
-                    citation.document_id == block.document_id and citation.chunk_index == block.chunk_index
-                    for citation in citations
-                ):
-                    continue
-                citations.append(
-                    Citation(
-                        document_id=block.document_id,
-                        chunk_index=block.chunk_index,
-                        score=block.score,
-                        snippet=block.content[:200],
-                    )
-                )
-                cited_scores.append(block.score)
-        answer = result.answer.strip() or _INSUFFICIENT_ANSWER
-        if result.pending_approval:
-            answer = "等待人工审批：工具调用已挂起，请在会话页批准或拒绝后继续。"
-        output_check = mask_text(answer)
-        if output_check.count:
-            collector.add(
-                "PII_MASKED_IN_OUTPUT",
-                "agent_service",
-                severity="WARN",
-                piiCategories=list(output_check.categories),
-                piiCount=output_check.count,
-                maskingVersion=PII_VERSION,
-            )
-            answer = output_check.masked.strip() or _INSUFFICIENT_ANSWER
-        if mask_text(answer).count:
-            self._audit_pii_block(collector, output_check.categories, output_check.count)
-            raise pii_blocked(audit_events=collector.events(), trace_id=request.trace_id)
-        answer = answer[: _MAX_ANSWER - 1].strip() or _INSUFFICIENT_ANSWER
-        confidence = max(cited_scores) if cited_scores else 0.0
-        confidence = max(0.0, min(1.0, confidence))
-        clamped_tokens = min(max(0, snapshot.tokens_used), request.token_budget, snapshot.token_budget)
-        clamped_tools = min(max(0, snapshot.tool_calls_made), request.max_tool_calls)
-        clamped_rounds = min(max(0, snapshot.rounds_used), request.max_rounds)
-        low_evidence = not citations or confidence < self._settings.low_confidence_threshold
-        refused = False
-        if result.pending_approval:
-            budget_status = "PENDING_APPROVAL"
-        elif result.budget_exhausted:
-            budget_status = "BUDGET_EXHAUSTED"
-        elif result.refused or (low_evidence and not result.synthetic and not result.tool_executions):
-            # 拒答是行为而不是标签：证据不足时清空引用、改用固定拒答文案，不再照常返回答案。
-            # 系统合成响应（记忆确认）与携带工具观测的 baseline 回答不参与低置信拒答。
-            refused = True
-            answer = result.answer.strip() if result.refused and result.answer.strip() else _INSUFFICIENT_ANSWER
-            citations = []
-            budget_status = "LOW_CONFIDENCE"
-        elif low_evidence:
-            budget_status = "LOW_CONFIDENCE"
-        else:
-            budget_status = "OK"
-        for execution in result.tool_executions:
-            collector.add(
-                "TOOL_EXECUTED",
-                "agent_graph",
-                severity="INFO" if execution.success else "WARN",
-                toolName=execution.tool_name,
-                toolSource=execution.source,
-            )
-            if execution.masked_count:
-                collector.add(
-                    "PII_MASKED_IN_TOOL",
-                    "agent_graph",
-                    severity="WARN",
-                    piiCategories=list(execution.pii_categories),
-                    piiCount=execution.masked_count,
-                    maskingVersion=PII_VERSION,
-                )
-        duration_ms = int((time.monotonic() - started) * 1000)
-        completion_payload: dict[str, object] = {
-            "durationMs": duration_ms,
-            "tokenCount": clamped_tokens,
-            "chunkCount": len(blocks),
-            "confidence": confidence,
-            "budgetStatus": budget_status,
-            "model": model,
-            "historyTruncated": history_truncated,
-        }
-        if clamped_rounds:
-            completion_payload["round"] = min(3, max(1, clamped_rounds))
-        if blocks:
-            completion_payload["topScore"] = blocks[0].score
-        collector.add("AGENT_COMPLETED", "agent_service", **completion_payload)
-        ensure_at_least_one(collector, AGT_UPSTREAM_001)
-        return AgentAskResponse(
-            protocol_version=PROTOCOL_VERSION,
-            trace_id=request.trace_id,
-            answer=answer,
-            citations=citations[: self._settings.max_citations],
-            confidence=confidence,
-            budget_status=budget_status,
-            refused=refused,
-            pending_approval=(PendingApproval(**result.pending_approval) if result.pending_approval else None),
-            token_used=clamped_tokens,
-            tool_calls_made=clamped_tools,
-            rounds_used=clamped_rounds,
-            audit_events=collector.events(),
-            finished_at=self._clock(),
+        """响应装配已拆至 agent/response.py（引用筛选/置信度/拒答语义），此处只注入 settings/clock."""
+        return build_agent_response(
+            request=request,
+            result=result,
+            snapshot=snapshot,
+            blocks=blocks,
+            history_truncated=history_truncated,
+            collector=collector,
+            started=started,
+            model=model,
+            settings=self._settings,
+            clock=self._clock,
         )
 
     @staticmethod

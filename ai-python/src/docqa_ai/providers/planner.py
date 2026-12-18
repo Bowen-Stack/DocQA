@@ -112,6 +112,8 @@ class ContextBlock:
     chunk_index: int
     content: str
     score: float
+    # 证据置信度（与 score 解耦）；None 时消费端回退用 score。
+    confidence: float | None = None
 
 
 @dataclass(frozen=True)

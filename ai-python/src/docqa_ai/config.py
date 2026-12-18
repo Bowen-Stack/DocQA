@@ -325,6 +325,11 @@ class Settings(BaseSettings):
     # 用 SecretStr 避免出现在日志与 redacted_summary。
     internal_token: SecretStr = SecretStr("")
 
+    # 多副本生产部署建议开启。Redis 故障时若为 False（默认）会退化到
+    # 进程内 nonce 去重（仅保护单实例，WARN 日志）；为 True 时直接拒绝带签名的
+    # 请求（HTTP 503），宁可短时不可用也不放宽 60s 防重放窗口。
+    internal_nonce_fail_closed: bool = False
+
     @model_validator(mode="after")
     def validate_consistency(self) -> Settings:
         if self.chunk_overlap_chars >= self.chunk_size_chars:

@@ -31,6 +31,7 @@ from docqa_ai.rag.service import (
     RetrievalService,
     RetrievalUnavailable,
     lexical_coverage,
+    lexical_evidence_confidence,
     reciprocal_rank_fusion,
 )
 from docqa_ai.tracing import build_tracing
@@ -194,6 +195,25 @@ async def test_lexical_only_chunk_enters_the_result_with_a_zero_score() -> None:
     scores = {chunk.chunk_index: chunk.score for chunk in result.chunks}
     assert scores[3] == 0.0
     assert result.top_score == 0.9
+
+
+async def test_lexical_only_chunk_confidence_uses_coverage_and_rank_model() -> None:
+    """score 保持 0.0，但证据置信度由查询短语覆盖率 × 名次衰减给出。"""
+
+    vector = RecordingVectorRepository([vector_hit(0, "学习很要紧", 0.95)])
+    lexical = RecordingLexicalRepository([lexical_hit(3, "学习方法说明")])
+    result = await service(vector, lexical).retrieve("学习方法", [scope()])
+    by_index = {chunk.chunk_index: chunk for chunk in result.chunks}
+    # 覆盖 "学习"/"习方"/"方法" 全部 3 个短语（rank=1）→ 置信度 1.0
+    assert by_index[3].score == 0.0
+    assert by_index[3].confidence == pytest.approx(1.0)
+    # 向量命中块置信度就是余弦相似度
+    assert by_index[0].confidence == pytest.approx(0.95)
+    assert result.top_score == 0.95
+    # 覆盖率 0 的纯邻接假阳性 → 置信度 0.0
+    assert lexical_evidence_confidence("词法块0", ("学习", "习方", "方法"), 1) == 0.0
+    # 名次越靠后衰减越明显
+    assert lexical_evidence_confidence("学习方法说明", ("学习", "习方", "方法"), 2) == pytest.approx(1 / 1.1)
 
 
 async def test_fusion_ranks_by_rrf_then_coverage_rerank_can_move_a_lexical_only_chunk_first() -> None:

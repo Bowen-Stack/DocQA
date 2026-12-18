@@ -775,6 +775,18 @@ def gate_violations(payload: dict[str, Any], gates: dict[str, Any]) -> list[str]
 # ---------------------------------------------------------------------------
 
 
+def _run_async(coro: Any) -> Any:
+    """Windows 上 psycopg 异步连接必须跑在 SelectorEventLoop（默认 Proactor 会直接拒绝）。
+
+    与 closed_loop._run_async 同口径：Linux/WSL 行为不变，CLI 入口不再因平台差异直接崩。
+    """
+    if sys.platform == "win32":
+        if sys.version_info >= (3, 12):
+            return asyncio.run(coro, loop_factory=asyncio.SelectorEventLoop)
+        asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())  # type: ignore[attr-defined]
+    return asyncio.run(coro)
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="docqa_ai.eval.live", description="真实 PG 混合检索评测")
     parser.add_argument("--catalog", type=Path, default=CATALOG_PATH)
@@ -791,7 +803,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         print("需要 DOCQA_EVAL_PG_DSN（真实 PG 连接串）", file=sys.stderr)
         return 2
 
-    payload = asyncio.run(
+    payload = _run_async(
         run_live(
             dsn=dsn,
             top_k=args.top_k,

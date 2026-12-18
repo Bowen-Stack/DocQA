@@ -217,7 +217,10 @@ def test_repositories_share_one_connection_provider() -> None:
 
 def test_pool_factory_is_wired_into_both_process_entrypoints() -> None:
     pg_source = (ROOT / "src/docqa_ai/rag/pg_connection.py").read_text(encoding="utf-8")
-    api_source = (ROOT / "src/docqa_ai/api/main.py").read_text(encoding="utf-8")
+    # API 进程组合根：入口 main.py + 拆分后的组合根工厂 wiring.py 共同构成 api 源
+    api_source = (ROOT / "src/docqa_ai/api/main.py").read_text(encoding="utf-8") + (
+        ROOT / "src/docqa_ai/api/wiring.py"
+    ).read_text(encoding="utf-8")
     worker_source = (ROOT / "src/docqa_ai/parse_worker/worker.py").read_text(encoding="utf-8")
     assert "pool=open_pool(" in pg_source
     assert "build_pg_provider(" in api_source

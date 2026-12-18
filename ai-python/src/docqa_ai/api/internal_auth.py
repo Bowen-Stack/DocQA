@@ -33,6 +33,10 @@ class HmacVersionError(ValueError):
     """网关与数据面的 HMAC 版本无法协商。"""
 
 
+class NonceStoreUnavailable(RuntimeError):
+    """nonce 存储不可用且配置了 fail-closed（拒绝而不是退化到进程内去重）。"""
+
+
 class NonceStore(Protocol):
     """原子占位：返回 True 表示首次见到该 nonce，False 表示已存在（重复/重放）。"""
 
@@ -74,12 +78,26 @@ class RedisNonceStore:
     两种入口共用同一个 fallback，因此一次故障后重放检查仍有进程内连续性。
     """
 
-    def __init__(self, client: object, *, key_prefix: str = "docqa:internal:nonce:") -> None:
+    def __init__(
+        self,
+        client: object,
+        *,
+        key_prefix: str = "docqa:internal:nonce:",
+        fail_closed: bool = False,
+    ) -> None:
         self._client = client
         self._prefix = key_prefix
+        self._fail_closed = fail_closed
         self._fallback = InProcessNonceStore()
 
     def _degrade(self, nonce: str, ttl_s: float, error: Exception) -> bool:
+        if self._fail_closed:
+            # 多副本部署：Redis 不可用时拒绝签名请求，避免退化到单实例去重后重放窗口打开。
+            LOGGER.error(
+                "Redis nonce store unavailable and fail-closed is enabled: %s",
+                type(error).__name__,
+            )
+            raise NonceStoreUnavailable("internal nonce store unavailable")
         LOGGER.warning(
             "Redis nonce store unavailable; using in-process nonce store: %s",
             type(error).__name__,
