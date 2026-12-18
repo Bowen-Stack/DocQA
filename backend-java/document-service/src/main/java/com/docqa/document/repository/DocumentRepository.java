@@ -38,9 +38,11 @@ public interface DocumentRepository {
 
     int markFailed(UUID tenantId, UUID id, String errorCode, String errorMessage);
 
+    int markFailedIfRetryCount(UUID tenantId, UUID id, String errorCode, String errorMessage, int expectedRetryCount);
+
     int markDead(UUID tenantId, UUID id, String errorCode, String errorMessage);
 
-    int incrementRetryAndMarkParsing(UUID tenantId, UUID id, Instant now);
+    int incrementRetryAndMarkParsing(UUID tenantId, UUID id, int expectedRetryCount, Instant now);
 
     int updateTitle(UUID tenantId, UUID id, UUID userId, String title);
 

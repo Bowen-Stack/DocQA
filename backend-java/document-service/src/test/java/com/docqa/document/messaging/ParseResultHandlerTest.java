@@ -5,8 +5,11 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -31,6 +34,13 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -164,6 +174,35 @@ class ParseResultHandlerTest {
     }
 
     @Test
+    void completedEventEnqueuesOldVersionCleanupBeforeTransactionCommits() throws Exception {
+        DocumentRow rebuilding = row(DocumentStatus.INDEXED, 0, "v1", "v2", null);
+        givenDocument(rebuilding);
+        when(documentRepository.promotePendingIndexVersion(TENANT_ID, DOCUMENT_ID, "v2", null, NOW)).thenReturn(1);
+        AtomicBoolean transactionOpen = new AtomicBoolean();
+        doAnswer(invocation -> {
+            transactionOpen.set(true);
+            try {
+                return ((Supplier<?>) invocation.getArgument(0)).get();
+            } finally {
+                // execute 返回即代表业务事务已提交；提交后的首次发布失败不能再丢失 outbox。
+                transactionOpen.set(false);
+            }
+        }).when(transactionRunner).execute(any());
+        doAnswer(invocation -> {
+            assertThat(transactionOpen)
+                    .as("提版本、删旧 chunk 与 outbox 入队必须处在同一事务，消除提交后入队前崩溃窗口")
+                    .isTrue();
+            return null;
+        }).when(cleanupTasks).enqueue(TENANT_ID, DOCUMENT_ID, USER_ID, "v1", "DELETE_VERSION", NOW);
+        doThrow(new IllegalStateException("commit succeeded; publisher unavailable"))
+                .when(documentEventPublisher).publishVectorChangeRequested(any());
+
+        handler.handleCompleted(MESSAGE_ID, bytes(completed("v2", null, chunk(0))));
+
+        verify(cleanupTasks).enqueue(TENANT_ID, DOCUMENT_ID, USER_ID, "v1", "DELETE_VERSION", NOW);
+    }
+
+    @Test
     void completedEventForASoftDeletedDocumentIsDroppedWithoutAnyWrite() throws Exception {
         givenDocument(row(DocumentStatus.INDEXED, 0, "v1", null, NOW));
 
@@ -217,8 +256,20 @@ class ParseResultHandlerTest {
 
         verify(documentRepository).abortReindex(TENANT_ID, DOCUMENT_ID, "v2", "DOC-PARSE-001", REBUILD_FAILURE_MESSAGE);
         verify(documentRepository, never()).markFailed(eq(TENANT_ID), any(), anyString(), anyString());
-        verify(documentRepository, never()).incrementRetryAndMarkParsing(eq(TENANT_ID), any(), any());
+        verify(documentRepository, never()).incrementRetryAndMarkParsing(eq(TENANT_ID), any(), anyInt(), any());
         verify(documentEventPublisher, never()).publishParseRequested(any(ParseRequestedEvent.class), anyInt());
+    }
+
+    @Test
+    void failedEventFromAnotherRetryGenerationIsDropped() throws Exception {
+        givenDocument(document(DocumentStatus.PARSING, 1));
+
+        handler.handleFailed(MESSAGE_ID, bytes(failed("v1", "COM-INTERNAL-001", "stale failure", true, 0)));
+
+        verify(documentRepository, never()).incrementRetryAndMarkParsing(eq(TENANT_ID), any(), anyInt(), any());
+        verify(documentRepository, never()).markFailed(eq(TENANT_ID), any(), anyString(), anyString());
+        verify(documentEventPublisher, never()).publishParseRequested(any(ParseRequestedEvent.class), anyInt());
+        verifyProcessedMarker("parse.failed");
     }
 
     @Test
@@ -227,7 +278,7 @@ class ParseResultHandlerTest {
         // applyIndexed / retry 判定读到的最新行
         when(documentRepository.findById(TENANT_ID, DOCUMENT_ID))
                 .thenReturn(Optional.of(document(DocumentStatus.PARSING, 1)));
-        when(documentRepository.incrementRetryAndMarkParsing(TENANT_ID, DOCUMENT_ID, NOW)).thenReturn(1);
+        when(documentRepository.incrementRetryAndMarkParsing(TENANT_ID, DOCUMENT_ID, 0, NOW)).thenReturn(1);
 
         handler.handleFailed(MESSAGE_ID, bytes(failed("v1", "DOC-VALIDATION-003", "encrypted", true)));
 
@@ -236,11 +287,44 @@ class ParseResultHandlerTest {
     }
 
     @Test
+    void twoConcurrentFailuresForTheSameRetryGenerationOnlyScheduleOneRetry() throws Exception {
+        DocumentRow parsing = document(DocumentStatus.PARSING, 0);
+        CyclicBarrier bothReadRetryZero = new CyclicBarrier(2);
+        AtomicInteger currentRetry = new AtomicInteger();
+        when(documentRepository.findTenantDocumentById(DOCUMENT_ID)).thenAnswer(invocation -> {
+            Optional<TenantDocument> found = Optional.of(new TenantDocument(TENANT_ID, parsing));
+            bothReadRetryZero.await(5, TimeUnit.SECONDS);
+            return found;
+        });
+        when(documentRepository.findById(TENANT_ID, DOCUMENT_ID)).thenAnswer(invocation ->
+                Optional.of(document(DocumentStatus.PARSING, currentRetry.get())));
+        // 与生产 SQL 相同：只有 retry_count 仍等于事件携带的 0 才能推进到 1。
+        when(documentRepository.incrementRetryAndMarkParsing(TENANT_ID, DOCUMENT_ID, 0, NOW))
+                .thenAnswer(invocation -> currentRetry.compareAndSet(0, 1) ? 1 : 0);
+
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+        try {
+            Future<?> first = executor.submit(() -> handler.handleFailed(
+                    "failed-concurrent-1", uncheckedBytes(failed("v1", "COM-INTERNAL-001", "first", true, 0))));
+            Future<?> second = executor.submit(() -> handler.handleFailed(
+                    "failed-concurrent-2", uncheckedBytes(failed("v1", "COM-INTERNAL-001", "second", true, 0))));
+            first.get(10, TimeUnit.SECONDS);
+            second.get(10, TimeUnit.SECONDS);
+        } finally {
+            executor.shutdownNow();
+        }
+
+        assertThat(currentRetry).hasValue(1);
+        verify(documentRepository, times(2)).incrementRetryAndMarkParsing(TENANT_ID, DOCUMENT_ID, 0, NOW);
+        verify(documentEventPublisher, times(1)).publishParseRequested(any(ParseRequestedEvent.class), eq(4));
+    }
+
+    @Test
     void exhaustedRetryMarksDocumentDead() throws Exception {
         givenDocument(document(DocumentStatus.PARSING, 3));
-        when(documentRepository.incrementRetryAndMarkParsing(TENANT_ID, DOCUMENT_ID, NOW)).thenReturn(0);
+        when(documentRepository.incrementRetryAndMarkParsing(TENANT_ID, DOCUMENT_ID, 3, NOW)).thenReturn(0);
 
-        handler.handleFailed(MESSAGE_ID, bytes(failed("v1", "COM-INTERNAL-001", "parser failed", true)));
+        handler.handleFailed(MESSAGE_ID, bytes(failed("v1", "COM-INTERNAL-001", "parser failed", true, 3)));
 
         verify(documentRepository).markDead(eq(TENANT_ID), eq(DOCUMENT_ID), eq("COM-INTERNAL-001"), anyString());
         verify(documentEventPublisher, never()).publishParseRequested(any(ParseRequestedEvent.class), anyInt());
@@ -249,22 +333,25 @@ class ParseResultHandlerTest {
     @Test
     void permanentFailureMarksFailedWithoutRetry() throws Exception {
         givenDocument(document(DocumentStatus.PARSING, 0));
-        when(documentRepository.markFailed(TENANT_ID, DOCUMENT_ID, "DOC-VALIDATION-003", "encrypted")).thenReturn(1);
+        when(documentRepository.markFailedIfRetryCount(TENANT_ID, DOCUMENT_ID, "DOC-VALIDATION-003", "encrypted", 0)).thenReturn(1);
 
         handler.handleFailed(MESSAGE_ID, bytes(failed("v1", "DOC-VALIDATION-003", "encrypted", false)));
 
-        verify(documentRepository).markFailed(TENANT_ID, DOCUMENT_ID, "DOC-VALIDATION-003", "encrypted");
+        verify(documentRepository).markFailedIfRetryCount(
+                TENANT_ID, DOCUMENT_ID, "DOC-VALIDATION-003", "encrypted", 0);
         verify(documentEventPublisher, never()).publishParseRequested(any(ParseRequestedEvent.class));
     }
 
     @Test
     void unrecognisedErrorCodeFallsBackToTheInternalCode() throws Exception {
         givenDocument(document(DocumentStatus.PARSING, 0));
-        when(documentRepository.markFailed(TENANT_ID, DOCUMENT_ID, "COM-INTERNAL-001", "解析失败，请稍后重试。")).thenReturn(1);
+        when(documentRepository.markFailedIfRetryCount(
+                TENANT_ID, DOCUMENT_ID, "COM-INTERNAL-001", "解析失败，请稍后重试。", 0)).thenReturn(1);
 
         handler.handleFailed(MESSAGE_ID, bytes(failed("v1", "lowercase code", null, false)));
 
-        verify(documentRepository).markFailed(TENANT_ID, DOCUMENT_ID, "COM-INTERNAL-001", "解析失败，请稍后重试。");
+        verify(documentRepository).markFailedIfRetryCount(
+                TENANT_ID, DOCUMENT_ID, "COM-INTERNAL-001", "解析失败，请稍后重试。", 0);
     }
 
     @Test
@@ -317,6 +404,14 @@ class ParseResultHandlerTest {
         return objectMapper.writeValueAsBytes(event);
     }
 
+    private byte[] uncheckedBytes(Object event) {
+        try {
+            return bytes(event);
+        } catch (Exception ex) {
+            throw new IllegalStateException(ex);
+        }
+    }
+
     private static ParseCompletedEvent completed(String indexVersion, Long vectorRows, ParsedChunk... chunks) {
         return new ParseCompletedEvent(
                 UUID.randomUUID(),
@@ -331,8 +426,14 @@ class ParseResultHandlerTest {
 
     private static ParseFailedEvent failed(String indexVersion, String errorCode, String errorMessage,
             boolean retryable) {
+        return failed(indexVersion, errorCode, errorMessage, retryable, 0);
+    }
+
+    private static ParseFailedEvent failed(String indexVersion, String errorCode, String errorMessage,
+            boolean retryable, int retryCount) {
         return new ParseFailedEvent(
-                UUID.randomUUID(), TRACE_ID, DOCUMENT_ID, indexVersion, errorCode, errorMessage, retryable, NOW);
+                UUID.randomUUID(), TRACE_ID, DOCUMENT_ID, indexVersion, errorCode, errorMessage,
+                retryCount, retryable, NOW);
     }
 
     private static ParsedChunk chunk(int index) {

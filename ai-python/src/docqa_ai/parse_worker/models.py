@@ -98,6 +98,7 @@ class ParseFailedEvent(_EventModel):
     index_version: str = Field(alias="indexVersion", min_length=1, max_length=32)
     error_code: str = Field(alias="errorCode", pattern=ERROR_CODE_PATTERN)
     error_message: str = Field(alias="errorMessage", min_length=1, max_length=200)
+    retry_count: int = Field(alias="retryCount", ge=0, le=1000)
     retryable: bool
     occurred_at: datetime = Field(alias="occurredAt")
 

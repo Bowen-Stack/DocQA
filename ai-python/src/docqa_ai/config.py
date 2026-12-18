@@ -224,6 +224,8 @@ class Settings(BaseSettings):
     )
     pg_table: str = Field(default=OFFLINE_VECTOR_TABLE, pattern=r"^[a-z][a-z0-9_]{0,63}$")
     pg_connect_timeout_s: int = Field(default=3, ge=1, le=30)
+    # 每次向量查询都在同一连接会话设置 HNSW 搜索广度，避免依赖数据库/角色默认值。
+    pg_hnsw_ef_search: int = Field(default=80, ge=1, le=10000)
 
     # LangGraph checkpoint 持久化与断点续跑。默认关闭：不构造 saver、不写任何 checkpoint 表，
     # 行为与改动前逐字节一致。checkpoint_dsn 为空时回退 pg_dsn（同库 public schema，不新建库）。
@@ -284,6 +286,8 @@ class Settings(BaseSettings):
 
     chunk_size_chars: int = Field(default=800, ge=100, le=4000)
     chunk_overlap_chars: int = Field(default=100, ge=0, le=1000)
+    # 默认 legacy 保证存量索引口径不变；semantic 采用标题/段落→句子→字符的层级边界。
+    chunk_strategy: Literal["legacy", "semantic"] = "legacy"
     embedding_batch_size: int = Field(default=32, ge=1, le=128)
 
     otel_enabled: bool = False

@@ -7,8 +7,8 @@
 执行顺序（runbook，顺序错会让新写入直接失败）：
   1. 先部署「写侧强制 tenant_id」的代码，让所有新写入都带真实租户；
   2. 从控制面导出 documentId → tenantId 映射，用默认 dry-run 出报表；
-  3. 确认 unresolved 为空后执行 ``--apply``；
-  4. 执行 ``migrations/005_drop_tenant_default.sql`` 去掉默认值。
+  3. 确认 unresolved 为空后执行 ``--apply``；工具会在**同一事务**完成 UPDATE、去默认值与 NOT NULL 收紧；
+  4. 幂等重放 ``migrations/006_tenant_backfill_finalize.sql`` 做收尾校验（正常启动脚本会自动执行）。
 
 用法：
   python -m docqa_ai.maintenance.backfill_tenant_id --mapping tenants.json
@@ -77,6 +77,18 @@ def scan_sql(table: str) -> str:
     if table not in VECTOR_TABLES:
         raise BackfillError(f"unexpected table: {table}")
     return f"SELECT document_id, COUNT(*) FROM {table} WHERE tenant_id = '' GROUP BY document_id ORDER BY document_id"
+
+
+def finalize_statements() -> tuple[str, ...]:
+    """回填与约束收紧同事务，消除 UPDATE 成功但忘跑 005 的中间态。"""
+    return tuple(
+        statement
+        for table in VECTOR_TABLES
+        for statement in (
+            f"ALTER TABLE {table} ALTER COLUMN tenant_id DROP DEFAULT",
+            f"ALTER TABLE {table} ALTER COLUMN tenant_id SET NOT NULL",
+        )
+    )
 
 
 def build_plan(
@@ -149,8 +161,11 @@ def run(
             for tenant, document_id, _count in plan.updates:
                 cursor.execute(update_sql(plan.table), (tenant, document_id))
                 applied += 1
+        for statement in finalize_statements():
+            cursor.execute(statement)
     connection.commit()
     report["appliedUpdates"] = applied
+    report["constraintsFinalized"] = True
     return report
 
 

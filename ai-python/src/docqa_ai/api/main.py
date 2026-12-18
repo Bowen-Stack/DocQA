@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import hmac
+import ipaddress
 import json
 import logging
 import os
@@ -28,8 +29,16 @@ from redis.asyncio import Redis
 
 from docqa_ai.agent.checkpoint import build_checkpointer, setup_checkpointer
 from docqa_ai.agent.service import AgentAskService, AskStreamEvent
-from docqa_ai.api.internal_auth import NONCE_HEADER, SIGNATURE_HEADER, TIMESTAMP_HEADER, RedisNonceStore
-from docqa_ai.api.internal_auth import verify as verify_internal_signature
+from docqa_ai.api.internal_auth import (
+    HMAC_VERSION_HEADER,
+    NONCE_HEADER,
+    SIGNATURE_HEADER,
+    TIMESTAMP_HEADER,
+    HmacVersionError,
+    InProcessNonceStore,
+    RedisNonceStore,
+)
+from docqa_ai.api.internal_auth import verify_async as verify_internal_signature
 from docqa_ai.business_metrics import BusinessMetrics
 from docqa_ai.config import Settings
 from docqa_ai.governance.budget import Deadline, RedisBudgetStore
@@ -122,8 +131,36 @@ def _runs_in_production() -> bool:
 
 
 def _binds_non_loopback(host: str) -> bool:
-    """监听地址是否对非本机开放。'' 与通配地址都视为开放。"""
-    return host.strip().lower() in {"", "0.0.0.0", "::", "[::]"}
+    """监听地址是否对非本机开放；通配、主机名与非回环 IP 都按开放处理。"""
+    normalized = host.strip().lower()
+    if normalized in {"", "0.0.0.0", "::", "[::]"}:
+        return True
+    if normalized == "localhost":
+        return False
+    try:
+        return not ipaddress.ip_address(normalized.strip("[]")).is_loopback
+    except ValueError:
+        # 无法证明是回环的主机名一律按非回环处理，避免 dev 守卫被拼写变体绕过。
+        return True
+
+
+def _startup_guard_error(settings: Settings, *, production: bool) -> str | None:
+    """唯一 bind/凭据守卫：create_app、main 与实际 uvicorn 启动共用。"""
+    has_credential = bool(
+        settings.internal_token.get_secret_value() or settings.internal_hmac_secret.get_secret_value()
+    )
+    if production and not has_credential:
+        return (
+            "DOCQA_AI_INTERNAL_TOKEN or DOCQA_AI_INTERNAL_HMAC_SECRET must be configured "
+            "in production: the data plane otherwise accepts unauthenticated identity fields"
+        )
+    if not has_credential and _binds_non_loopback(settings.api_host) and not settings.allow_anonymous_api:
+        return (
+            "data plane would listen on a non-loopback address without any internal "
+            "credential; configure DOCQA_AI_INTERNAL_TOKEN (or HMAC secret), or set "
+            "DOCQA_AI_ALLOW_ANONYMOUS_API=true explicitly to opt in"
+        )
+    return None
 
 
 def _payload_too_large() -> AgentError:
@@ -169,6 +206,7 @@ def build_repositories(
             settings.pg_connect_timeout_s,
             settings.embedding_dimensions,
             connection_provider=provider,
+            hnsw_ef_search=settings.pg_hnsw_ef_search,
         ),
         PgLexicalRepository(
             settings.pg_dsn,
@@ -476,33 +514,14 @@ def create_app(
     span_exporter: SpanExporter | None = None,
     business_metrics: BusinessMetrics | None = None,
 ) -> FastAPI:
-    # 显式注入 settings 的是测试/嵌入式调用方，由调用方负责配置；生产入口必须走无参 create_app()。
+    # 显式 settings 不再绕过 bind 守卫：嵌入式/测试调用同样不能意外把无凭据
+    # 数据面绑到非回环地址。无参入口保留「未声明 dev 即生产」的默认最严判据。
     explicit_settings = settings is not None
     settings = settings or Settings()
     expected_token = settings.internal_token.get_secret_value()
     hmac_secret = settings.internal_hmac_secret.get_secret_value()
-    startup_guard_error: str | None = None
-    if not explicit_settings and _runs_in_production() and not (expected_token or hmac_secret):
-        startup_guard_error = (
-            "DOCQA_AI_INTERNAL_TOKEN or DOCQA_AI_INTERNAL_HMAC_SECRET must be configured "
-            "in production: the data plane otherwise accepts unauthenticated identity fields"
-        )
-    # dev 模式默认只监听 loopback；若有人显式放宽到 0.0.0.0 又不配任何凭据，
-    # 数据面就会把请求体里的 userId/tenantId 当成可信身份——必须在启动期挡住，
-    # 除非部署者显式声明 allow_anonymous_api=true 承担这个风险。
-    if (
-        not explicit_settings
-        and startup_guard_error is None
-        and not expected_token
-        and not hmac_secret
-        and _binds_non_loopback(settings.api_host)
-        and not settings.allow_anonymous_api
-    ):
-        startup_guard_error = (
-            "data plane would listen on a non-loopback address without any internal "
-            "credential; configure DOCQA_AI_INTERNAL_TOKEN (or HMAC secret), or set "
-            "DOCQA_AI_ALLOW_ANONYMOUS_API=true explicitly to opt in"
-        )
+    production = settings.environment == "prod" if explicit_settings else _runs_in_production()
+    startup_guard_error = _startup_guard_error(settings, production=production)
     if tracer is None:
         tracer, tracer_provider = build_tracing(settings, exporter=span_exporter)
     metrics, meter_provider = build_metrics(settings)
@@ -546,6 +565,9 @@ def create_app(
             )
             app.state.agent_service = service
             app.state.redis_client = redis_client
+            # Redis 是运行期默认 nonce store；实例只建一次，故障降级也共享同一个
+            # 进程内 fallback，避免每请求重建导致重放记忆丢失。
+            app.state.nonce_store = RedisNonceStore(redis_client)
             # 账本上限先发布，管理面启动后立刻能读到 `limitsKnown=true`；
             # 失败只降级回显，不阻断启动（见 `publish_experiment_limits`）。
             await service.publish_experiment_limits()
@@ -576,6 +598,7 @@ def create_app(
     app.state.agent_service = agent_service
     app.state.owns_service = agent_service is None
     app.state.redis_client = None
+    app.state.nonce_store = InProcessNonceStore()
     app.state.tracer = tracer
     app.state.tracer_provider = tracer_provider
     app.state.metrics = metrics
@@ -610,20 +633,30 @@ def create_app(
                         status_code=413,
                         content={"code": "AGT-AUTH-002", "detail": "signed body too large"},
                     )
-                # 多副本防重放：nonce 占位走 Redis（lifespan 启动后可用）；显式注入 settings 的
-                # 测试/嵌入式场景没有 redis 时回退进程内实现。
-                redis_client = getattr(request.app.state, "redis_client", None)
-                if not verify_internal_signature(
-                    hmac_secret,
-                    request.method,
-                    path,
-                    body,
-                    request.headers.get(TIMESTAMP_HEADER, ""),
-                    request.headers.get(SIGNATURE_HEADER, ""),
-                    request.headers.get(NONCE_HEADER, ""),
-                    query=request.url.query,
-                    nonce_store=RedisNonceStore(redis_client) if redis_client is not None else None,
-                ):
+                # 多副本防重放默认走 Redis；无 Redis 的嵌入式/测试场景使用应用级
+                # InProcessNonceStore。Redis 故障由 store 降级并记录 WARN。
+                try:
+                    verified = await verify_internal_signature(
+                        hmac_secret,
+                        request.method,
+                        path,
+                        body,
+                        request.headers.get(TIMESTAMP_HEADER, ""),
+                        request.headers.get(SIGNATURE_HEADER, ""),
+                        request.headers.get(NONCE_HEADER, ""),
+                        query=request.url.query,
+                        nonce_store=request.app.state.nonce_store,
+                        version=request.headers.get(HMAC_VERSION_HEADER),
+                    )
+                except HmacVersionError:
+                    return JSONResponse(
+                        status_code=400,
+                        content={
+                            "code": "AGT-AUTH-003",
+                            "detail": "unsupported X-DocQA-HMAC-Version; expected 1 or 1.1",
+                        },
+                    )
+                if not verified:
                     return JSONResponse(
                         status_code=401,
                         content={"code": "AGT-AUTH-002", "detail": "internal signature missing or invalid"},
@@ -923,27 +956,29 @@ app = create_app()
 def main() -> None:
     settings = Settings()
     configure_logging(settings.log_level, settings.service_name)
-    if _runs_in_production() and not (
-        settings.internal_token.get_secret_value() or settings.internal_hmac_secret.get_secret_value()
-    ):
-        raise RuntimeError(
-            "DOCQA_AI_INTERNAL_TOKEN or DOCQA_AI_INTERNAL_HMAC_SECRET must be configured "
-            "in production: the data plane otherwise accepts unauthenticated identity fields"
-        )
+    guard_error = _startup_guard_error(settings, production=_runs_in_production())
+    if guard_error is not None:
+        raise RuntimeError(guard_error)
+    # main() 不再复用导入期创建的全局 app：同一份 Settings 同时决定中间件、
+    # 启动守卫和 uvicorn 真实 bind，避免环境/参数只改变其中一个面。
+    runtime_app = create_app(settings)
     if sys.platform == "win32":
         # uvicorn 在 Windows 上硬编码 ProactorEventLoop 并绕过全局策略，而 psycopg 异步连接
         # 会直接拒绝它，因此自建 Server 并用 Selector 循环驱动，否则 PGVector 检索恒定 503。
         asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
-    asyncio.run(_serve(settings))
+    asyncio.run(_serve(settings, runtime_app))
 
 
-async def _serve(settings: Settings) -> None:
-    """主业务端口 +（可选）独立内网 metrics 端口；后者只在 metrics_exposed=True 时监听。"""
+async def _serve(settings: Settings, runtime_app: FastAPI | None = None) -> None:
+    """主业务端口 +（可选）独立内网 metrics 端口；bind 与 app 配置同源。"""
+    runtime_app = runtime_app or create_app(settings)
+    if runtime_app.state.startup_guard_error is not None:
+        raise RuntimeError(runtime_app.state.startup_guard_error)
     servers: list[uvicorn.Server] = [
-        uvicorn.Server(uvicorn.Config(app, host=settings.api_host, port=settings.api_port, log_config=None))
+        uvicorn.Server(uvicorn.Config(runtime_app, host=settings.api_host, port=settings.api_port, log_config=None))
     ]
     if settings.metrics_exposed:
-        metrics_app = build_metrics_app(app.state.business_metrics)
+        metrics_app = build_metrics_app(runtime_app.state.business_metrics)
         servers.append(
             uvicorn.Server(
                 uvicorn.Config(

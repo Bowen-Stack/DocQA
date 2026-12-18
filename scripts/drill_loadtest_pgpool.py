@@ -32,6 +32,7 @@ import concurrent.futures
 import json
 import statistics
 import sys
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -112,22 +113,36 @@ def run_level(level: int, args: argparse.Namespace) -> dict:
     lat: list[float] = []
     errors = 0
     pg_peak = 0
-    pg_available = True
-    with concurrent.futures.ThreadPoolExecutor(max_workers=level) as pool:
-        while time.time() < deadline:
-            batch = [pool.submit(one_request, args.ask_url, body, headers, args.timeout)
-                     for _ in range(level)]
-            for fut in concurrent.futures.as_completed(batch):
-                ok, ms = fut.result()
-                lat.append(ms)
-                if not ok:
-                    errors += 1
+    pg_available = False
+    stop_sampling = threading.Event()
+    sampling_lock = threading.Lock()
+
+    def sample_while_requests_run() -> None:
+        # 旧实现等整批请求完成后才采样，测到的几乎恒为 0；独立线程让样本覆盖在途窗口。
+        nonlocal pg_peak, pg_available
+        while not stop_sampling.is_set():
             conn = sample_pg_connections(args.dsn)
-            if conn is None:
-                pg_available = False
-            else:
-                pg_peak = max(pg_peak, conn)
-            time.sleep(0.2)
+            with sampling_lock:
+                if conn is not None:
+                    pg_available = True
+                    pg_peak = max(pg_peak, conn)
+            stop_sampling.wait(0.05)
+
+    sampler = threading.Thread(target=sample_while_requests_run, name="pg-connection-sampler", daemon=True)
+    sampler.start()
+    try:
+        with concurrent.futures.ThreadPoolExecutor(max_workers=level) as pool:
+            while time.time() < deadline:
+                batch = [pool.submit(one_request, args.ask_url, body, headers, args.timeout)
+                         for _ in range(level)]
+                for fut in concurrent.futures.as_completed(batch):
+                    ok, ms = fut.result()
+                    lat.append(ms)
+                    if not ok:
+                        errors += 1
+    finally:
+        stop_sampling.set()
+        sampler.join(timeout=max(4.0, args.timeout + 1.0))
     total = len(lat) or 1
     row = {
         "concurrency": level,
@@ -136,11 +151,13 @@ def run_level(level: int, args: argparse.Namespace) -> dict:
         "p50_ms": percentile(lat, 0.50),
         "p95_ms": percentile(lat, 0.95),
         "p99_ms": percentile(lat, 0.99),
-        "throughput_rps": round(len(lat) / args.duration, 2),
+        "throughput_rps": round(len(lat) / args.duration, 2) if args.duration > 0 else 0.0,
         "pg_app_connections_peak": pg_peak if pg_available else None,
-        "pg_sampling": "ok" if pg_available else "SKIPPED: psycopg/DSN 不可用",
-        "pool_ceiling_assert": (pg_peak <= args.max_pg_connections) if pg_available else None,
-        "no_linear_growth_assert": (pg_peak < 2 * level) if pg_available else None,
+        "pg_sampling": "ok" if pg_available else "FAILED: 请求在途期间无有效 PG 样本",
+        # 采样不可用不是跳过：它无法证明池上限，必须计入失败而不是假通过。
+        "pool_ceiling_assert": (pg_peak <= args.max_pg_connections) if pg_available else False,
+        "no_linear_growth_assert": (pg_peak < 2 * level) if pg_available else False,
+        "traffic_assert": bool(lat),
     }
     return row
 
@@ -167,10 +184,11 @@ def run(args: argparse.Namespace) -> int:
         r.rows.append(row)
         print(" ", json.dumps(row, ensure_ascii=False))
     r.dump(args.report)
-    bad = [x for x in r.rows if x.get("pool_ceiling_assert") is False
-           or x.get("no_linear_growth_assert") is False or x["error_rate"] > 0.01]
+    bad = [x for x in r.rows if x.get("pool_ceiling_assert") is not True
+           or x.get("no_linear_growth_assert") is not True or not x.get("traffic_assert")
+           or x["error_rate"] > 0.01]
     print(f"\n真实执行骨架结果：{len(r.rows) - len(bad)}/{len(r.rows)} 级别通过"
-          f"（PG 采样不可用的级别需人工复核）")
+          f"（无有效 PG 样本或无请求流量的级别均判定失败）")
     return 1 if bad else 0
 
 

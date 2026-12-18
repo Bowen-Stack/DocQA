@@ -22,9 +22,9 @@ class HmacSignerTest {
     private static final long TIMESTAMP = 1_700_000_000L;
     private static final String NONCE = "nonce-fixed-001";
 
-    // 由 Python sign 计算的预期签名（HMAC-SHA256，hex；规范串含空 query 行）
+    // 由 Python sign(version="1.1") 计算的预期签名（首行协议版本 + 旧六行规范串）
     private static final String EXPECTED_SIGNATURE =
-            "a94840057c73547b05e41e5a920e52526f9c13767e19320e3cad3395aa4bea7f";
+            "26ba52ab807840eeef7005f124da9e236481e99a514779cdc2b95ac410a87c8d";
     private static final String MEMORIES_QUERY =
             "tenantId=00000000-0000-0000-0000-000000000001&userId=00000000-0000-0000-0000-000000000002";
 
@@ -42,7 +42,7 @@ class HmacSignerTest {
         HmacSigner.HmacHeaders headers = HmacSigner.sign(
                 SECRET, "GET", "/internal/memories", MEMORIES_QUERY, new byte[0], TIMESTAMP, "nonce-fixed-002");
         assertThat(headers.signature())
-                .isEqualTo("36e17733b8f05c331340c1650836195b18c5ad4f48312d60d3b1bd73bf9ef77d");
+                .isEqualTo("5becd33c8aa1ce1c7d3d8c261f32e65d3ec6be139b6f3010f9ee673c834eef55");
         HmacSigner.HmacHeaders tampered = HmacSigner.sign(
                 SECRET, "GET", "/internal/memories", MEMORIES_QUERY.replace("0002", "0003"),
                 new byte[0], TIMESTAMP, "nonce-fixed-002");
@@ -59,6 +59,28 @@ class HmacSignerTest {
         HmacSigner.HmacHeaders again =
                 HmacSigner.sign(SECRET, "GET", "/internal/memories", "", new byte[0], TIMESTAMP, NONCE);
         assertThat(again.signature()).isEqualTo(empty.signature());
+    }
+
+    @Test
+    void legacyVersionKeepsCompatibilityWindow() {
+        HmacSigner.HmacHeaders headers =
+                HmacSigner.sign(SECRET, METHOD, PATH, "", BODY, TIMESTAMP, NONCE, "1");
+        assertThat(headers.signature())
+                .isEqualTo("a94840057c73547b05e41e5a920e52526f9c13767e19320e3cad3395aa4bea7f");
+    }
+
+    @Test
+    void applyDeclaresCurrentProtocolVersion() {
+        org.springframework.http.HttpHeaders headers = new org.springframework.http.HttpHeaders();
+        HmacRequestSigner.apply(headers, SECRET, METHOD, PATH, "", BODY);
+        assertThat(headers.getFirst(HmacSigner.VERSION_HEADER)).isEqualTo("1.1");
+    }
+
+    @Test
+    void unknownVersionFailsFast() {
+        org.assertj.core.api.Assertions.assertThatIllegalArgumentException()
+                .isThrownBy(() -> HmacSigner.sign(SECRET, METHOD, PATH, "", BODY, TIMESTAMP, NONCE, "2.0"))
+                .withMessageContaining("Unsupported HMAC protocol version");
     }
 
     @Test

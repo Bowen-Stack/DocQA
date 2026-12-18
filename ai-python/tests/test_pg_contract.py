@@ -43,6 +43,7 @@ SCHEMA_MIGRATIONS = (
     "003_chunk_embedding_1024_text_embedding_v4.sql",  # 004 会同时改这张表
     "004_add_tenant_id.sql",
     "005_drop_tenant_default.sql",
+    "006_tenant_backfill_finalize.sql",
 )
 
 

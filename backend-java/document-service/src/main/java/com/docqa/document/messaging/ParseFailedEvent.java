@@ -10,6 +10,7 @@ public record ParseFailedEvent(
         String indexVersion,
         String errorCode,
         String errorMessage,
+        int retryCount,
         boolean retryable,
         Instant occurredAt) {
 }

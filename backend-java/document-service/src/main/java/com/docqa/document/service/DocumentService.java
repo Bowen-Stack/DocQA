@@ -518,9 +518,11 @@ public class DocumentService {
 
     private UploadInitResult initByMd5(UUID userId, UploadInitRequest request) {
         Optional<DocumentRow> existing = documentRepository.findByUserAndMd5(TenantContext.require(), userId, request.md5());
-        if (existing.isPresent()) {
+        if (existing.isPresent() && !existing.get().deleted()) {
             return handleExistingDocument(existing.get(), userId, request);
         }
+        // 软删除行只保留历史归属，不再占用本次上传的秒传/续传语义。
+        // V15 的 active_md5 唯一键允许同 MD5 新建一条活动文档，同时仍禁止两条活动行。
         return createNewDocument(userId, request);
     }
 
@@ -529,7 +531,8 @@ public class DocumentService {
             UUID userId,
             UploadInitRequest request) {
         if (document.deleted()) {
-            throw new BusinessException(ErrorCode.DOC_CONFLICT_001, "该文件此前已被删除，暂不能按原 MD5 秒传，请重新上传完整文件。");
+            // 防御并发删除后的旧读结果：与 initByMd5 一样按新文档重传，不复活旧 ID。
+            return createNewDocument(userId, request);
         }
         if (document.sizeBytes() != request.sizeBytes()) {
             throw new BusinessException(ErrorCode.DOC_CONFLICT_001, "同一 MD5 的文件大小不一致，请重新计算 MD5。");

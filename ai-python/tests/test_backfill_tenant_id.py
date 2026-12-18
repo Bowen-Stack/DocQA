@@ -9,6 +9,7 @@ from docqa_ai.maintenance.backfill_tenant_id import (
     VECTOR_TABLES,
     BackfillError,
     build_plan,
+    finalize_statements,
     load_mapping,
     run,
     scan_sql,
@@ -122,6 +123,9 @@ def test_apply_covers_both_vector_spaces_in_one_transaction() -> None:
     assert report["appliedUpdates"] == 3
     assert {sql.split()[1] for sql, _ in updates} == set(VECTOR_TABLES)
     assert all(params and params[0] in {TENANT_A, TENANT_B} for _, params in updates)
+    alter_statements = [sql for sql, _ in connection.statements if sql.startswith("ALTER TABLE")]
+    assert alter_statements == list(finalize_statements())
+    assert report["constraintsFinalized"] is True
     assert connection.committed is True
 
 

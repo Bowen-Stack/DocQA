@@ -23,10 +23,9 @@ def tsqueries(text: str) -> tuple[str, ...]:
 
 
 def test_tsvector_expression_is_the_single_source_for_where_and_order_by() -> None:
-    assert CJK_CHAR_CLASS == "一-鿿"
-    assert CJK_CHAR_CLASS[0] == "\u4e00" and CJK_CHAR_CLASS[-1] == "\u9fff"
+    assert CJK_CHAR_CLASS == "㐀-䶿一-鿿豈-﫿"
     assert LEXICAL_TSVECTOR_SQL == (
-        "to_tsvector('simple'::regconfig, regexp_replace(content, '([一-鿿])', ' \\1 ', 'g'))"
+        "to_tsvector('simple'::regconfig, regexp_replace(content, '([㐀-䶿一-鿿豈-﫿])', ' \\1 ', 'g'))"
     )
     assert "'g'" in LEXICAL_TSVECTOR_SQL
     assert "'simple'::regconfig" in LEXICAL_TSVECTOR_SQL
@@ -83,10 +82,20 @@ def test_duplicate_phrases_are_deduplicated_in_first_seen_order() -> None:
     assert tsqueries("config.py config.py") == ("'config.py'",)
 
 
-def test_out_of_class_cjk_is_treated_as_a_separator() -> None:
-    assert tsqueries("\u3400\u4dbf学习") == ("'学' <-> '习'",)
-    assert tsqueries("\uf900\u3400") == ()
-    assert build_lexical_query("\u3400\u4dbf\uf900\ufaff") is None
+def test_extension_a_and_compatibility_ideographs_are_searchable() -> None:
+    assert tsqueries("㐀䶿学习") == (
+        "'㐀' <-> '䶿'",
+        "'䶿' <-> '学'",
+        "'学' <-> '习'",
+    )
+    assert tsqueries("豈㐀") == ("'豈' <-> '㐀'",)
+
+
+def test_out_of_class_cjk_is_a_separator_and_emits_a_count_log(caplog: pytest.LogCaptureFixture) -> None:
+    with caplog.at_level("WARNING", logger="docqa_ai.text.lexical"):
+        assert tsqueries("𠀀学习") == ("'学' <-> '习'",)
+    assert "count=1" in caplog.text
+    assert "𠀀" not in caplog.text
 
 
 def test_fullwidth_forms_are_not_folded_into_ascii_lexemes() -> None:
@@ -171,4 +180,5 @@ def test_shares_the_offline_provider_vocabulary_but_not_its_result() -> None:
     rare = "\u3400"
     provider_tokens = {token for token, _ in OfflineEmbeddingProvider._tokens(rare)}
     assert rare in provider_tokens
-    assert tsqueries(rare) == ()
+    # 扩展 A 现在与离线分词器同覆盖；真正仍未覆盖的是扩展 B 及以后区。
+    assert tsqueries(rare) == (f"'{rare}'",)

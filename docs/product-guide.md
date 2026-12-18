@@ -104,19 +104,23 @@ Python 数据面 `ai-api` 的端口**不得对公网或不可信网络可达**�
 `documentScopes` 由调用方给出，身份结论以 Java 网关为准。生产部署必须同时满足：
 
 1. 网关与 Python 之间配置共享密钥 `DOCQA_AI_INTERNAL_TOKEN`（`X-Internal-Token` 头，常量时间比较），或配置
-   `DOCQA_AI_INTERNAL_HMAC_SECRET` 启用 HMAC 签名（规范串 `method/path/query/timestamp/nonce/sha256(body)`，两侧须同版本部署）；
-   未配置时为本地开发模式、不启用校验，**生产环境留空会启动 fail-fast**。
-2. 网络层只允许 `agent-gateway` 访问 Python 端口（容器网络 / 安全组 / 防火墙），`/metrics` 同样不对外。
-3. Java 服务端口（8080~8082）与 MySQL / PostgreSQL / Redis / MinIO / RocketMQ 同样仅限内网。
-4. JWT 为 HS256 对称密钥：签发能力应只保留在 `user-service`，其余服务仅验签；密钥泄露等于可伪造任意
+   `DOCQA_AI_INTERNAL_HMAC_SECRET` 启用 HMAC 签名。当前请求携带 `X-DocQA-HMAC-Version: 1.1`，其规范串为
+   `1.1\nmethod\npath\nquery\ntimestamp\nnonce\nsha256(body)`；缺版本头或版本 `1` 在兼容窗口内沿用无版本行的旧六行串，
+   未知版本返回 `AGT-AUTH-003`，部署时先升级数据面再升级 Java 调用方。未配置时为本地开发模式、不启用校验，
+   **生产环境留空会启动 fail-fast**。
+2. 网关 CORS 默认不开放跨域。仅当前后端不同源时配置 `DOCQA_CORS_ALLOWED_ORIGINS` 为逗号分隔的精确 Origin
+   白名单（含 scheme 与端口）；不允许 `*`，白名单为空时不返回跨域授权头，同源部署无需配置。
+3. 网络层只允许 `agent-gateway` 访问 Python 端口（容器网络 / 安全组 / 防火墙），`/metrics` 同样不对外。
+4. Java 服务端口（8080~8083）与 MySQL / PostgreSQL / Redis / MinIO / RocketMQ 同样仅限内网。
+5. JWT 为 HS256 对称密钥：签发能力应只保留在 `user-service`，其余服务仅验签；密钥泄露等于可伪造任意
    ADMIN，必须经密钥管理注入并定期轮换。
 
 隔离是「网关授权 + 数据面纵深过滤 + 网络边界」三层，任何一层单独都不构成「全链路隔离」的承诺。
 
-5. 四个 Java 服务共享同一个 MySQL schema（`agent-gateway` 直接读写 `conversation` / `message` /
+6. 五个 Java 服务共享同一个 MySQL schema（`agent-gateway` 直接读写 `conversation` / `message` /
    `agent_execution` / `document` / `audit_event` 表），这是有意的「单体库多服务」取舍；
    表结构演进必须同时核对全部引用方（V9 / V10 的复合键改造即按此执行），不要假设服务间有库级隔离。
-6. `ai-python` 默认图（`DOCQA_AI_AGENT_GRAPH=baseline`）仍是 `plan → tool / END` 两节点循环，另有 opt-in 的
+7. `ai-python` 默认图（`DOCQA_AI_AGENT_GRAPH=baseline`）仍是 `plan → tool / END` 两节点循环，另有 opt-in 的
    `agentic` / `langchain` 闭环图臂；代价是需要持续跟踪 `langgraph` / `langchain-core` / `langsmith` 的安全基线，
    这是已知依赖取舍，不是架构缺口。
 
@@ -125,7 +129,7 @@ Python 数据面 `ai-api` 的端口**不得对公网或不可信网络可达**�
 
 | 端 | 技术 |
 |---|---|
-| 后端（Java 17） | Spring Boot 3.3、Spring Cloud Gateway、Spring Security、MyBatis / JDBC、Flyway |
+| 后端（Java 17） | Spring Boot 3.5、Spring Cloud Gateway、Spring Security、MyBatis / JDBC、Flyway |
 | 数据面（Python 3.12） | FastAPI、LangChain/LangGraph、Pydantic v2、psycopg3、OpenTelemetry |
 | 前端 | Vue 3.5、TypeScript 5.9、Vite、Pinia（无 UI 组件库，样式自持） |
 | 存储与中间件 | MySQL 8、PostgreSQL 16 + pgvector、Redis、RocketMQ 5、MinIO |

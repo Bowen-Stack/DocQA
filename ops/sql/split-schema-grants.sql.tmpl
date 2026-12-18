@@ -1,0 +1,38 @@
+-- 目标态分 schema 授权模板（仅迁移设计，不可直接用于当前 docqa 单库）。
+-- 前置：root 已创建 docqa_user/docqa_document/docqa_agent/docqa_audit 四个 schema，
+-- Flyway 已按服务拆分账本，跨 schema 外键已解除，服务连接串已切换。先影子授权与验收，再切流。
+-- 口令占位符由部署工具在内存渲染；不要把渲染后的文件提交或写入日志。
+
+CREATE USER IF NOT EXISTS 'ss_user'@'__ACCOUNT_HOST__' IDENTIFIED BY '__USER_PASSWORD__';
+CREATE USER IF NOT EXISTS 'ss_document'@'__ACCOUNT_HOST__' IDENTIFIED BY '__DOCUMENT_PASSWORD__';
+CREATE USER IF NOT EXISTS 'ss_agent'@'__ACCOUNT_HOST__' IDENTIFIED BY '__AGENT_PASSWORD__';
+CREATE USER IF NOT EXISTS 'ss_admin'@'__ACCOUNT_HOST__' IDENTIFIED BY '__ADMIN_PASSWORD__';
+CREATE USER IF NOT EXISTS 'ss_audit'@'__ACCOUNT_HOST__' IDENTIFIED BY '__AUDIT_PASSWORD__';
+CREATE USER IF NOT EXISTS 'ss_migrator'@'__ACCOUNT_HOST__' IDENTIFIED BY '__MIGRATOR_PASSWORD__';
+
+-- 运行时账号只拥有本服务 schema 的 DML；审计独立 schema 保持 SELECT/INSERT，不授 UPDATE/DELETE。
+GRANT SELECT, INSERT, UPDATE, DELETE ON `docqa_user`.* TO 'ss_user'@'__ACCOUNT_HOST__';
+GRANT SELECT, INSERT, UPDATE, DELETE ON `docqa_document`.* TO 'ss_document'@'__ACCOUNT_HOST__';
+GRANT SELECT, INSERT, UPDATE, DELETE ON `docqa_agent`.* TO 'ss_agent'@'__ACCOUNT_HOST__';
+GRANT SELECT, INSERT ON `docqa_audit`.`audit_event` TO 'ss_agent'@'__ACCOUNT_HOST__';
+GRANT SELECT, INSERT ON `docqa_audit`.`audit_event` TO 'ss_audit'@'__ACCOUNT_HOST__';
+
+-- 跨服务读取按表显式授予，避免为了少数查询重新放开整个 schema。
+GRANT SELECT ON `docqa_agent`.`ai_quota` TO 'ss_admin'@'__ACCOUNT_HOST__';
+GRANT SELECT ON `docqa_audit`.`audit_event` TO 'ss_admin'@'__ACCOUNT_HOST__';
+GRANT SELECT, INSERT, UPDATE ON `docqa_user`.`tenant` TO 'ss_document'@'__ACCOUNT_HOST__';
+
+-- 迁移账号只在迁移窗口注入；业务运行时不加载。CREATE DATABASE 仍由 root 预执行。
+GRANT CREATE, ALTER, DROP, INDEX, REFERENCES, CREATE VIEW, CREATE ROUTINE, ALTER ROUTINE, EXECUTE, TRIGGER
+  ON `docqa_user`.* TO 'ss_migrator'@'__ACCOUNT_HOST__';
+GRANT CREATE, ALTER, DROP, INDEX, REFERENCES, CREATE VIEW, CREATE ROUTINE, ALTER ROUTINE, EXECUTE, TRIGGER
+  ON `docqa_document`.* TO 'ss_migrator'@'__ACCOUNT_HOST__';
+GRANT CREATE, ALTER, DROP, INDEX, REFERENCES, CREATE VIEW, CREATE ROUTINE, ALTER ROUTINE, EXECUTE, TRIGGER
+  ON `docqa_agent`.* TO 'ss_migrator'@'__ACCOUNT_HOST__';
+GRANT CREATE, ALTER, DROP, INDEX, REFERENCES, CREATE VIEW, CREATE ROUTINE, ALTER ROUTINE, EXECUTE, TRIGGER
+  ON `docqa_audit`.* TO 'ss_migrator'@'__ACCOUNT_HOST__';
+
+GRANT SELECT, INSERT, UPDATE, DELETE ON `docqa_user`.`flyway_schema_history` TO 'ss_migrator'@'__ACCOUNT_HOST__';
+GRANT SELECT, INSERT, UPDATE, DELETE ON `docqa_document`.`flyway_schema_history` TO 'ss_migrator'@'__ACCOUNT_HOST__';
+GRANT SELECT, INSERT, UPDATE, DELETE ON `docqa_agent`.`flyway_schema_history` TO 'ss_migrator'@'__ACCOUNT_HOST__';
+GRANT SELECT, INSERT, UPDATE, DELETE ON `docqa_audit`.`flyway_schema_history` TO 'ss_migrator'@'__ACCOUNT_HOST__';

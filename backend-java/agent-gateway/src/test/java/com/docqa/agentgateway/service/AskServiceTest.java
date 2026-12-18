@@ -23,6 +23,8 @@ import com.docqa.agentgateway.dto.AskData;
 import com.docqa.agentgateway.dto.AskRequest;
 import com.docqa.agentgateway.dto.AuthorizedDocument;
 import com.docqa.agentgateway.dto.Citation;
+import com.docqa.agentgateway.dto.MessageHistoryRow;
+import com.docqa.agentgateway.dto.PendingApprovalData;
 import com.docqa.agentgateway.dto.PythonAskRequest;
 import com.docqa.agentgateway.dto.PythonAskResponse;
 import com.docqa.agentgateway.dto.PythonHistoryMessage;
@@ -40,13 +42,17 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.mockito.Mock;
@@ -286,6 +292,47 @@ class AskServiceTest {
         verify(pythonAgentClient, never()).ask(any(), anyString());
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"OK", "LOW_CONFIDENCE", "BUDGET_EXHAUSTED", "PENDING_APPROVAL"})
+    void replaysEveryTerminalStatusWithoutRewritingResponseFields(String budgetStatus) {
+        boolean refused = "LOW_CONFIDENCE".equals(budgetStatus);
+        PendingApprovalData pendingApproval = "PENDING_APPROVAL".equals(budgetStatus)
+                ? new PendingApprovalData("document_search", "{\"query\":\"梯度下降\"}")
+                : null;
+        AskData original = new AskData(
+                CONVERSATION_ID,
+                MESSAGE_ID,
+                "原终态答案",
+                refused ? List.of() : List.of(CITATION),
+                refused ? 0.2 : 0.9,
+                budgetStatus,
+                321,
+                2,
+                3,
+                false,
+                false,
+                NOW.plusSeconds(2),
+                pendingApproval,
+                refused);
+        when(idempotencyStore.find(USER_ID, CONVERSATION_ID, KEY))
+                .thenReturn(Optional.of(new IdempotencyRecord(
+                        IdempotencyStatus.COMPLETED,
+                        fingerprint(QUESTION, List.of(DOCUMENT_ID)),
+                        original,
+                        null,
+                        NOW)));
+
+        AskData result = service.ask(USER_ID, CONVERSATION_ID, KEY,
+                new AskRequest(QUESTION, List.of(DOCUMENT_ID), null));
+
+        assertThat(result).isEqualTo(new AskData(
+                original.conversationId(), original.messageId(), original.answer(), original.citations(),
+                original.confidence(), original.budgetStatus(), original.tokenUsed(), original.toolCallsMade(),
+                original.roundsUsed(), original.cacheHit(), true, original.createdAt(),
+                original.pendingApproval(), original.refused()));
+        verify(pythonAgentClient, never()).ask(any(), anyString());
+    }
+
     @Test
     void rejectsSameKeyWithDifferentRequest() {
         AskData original = new AskData(
@@ -461,6 +508,163 @@ class AskServiceTest {
         verify(idempotencyStore).fail(
                 eq(USER_ID), eq(CONVERSATION_ID), eq(KEY), anyString(),
                 eq(ErrorCode.AGT_CONFLICT_001.code()), any());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"OK", "LOW_CONFIDENCE", "BUDGET_EXHAUSTED", "PENDING_APPROVAL"})
+    void dbSnapshotReplayPreservesEveryTerminalState(String budgetStatus) throws Exception {
+        stubUntilPython();
+        Instant assistantAt = NOW.plusSeconds(2);
+        PendingApprovalData pendingApproval = "PENDING_APPROVAL".equals(budgetStatus)
+                ? new PendingApprovalData("document_search", "{\"query\":\"梯度下降\"}") : null;
+        AskData original = new AskData(
+                CONVERSATION_ID, MESSAGE_ID, "数据库原答案", List.of(CITATION), 0.73, budgetStatus,
+                321, 2, 3, false, false, assistantAt, pendingApproval, "LOW_CONFIDENCE".equals(budgetStatus));
+        StoredMessage assistant = new StoredMessage(
+                MESSAGE_ID, "ASSISTANT", "数据库原答案", assistantAt,
+                objectMapper.writeValueAsString(Map.of("askData", original)));
+        doThrow(new DuplicateKeyException("uk_message_client_request"))
+                .when(messageRepository).insert(
+                        any(), any(), any(), anyString(), anyString(), anyInt(), any(), any(), any(), any());
+        when(messageRepository.findAssistantByClientRequestId(TENANT_ID, CONVERSATION_ID, KEY))
+                .thenReturn(Optional.of(assistant));
+        // complete 后 replayOrConflict 再读 Redis；用引用保存同事务恢复出的快照。
+        AtomicReference<AskData> recovered = new AtomicReference<>();
+        when(idempotencyStore.find(USER_ID, CONVERSATION_ID, KEY)).thenAnswer(invocation ->
+                Optional.ofNullable(recovered.get()).map(response -> new IdempotencyRecord(
+                        IdempotencyStatus.COMPLETED, fingerprint(QUESTION, List.of(DOCUMENT_ID)),
+                        response, null, NOW)));
+        doAnswer(invocation -> {
+            recovered.set(invocation.getArgument(4, AskData.class));
+            return null;
+        }).when(idempotencyStore).complete(
+                eq(USER_ID), eq(CONVERSATION_ID), eq(KEY), anyString(), any(AskData.class), any());
+
+        AskData result = service.ask(USER_ID, CONVERSATION_ID, KEY,
+                new AskRequest(QUESTION, List.of(DOCUMENT_ID), null));
+
+        assertThat(result).usingRecursiveComparison().ignoringFields("idempotentReplay").isEqualTo(original);
+        assertThat(result.idempotentReplay()).isTrue();
+        assertThat(recovered.get().idempotentReplay()).isFalse();
+        verify(pythonAgentClient, never()).ask(any(), anyString());
+    }
+
+    @Test
+    void recoversRealMessageFieldsWithoutForgingSuccessfulTerminalState() {
+        stubUntilPython();
+        Instant assistantAt = NOW.plusSeconds(2);
+        StoredMessage assistant = new StoredMessage(MESSAGE_ID, "ASSISTANT", "数据库原答案", assistantAt);
+        doThrow(new DuplicateKeyException("uk_message_client_request"))
+                .when(messageRepository).insert(
+                        any(), any(), any(), anyString(), anyString(), anyInt(), any(), any(), any(), any());
+        when(messageRepository.findAssistantByClientRequestId(TENANT_ID, CONVERSATION_ID, KEY))
+                .thenReturn(Optional.of(assistant));
+        when(messageRepository.findPage(
+                eq(TENANT_ID), eq(CONVERSATION_ID), any(), any(), eq(agentProperties.getHistoryLimit())))
+                .thenReturn(List.of(new MessageHistoryRow(
+                        MESSAGE_ID, "ASSISTANT", "数据库原答案", 321, TRACE_ID, assistantAt)));
+        AtomicReference<AskData> recovered = new AtomicReference<>();
+        when(idempotencyStore.find(USER_ID, CONVERSATION_ID, KEY)).thenAnswer(invocation -> {
+            AskData response = recovered.get();
+            if (response == null) {
+                return Optional.empty();
+            }
+            return Optional.of(new IdempotencyRecord(
+                    IdempotencyStatus.COMPLETED, fingerprint(QUESTION, List.of(DOCUMENT_ID)),
+                    response, null, NOW));
+        });
+        doAnswer(invocation -> {
+            recovered.set(invocation.getArgument(4, AskData.class));
+            return null;
+        }).when(idempotencyStore).complete(
+                eq(USER_ID), eq(CONVERSATION_ID), eq(KEY), anyString(), any(AskData.class), any());
+
+        AskData result = service.ask(USER_ID, CONVERSATION_ID, KEY,
+                new AskRequest(QUESTION, List.of(DOCUMENT_ID), null));
+
+        assertThat(result.messageId()).isEqualTo(MESSAGE_ID);
+        assertThat(result.answer()).isEqualTo("数据库原答案");
+        assertThat(result.createdAt()).isEqualTo(assistantAt);
+        assertThat(result.tokenUsed()).isEqualTo(321);
+        assertThat(result.budgetStatus()).isEqualTo("LOW_CONFIDENCE");
+        assertThat(result.confidence()).isZero();
+        assertThat(result.citations()).isEmpty();
+        assertThat(result.refused()).isTrue();
+        assertThat(result.idempotentReplay()).isTrue();
+        assertThat(recovered.get().idempotentReplay()).isFalse();
+        verify(pythonAgentClient, never()).ask(any(), anyString());
+    }
+
+    @Test
+    void dbRecoveryWithoutPersistedUsageDoesNotCompleteTokenZeroReplay() {
+        stubUntilPython();
+        doThrow(new DuplicateKeyException("uk_message_client_request"))
+                .when(messageRepository).insert(
+                        any(), any(), any(), anyString(), anyString(), anyInt(), any(), any(), any(), any());
+        when(messageRepository.findAssistantByClientRequestId(TENANT_ID, CONVERSATION_ID, KEY))
+                .thenReturn(Optional.of(new StoredMessage(MESSAGE_ID, "ASSISTANT", "数据库原答案", NOW)));
+        when(messageRepository.findPage(
+                eq(TENANT_ID), eq(CONVERSATION_ID), any(), any(), eq(agentProperties.getHistoryLimit())))
+                .thenReturn(List.of());
+
+        assertThatThrownBy(() -> service.ask(USER_ID, CONVERSATION_ID, KEY,
+                new AskRequest(QUESTION, List.of(DOCUMENT_ID), null)))
+                .isInstanceOf(BusinessException.class)
+                .extracting(ex -> ((BusinessException) ex).getErrorCode())
+                .isEqualTo(ErrorCode.AGT_CONFLICT_001);
+
+        verify(idempotencyStore).fail(
+                eq(USER_ID), eq(CONVERSATION_ID), eq(KEY), anyString(),
+                eq(ErrorCode.AGT_CONFLICT_001.code()), any());
+        verify(idempotencyStore, never()).complete(any(), any(), any(), anyString(), any(), any());
+    }
+
+    @Test
+    void budgetInitializationFailurePersistsFailureAndClearsState() {
+        stubUntilPython();
+        doThrow(new IllegalStateException("budget store unavailable"))
+                .when(budgetStore).initialize(anyString(), anyInt(), anyInt(), anyInt(), any());
+
+        assertThatThrownBy(() -> service.ask(USER_ID, CONVERSATION_ID, KEY,
+                new AskRequest(QUESTION, List.of(DOCUMENT_ID), null)))
+                .isInstanceOf(BusinessException.class)
+                .extracting(ex -> ((BusinessException) ex).getErrorCode())
+                .isEqualTo(ErrorCode.COM_INTERNAL_001);
+
+        ArgumentCaptor<AgentExecution> execution = ArgumentCaptor.forClass(AgentExecution.class);
+        verify(agentExecutionRepository).insert(any(), execution.capture());
+        assertThat(execution.getValue().status()).isEqualTo("FAILED");
+        assertThat(execution.getValue().requestMessageId()).isNotNull();
+        assertThat(execution.getValue().errorCode()).isEqualTo(ErrorCode.COM_INTERNAL_001.code());
+        verify(idempotencyStore).fail(
+                eq(USER_ID), eq(CONVERSATION_ID), eq(KEY), anyString(),
+                eq(ErrorCode.COM_INTERNAL_001.code()), any());
+        verify(agentStateStore).clear(anyString());
+        verify(pythonAgentClient, never()).ask(any(), anyString());
+    }
+
+    @Test
+    void agentStateInitializationFailurePersistsFailureAndClearsState() {
+        stubUntilPython();
+        doThrow(new IllegalStateException("agent state store unavailable"))
+                .when(agentStateStore).initialize(anyString());
+
+        assertThatThrownBy(() -> service.ask(USER_ID, CONVERSATION_ID, KEY,
+                new AskRequest(QUESTION, List.of(DOCUMENT_ID), null)))
+                .isInstanceOf(BusinessException.class)
+                .extracting(ex -> ((BusinessException) ex).getErrorCode())
+                .isEqualTo(ErrorCode.COM_INTERNAL_001);
+
+        ArgumentCaptor<AgentExecution> execution = ArgumentCaptor.forClass(AgentExecution.class);
+        verify(agentExecutionRepository).insert(any(), execution.capture());
+        assertThat(execution.getValue().status()).isEqualTo("FAILED");
+        assertThat(execution.getValue().requestMessageId()).isNotNull();
+        assertThat(execution.getValue().errorCode()).isEqualTo(ErrorCode.COM_INTERNAL_001.code());
+        verify(idempotencyStore).fail(
+                eq(USER_ID), eq(CONVERSATION_ID), eq(KEY), anyString(),
+                eq(ErrorCode.COM_INTERNAL_001.code()), any());
+        verify(agentStateStore).clear(anyString());
+        verify(pythonAgentClient, never()).ask(any(), anyString());
     }
 
     @Test

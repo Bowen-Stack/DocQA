@@ -236,7 +236,7 @@ class JdbcDocumentRepositoryTest {
     }
 
     @Test
-    void ownedReadsFilterDeletedRowsButMd5LookupDoesNot() {
+    void ownedReadsAndMd5LookupBothFilterDeletedRows() {
         ArgumentCaptor<String> owned = ArgumentCaptor.forClass(String.class);
         repository.findByIdAndUser(TENANT_ID, DOCUMENT_ID, USER_ID);
         verify(jdbcTemplate).query(
@@ -247,7 +247,23 @@ class JdbcDocumentRepositoryTest {
         repository.findByUserAndMd5(TENANT_ID, USER_ID, "0123456789abcdef0123456789abcdef");
         verify(jdbcTemplate).query(
                 byMd5.capture(), any(RowMapper.class), eq(TENANT_ID.toString()), eq(USER_ID.toString()), eq("0123456789abcdef0123456789abcdef"));
-        assertThat(byMd5.getValue()).doesNotContain("deleted_at IS NULL");
+        assertThat(byMd5.getValue()).contains("AND deleted_at IS NULL");
+    }
+
+    @Test
+    void failureWritesAreGuardedByTheEventRetryGeneration() {
+        repository.incrementRetryAndMarkParsing(TENANT_ID, DOCUMENT_ID, 2, NOW);
+        repository.markFailedIfRetryCount(TENANT_ID, DOCUMENT_ID, "DOC-PARSE-001", "failed", 2);
+
+        ArgumentCaptor<String> sqlCaptor = ArgumentCaptor.forClass(String.class);
+        verify(jdbcTemplate).update(
+                sqlCaptor.capture(), eq(Timestamp.from(NOW)), eq(TENANT_ID.toString()),
+                eq(DOCUMENT_ID.toString()), eq(2));
+        verify(jdbcTemplate).update(
+                sqlCaptor.capture(), eq("DOC-PARSE-001"), eq("failed"), eq(TENANT_ID.toString()),
+                eq(DOCUMENT_ID.toString()), eq(2));
+        assertThat(sqlCaptor.getAllValues()).allSatisfy(sql ->
+                assertThat(sql).contains("retry_count = ?").contains("deleted_at IS NULL"));
     }
 
     @Test

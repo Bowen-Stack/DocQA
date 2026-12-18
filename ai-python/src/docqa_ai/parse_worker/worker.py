@@ -188,6 +188,7 @@ class ParseWorker:
                             index_version=event.index_version,
                             error_code=exc.code,
                             error_message=exc.message,
+                            retry_count=event.retry_count,
                             retryable=exc.retryable,
                             occurred_at=self._clock(),
                         )
@@ -247,6 +248,7 @@ class ParseWorker:
             document.pages,
             chunk_size=self._settings.chunk_size_chars,
             overlap=self._settings.chunk_overlap_chars,
+            strategy=self._settings.chunk_strategy,
         )
         if not text_chunks:
             raise ParseJobError(INVALID_DOCUMENT, "文档中没有可提取的文本。", retryable=False)

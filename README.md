@@ -86,7 +86,9 @@ flowchart LR
     FE[frontend-vue] -->|/api/v1| GW[agent-gateway 8080]
     GW --> US[user-service 8081]
     GW --> DS[document-service 8082]
+    GW --> AS[admin-service 8083]
     GW -->|/agent| AI[ai-python 18000]
+    AS -->|memory governance| AI
     DS -->|parse-requested| MQ[(RocketMQ)]
     MQ --> PW[parse-worker / vector-worker]
     PW -->|parse-completed| MQ
@@ -97,6 +99,7 @@ flowchart LR
     DS --> MINIO[(MinIO)]
     US --> MYSQL[(MySQL)]
     DS --> MYSQL
+    AS --> MYSQL
     GW --> MQ
 ```
 
@@ -151,6 +154,7 @@ Docker 多阶段 + GHCR / GitHub Actions 三端门禁 + 真库契约测试。
 
 ## 已知限制与取舍
 
+- **向量维度固定为 1024**：当前表结构、HNSW 索引、写入与启动守卫是同一套 1024 维契约。更换维度不是改一个配置值，必须新建独立向量空间与迁移并全量重建索引，不能与原向量混写。
 - **扫描件 / 图片型 PDF 暂不支持**：解析器覆盖文本型 PDF / Word / PPTX / TXT，无 OCR 引擎，扫描件需先经 OCR 转文本再导入。
 - **断点续传依赖分片会话有效期**：上传中断后重连可续传（复用未过期分片会话、自动补签缺失分片）；会话过期后需重新发起。
 - 默认离线占位、LangGraph 两节点循环的依赖取舍、RAG 正文纯文本渲染（零 XSS 面）等逐条说明见

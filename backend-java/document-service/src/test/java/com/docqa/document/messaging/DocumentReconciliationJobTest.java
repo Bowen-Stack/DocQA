@@ -2,6 +2,7 @@ package com.docqa.document.messaging;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
@@ -75,21 +76,21 @@ class DocumentReconciliationJobTest {
 
         job.reconcileStaleParsing();
 
-        verify(documentRepository, never()).incrementRetryAndMarkParsing(eq(TENANT_ID), any(), any());
+        verify(documentRepository, never()).incrementRetryAndMarkParsing(eq(TENANT_ID), any(), anyInt(), any());
     }
 
     @Test
     void successfulRepublishIncrementsRetryCountInTheRowsTenant() {
         when(documentRepository.findStaleParsing(any(Instant.class), eq(50)))
                 .thenReturn(List.of(tenantDocument(document(0))));
-        when(documentRepository.incrementRetryAndMarkParsing(TENANT_ID, DOCUMENT_ID, NOW)).thenReturn(1);
+        when(documentRepository.incrementRetryAndMarkParsing(TENANT_ID, DOCUMENT_ID, 0, NOW)).thenReturn(1);
 
         job.reconcileStaleParsing();
 
         ArgumentCaptor<ParseRequestedEvent> event = ArgumentCaptor.forClass(ParseRequestedEvent.class);
         verify(documentEventPublisher).publishParseRequested(event.capture());
         assertThat(event.getValue().retryCount()).isEqualTo(1);
-        verify(documentRepository).incrementRetryAndMarkParsing(TENANT_ID, DOCUMENT_ID, NOW);
+        verify(documentRepository).incrementRetryAndMarkParsing(TENANT_ID, DOCUMENT_ID, 0, NOW);
     }
 
     @Test
@@ -98,12 +99,12 @@ class DocumentReconciliationJobTest {
                 .thenReturn(List.of(
                         tenantDocument(TENANT_ID, document(0)),
                         tenantDocument(OTHER_TENANT_ID, document(0))));
-        when(documentRepository.incrementRetryAndMarkParsing(any(), eq(DOCUMENT_ID), eq(NOW))).thenReturn(1);
+        when(documentRepository.incrementRetryAndMarkParsing(any(), eq(DOCUMENT_ID), eq(0), eq(NOW))).thenReturn(1);
 
         job.reconcileStaleParsing();
 
-        verify(documentRepository).incrementRetryAndMarkParsing(TENANT_ID, DOCUMENT_ID, NOW);
-        verify(documentRepository).incrementRetryAndMarkParsing(OTHER_TENANT_ID, DOCUMENT_ID, NOW);
+        verify(documentRepository).incrementRetryAndMarkParsing(TENANT_ID, DOCUMENT_ID, 0, NOW);
+        verify(documentRepository).incrementRetryAndMarkParsing(OTHER_TENANT_ID, DOCUMENT_ID, 0, NOW);
         verify(documentEventPublisher, times(2)).publishParseRequested(any(ParseRequestedEvent.class));
     }
 
@@ -140,7 +141,7 @@ class DocumentReconciliationJobTest {
                 "COM-INTERNAL-001",
                 "重建索引超时，已保留原索引版本，可稍后再次发起重建。");
         verify(documentRepository, never()).markDead(eq(TENANT_ID), any(), any(), any());
-        verify(documentRepository, never()).incrementRetryAndMarkParsing(eq(TENANT_ID), any(), any());
+        verify(documentRepository, never()).incrementRetryAndMarkParsing(eq(TENANT_ID), any(), anyInt(), any());
         verifyNoInteractions(documentEventPublisher);
     }
 

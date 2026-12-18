@@ -434,14 +434,14 @@ if ($gaps.Count -gt 0) {
 #     现象：docqa_vec 是空库时数据面 /health/ready 依旧报 pg: ok（它只做 SELECT 1），
 #     问答要等检索撞上「表不存在」才塌成 AGT-UPSTREAM-001，日志只留一行 RETRIEVAL_FAILED。
 #     WSL → Docker 迁移只恢复了 MySQL 卷，PG 卷是空的，这一步补的就是那次遗漏。
-#     005（drop tenant default）故意不跑：它要求 tenant_id 回填已完成，
-#     无条件重放会把还没回填的库改坏，那步留给人工执行。
+#     005 不必单独重放：006 已包含去默认值与 NOT NULL，并在空租户行存在时 fail-closed；
+#     存量环境若因此中止，先用 backfill_tenant_id --mapping ... --apply 自动回填并收紧。
 #     SQL 走 docker cp + psql -f，不走管道：002 把 CJK 正则字符类直接写进语句，
 #     PowerShell 的编码转换会把字节改掉。迁移脚本本身带 IF NOT EXISTS / COMMENT ON，可重复执行。
 #     -U/-d 写死对齐 compose 的 POSTGRES_USER/DB；容器内 psql 走 unix socket，
 #     镜像 initdb 默认 trust local，所以这条链路不需要 PG 口令。
 # -----------------------------------------------------------------------------
-Write-Host '==> [4.5/8] 幂等重放 pgvector 结构（ai-python/migrations 001-004）'
+Write-Host '==> [4.5/8] 幂等重放 pgvector 结构（001-004 + 006 回填闸门 + 007 CJK 索引）'
 $deadline = (Get-Date).AddMinutes(3)
 do {
     Start-Sleep -Seconds 3
@@ -451,7 +451,8 @@ if ($pgHealth -ne 'healthy') { throw 'docqa-pg 未在 3 分钟内就绪；docker
 
 $migrations = Join-Path $root 'ai-python\migrations'
 foreach ($f in @('001_chunk_embedding_1024.sql', '002_chunk_lexical_index.sql',
-                 '003_chunk_embedding_1024_text_embedding_v4.sql', '004_add_tenant_id.sql')) {
+                 '003_chunk_embedding_1024_text_embedding_v4.sql', '004_add_tenant_id.sql',
+                 '006_tenant_backfill_finalize.sql', '007_cjk_extended_lexical_index.sql')) {
     $src = Join-Path $migrations $f
     if (-not (Test-Path -LiteralPath $src)) { throw "缺少迁移文件 ai-python\migrations\$f" }
     docker cp $src "docqa-pg:/tmp/$f" 2>&1 | Out-Null

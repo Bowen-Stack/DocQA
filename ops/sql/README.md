@@ -16,13 +16,13 @@
 | 账号 | 能力 | 谁用 |
 |---|---|---|
 | `ss_migrator` | schema 级 DDL（`CREATE/ALTER/DROP/INDEX/REFERENCES/CREATE VIEW/CREATE ROUTINE/ALTER ROUTINE/EXECUTE/TRIGGER`）+ `flyway_schema_history` 的 DML | `document-service` 的 Flyway（`spring.flyway.user/password`） |
-| `ss_app` | 13 张业务表的 `SELECT/INSERT/UPDATE/DELETE`；`audit_event` 只有 `SELECT/INSERT`；`tenant` 与 `audit_relay_cursor` 只有 `SELECT/INSERT/UPDATE`（分别走软删与 upsert，不给 `DELETE`）；`vector_cleanup_task`、`model_connection` 含 `DELETE` | user / document / agent-gateway |
+| `ss_app` | 13 张业务表的 `SELECT/INSERT/UPDATE/DELETE`；`audit_event` 只有 `SELECT/INSERT`；`tenant` 与 `audit_relay_cursor` 只有 `SELECT/INSERT/UPDATE`（分别走软删与 upsert，不给 `DELETE`）；`vector_cleanup_task`、`model_connection` 含 `DELETE` | user / document / agent-gateway / admin |
 | `ss_audit` | 只有 `audit_event` 的 `SELECT/INSERT` | audit-service |
 
 > **已退役表**：`reminder` 与 `reminder_trigger` 随 `reminder-service` 在 v3.0.0 移除，但历史 Flyway 迁移仍保留表结构。
 > 它们不在业务表授权清单内：`apply` 对账会撤销遗留的 `ss_app` 授权，`verify` 会断言两张表没有任何 `ss_app` 授权。
 
-`ss_migrator` 故意**不拿业务表 DML**：现有 V1–V14 迁移是纯 DDL（0 条 `INSERT/UPDATE/DELETE/REPLACE`），
+`ss_migrator` 故意**不拿业务表 DML**：现有 V1–V15 迁移是纯 DDL（0 条 `INSERT/UPDATE/DELETE/REPLACE`），
 所以「迁移不需要写业务数据」这条约束今天成立。将来要回填数据，另开一次性 DML 授权，
 不要把 DML 常驻给 migrator。
 
@@ -71,6 +71,16 @@ DOCQA_MIGRATOR_DB_* → DOCQA_DB_*（root）
 2. **新增表必须同步授权**。逐表授权的代价就在这里：`least-privilege.sql.tmpl` 与
    `$businessTables` 都要加。`verify-least-privilege.ps1` 会用「表清单 vs 已授权表」
    的差集报 `GRANT_MISSING`，把「忘了加」变成一次明确的 FAIL。
+
+## 单库共享的后续拆分建议（不在本轮切换运行时）
+
+当前 `docqa` 单库配合 `ss_app` 共享账号只隔离了「迁移 / 业务 / 审计」三种能力，不能隔离业务服务之间的表。
+`split-schema-grants.sql.tmpl` 给出目标态的四个 schema（user / document / agent / audit）与逐服务 GRANT 起点，
+admin 只读配额和审计，audit_event 继续只允许追加。该模板**不可直接对现有单库执行**，仅作为迁移验收清单。
+
+实际拆分须另立变更：root 预建 schema → 按服务拆 Flyway 账本 → 解除跨 schema 外键与跨库事务 →
+影子库回放授权与读写验收 → 灰度切连接串 → 保留旧账号只读观察窗 → 撤销 `ss_app`。不要先撤旧账号再切流；
+回滚以连接串切回为主，结构迁移只向前。grants-finalize 仍沿用「先建表、后逐表授权」的编排先例。
 
 ## 已知不覆盖
 

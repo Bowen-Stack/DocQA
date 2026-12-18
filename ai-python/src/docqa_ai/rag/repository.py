@@ -84,6 +84,7 @@ class PgVectorRepository:
         dimensions: int = 1024,
         *,
         connection_provider: PgConnectionProvider | None = None,
+        hnsw_ef_search: int = 80,
     ) -> None:
         self._dsn = dsn
         if not _TABLE_NAME.fullmatch(table):
@@ -91,6 +92,9 @@ class PgVectorRepository:
         self._table = table
         self._connect_timeout_s = connect_timeout_s
         self._dimensions = dimensions
+        if isinstance(hnsw_ef_search, bool) or not 1 <= hnsw_ef_search <= 10000:
+            raise ValueError("hnsw_ef_search must be between 1 and 10000")
+        self._hnsw_ef_search = hnsw_ef_search
         self._connections = connection_provider or PgConnectionProvider(dsn, connect_timeout_s)
 
     async def search(
@@ -133,6 +137,9 @@ class PgVectorRepository:
         try:
             async with self._connections.connection() as connection:
                 async with connection.cursor() as cursor:
+                    # 会话级设置与 SELECT 必须使用同一连接；数值由 Settings/构造函数限定，
+                    # 不接受用户输入，因此可安全用于不支持绑定参数的 SET 语句。
+                    await cursor.execute(f"SET hnsw.ef_search = {self._hnsw_ef_search}")
                     await cursor.execute(sql, params)
                     rows = await cursor.fetchall()
         except (psycopg.Error, OSError, TimeoutError) as exc:

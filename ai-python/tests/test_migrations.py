@@ -13,6 +13,8 @@ LEXICAL_MIGRATION = "002_chunk_lexical_index.sql"
 REAL_MODEL_MIGRATION = "003_chunk_embedding_1024_text_embedding_v4.sql"
 TENANT_MIGRATION = "004_add_tenant_id.sql"
 FINALIZE_MIGRATION = "005_drop_tenant_default.sql"
+TENANT_BACKFILL_MIGRATION = "006_tenant_backfill_finalize.sql"
+CJK_EXTENDED_MIGRATION = "007_cjk_extended_lexical_index.sql"
 OFFLINE_TABLE = "chunk_embedding_1024"
 REAL_MODEL_TABLE = "chunk_embedding_1024_text_embedding_v4"
 
@@ -59,6 +61,8 @@ def test_gate_discovers_every_migration_file() -> None:
         REAL_MODEL_MIGRATION,
         TENANT_MIGRATION,
         FINALIZE_MIGRATION,
+        TENANT_BACKFILL_MIGRATION,
+        CJK_EXTENDED_MIGRATION,
     ]
 
 
@@ -108,16 +112,29 @@ def test_finalize_migration_drops_the_empty_default_on_both_tables() -> None:
         assert f"alter table {table}" in sql
 
 
+def test_additive_backfill_finalize_guards_empty_rows_and_sets_not_null() -> None:
+    sql = migration_sql(TENANT_BACKFILL_MIGRATION)
+    assert "tenant backfill incomplete" in sql
+    assert sql.count("alter column tenant_id drop default") == 2
+    assert sql.count("alter column tenant_id set not null") == 2
+
+
 def test_all_migration_index_names_are_unique_including_tenant_indexes() -> None:
     """004 新增的两个索引此前完全不在唯一性对账里。"""
     by_file = {
         name: CREATE_INDEX.findall(executable_sql(name))
-        for name in (VECTOR_MIGRATION, LEXICAL_MIGRATION, REAL_MODEL_MIGRATION, TENANT_MIGRATION)
+        for name in (
+            VECTOR_MIGRATION,
+            LEXICAL_MIGRATION,
+            REAL_MODEL_MIGRATION,
+            TENANT_MIGRATION,
+            CJK_EXTENDED_MIGRATION,
+        )
     }
     every = [index for names in by_file.values() for index in names]
     assert len(by_file[TENANT_MIGRATION]) == 2
-    # 001 三条 + 002 一条 + 003 四条 + 004 两条 = 10，且十个名字互不重复。
-    assert len(every) == len(set(every)) == 10
+    # 001 三条 + 002 一条 + 003 四条 + 004 两条 + 007 两条 = 12，名字互不重复。
+    assert len(every) == len(set(every)) == 12
 
 
 def test_vector_column_and_table_match_the_shared_contract() -> None:
@@ -152,15 +169,19 @@ def test_lexical_migration_adds_only_the_expression_gin_index() -> None:
         assert forbidden not in sql, forbidden
 
 
-def test_lexical_index_expression_matches_the_query_side_constant_verbatim() -> None:
-    sql = flatten(migration_sql(LEXICAL_MIGRATION))
+def test_extended_lexical_index_expression_matches_the_query_side_constant_verbatim() -> None:
+    sql = flatten(migration_sql(CJK_EXTENDED_MIGRATION))
     assert flatten(LEXICAL_TSVECTOR_SQL) in sql
     assert f"([{CJK_CHAR_CLASS}])" in sql
+    assert sql.count("create index if not exists") == 2
+    assert "drop index if exists idx_chunk_embedding_lexical;" in sql
+    assert "drop index if exists idx_chunk_embedding_v4_lexical;" in sql
 
 
-def test_lexical_character_class_covers_only_the_basic_cjk_block() -> None:
-    assert CJK_CHAR_CLASS == "一-鿿"
-    assert len(CJK_CHAR_CLASS) == 3
+def test_lexical_character_class_covers_extension_a_basic_and_compatibility_blocks() -> None:
+    assert CJK_CHAR_CLASS == "㐀-䶿一-鿿豈-﫿"
+    for char in ("㐀", "䶿", "一", "鿿", "豈", "﫿"):
+        assert char in CJK_CHAR_CLASS
 
 
 def test_real_model_migration_targets_only_the_new_table() -> None:
@@ -214,15 +235,16 @@ def test_real_model_index_names_are_unique_across_the_schema() -> None:
     assert len(every) == len(set(every)) == 8
 
 
-def test_real_model_lexical_index_is_verbatim_identical_to_002() -> None:
-    """「与 002 逐字同形」是机器判据：方括号与 'g' 两个细节都算语义，写错不报错、只是静默失去召回。"""
+def test_real_model_historical_lexical_index_is_identical_to_002_and_upgraded_by_007() -> None:
+    """002/003 保留已应用的旧表达式；007 对两条空间使用同一个扩展后的运行时常量。"""
 
     gin_002 = GIN_EXPRESSION.search(executable_sql(LEXICAL_MIGRATION))
     gin_003 = GIN_EXPRESSION.search(executable_sql(REAL_MODEL_MIGRATION))
     assert gin_002 is not None and gin_003 is not None
     assert flatten(gin_002.group(1)) == flatten(gin_003.group(1))
-    assert flatten(LEXICAL_TSVECTOR_SQL) in flatten(executable_sql(REAL_MODEL_MIGRATION))
-    assert f"([{CJK_CHAR_CLASS}])" in executable_sql(REAL_MODEL_MIGRATION)
+    upgraded = flatten(executable_sql(CJK_EXTENDED_MIGRATION))
+    assert upgraded.count(flatten(LEXICAL_TSVECTOR_SQL)) == 2
+    assert f"([{CJK_CHAR_CLASS}])" in upgraded
 
 
 def test_real_model_table_name_is_usable_by_the_repositories() -> None:

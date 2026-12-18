@@ -18,9 +18,12 @@
 
 这套边界法比「固定长度窗口」好在中日韩正文里每个汉字都是边界，首字节延迟接近 0；
 固定窗口则会把每个答案都压住 N 个字符才吐。对「一长串全是 PII 允许字符」的极端
-输入（模型吐 base64 / 长数字），`max_pending` 提供有界兜底：强制提交最老的一段，
-但始终保留 `max_tail` 个字符的尾部，且 `max_tail >= 最长敏感模式长度`，
-保证强拆不会把一条 PII 切成两半外发。
+输入（模型吐 base64 / 长数字），`max_pending` 提供有界兜底：没有硬边界可供安全
+切分时，整段一次 `mask_text` 后发射并清空缓冲。但整段提交仍可能把一条**未完成**
+的敏感串留在发射尾部（如 `alice@example.c`，下一片 `om` 才补全），所以溢出提交
+还要把尾部潜在 PII 连续段的最后 `MAX_PII_MATCH_LEN - 1` 个字符保守替换为
+`[REDACTED]`——跨切点匹配在已发射一侧最多消费这么多字符，遮掉它们才能保证
+「全文拼接无 PII」。宁可多发 masked / 保守遮蔽，不发可拼回原文的片段。
 
 停手信号：完整 DLP 策略、多语言识别、正则体系重构后置。
 """
@@ -41,7 +44,8 @@ MAX_PII_MATCH_LEN = 320
 # 任何 PII 正则匹配能消费的字符全集（normalize 之后）。
 PII_ALLOWED_CHARS = frozenset(string.ascii_letters + string.digits + "._%+-@" + " \t\n\r\f\v")
 
-# 缓冲上限与强制提交时保留的尾部：尾部必须 >= MAX_PII_MATCH_LEN - 1。
+# 缓冲上限。max_tail 保留为兼容配置与公开观测约束，但不再作为强拆位置：
+# 任何字符切点都可能把一条 PII 分成「各自不匹配、拼接后匹配」的两段。
 _DEFAULT_MAX_PENDING = 512
 _DEFAULT_MAX_TAIL = MAX_PII_MATCH_LEN
 
@@ -107,14 +111,43 @@ class StreamPiiMasker:
                 cut = i + 1
                 break
         safe, pending = buf[:cut], buf[cut:]
-        # 有界兜底：全是 PII 允许字符的超长串不能无限滞留。
+        # 有界兜底：无硬边界的超长串不能无限滞留，也不能从 PII 字符中间强拆
+        # 后把两段原文分别外发。整段一次脱敏提交，并对尾部潜在 PII 段保守遮蔽。
         if len(pending) > self.max_pending:
-            overflow = len(pending) - self.max_tail
-            safe += pending[:overflow]
-            pending = pending[overflow:]
+            self.max_pending_seen = max(self.max_pending_seen, len(pending))
+            self._pending = ""
+            return self._commit_overflow(safe + pending)
         self._pending = pending
         self.max_pending_seen = max(self.max_pending_seen, len(pending))
         return self._commit(safe)
+
+    def _commit_overflow(self, text: str) -> str:
+        """溢出提交：整段 mask_text 后，还要保守遮蔽尾部潜在 PII 连续段。
+
+        整段提交只解决「完整敏感串被强拆」；若缓冲尾部是**未完成**的敏感串
+        （如 `alice@example.c`，下一片 `om` 才补全），整段 mask_text 不命中、
+        原文外发后仍会与后续 delta 拼回 PII。跨切点匹配在已发射一侧最多消费
+        `MAX_PII_MATCH_LEN - 1` 个（归一化后）字符，且必须是已发射文本的后缀、
+        落在尾部 PII 连续段内——把这段遮成 `[REDACTED]`（`]` 是硬边界）即阻断
+        一切拼接还原。宁可保守多遮，不发可拼回原文的片段。
+        """
+        result = mask_text(text)
+        emitted = result.masked if result.count else text
+        self.masked_count += result.count
+        end = len(emitted)
+        start = end
+        covered = 0
+        while start > 0 and _is_pii_char(emitted[start - 1]):
+            # 按归一化长度计数：零宽字符归一后为空，可能大量垫在敏感串尾部，
+            # 按原始字符数截断会遮不够；NFKC 展开字符只会多遮，方向安全。
+            covered += len(normalize(emitted[start - 1]))
+            start -= 1
+            if covered >= MAX_PII_MATCH_LEN - 1:
+                break
+        if start < end:
+            emitted = emitted[:start] + "[REDACTED]"
+        self.emitted_chars += len(emitted)
+        return emitted
 
     def flush(self) -> str:
         """流结束：尾部不再有后续字符，可以终局脱敏并发射。"""

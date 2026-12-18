@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import io
 import json
+import logging
 import uuid
 import zipfile
 from datetime import UTC, datetime
@@ -12,6 +13,7 @@ from docx import Document
 from pydantic import ValidationError
 from pypdf import PdfWriter
 
+from docqa_ai.config import Settings
 from docqa_ai.parse_worker.chunker import chunk_document
 from docqa_ai.parse_worker.errors import (
     ENCRYPTED,
@@ -154,10 +156,21 @@ def test_failed_event_enforces_error_code_shape() -> None:
         index_version="v1",
         error_code="DOC-VALIDATION-004",
         error_message="failure",
+        retry_count=2,
         retryable=False,
         occurred_at=datetime.now(UTC),
     )
     assert event.retryable is False
+    assert event.retry_count == 2
+    for retry_count in (-1, 1001):
+        payload = event.model_dump(by_alias=True)
+        payload["retryCount"] = retry_count
+        with pytest.raises(ValidationError):
+            ParseFailedEvent.model_validate(payload)
+    missing_retry_count = event.model_dump(by_alias=True)
+    del missing_retry_count["retryCount"]
+    with pytest.raises(ValidationError):
+        ParseFailedEvent.model_validate(missing_retry_count)
     with pytest.raises(ValidationError):
         ParseFailedEvent(
             event_id=uuid.uuid4(),
@@ -241,6 +254,25 @@ def test_pptx_parser_reads_slides_in_numeric_order() -> None:
         )
     parsed = DocumentParser().parse(buffer.getvalue(), PPTX, "a.pptx")
     assert [(page.page_no, page.text) for page in parsed.pages] == [(1, "First"), (2, "Second")]
+
+
+def test_pptx_with_slides_but_no_text_emits_warn_audit_event(caplog: pytest.LogCaptureFixture) -> None:
+    namespace = 'xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"'
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as archive:
+        archive.writestr("ppt/slides/slide1.xml", f"<p:sld {namespace}></p:sld>")
+        archive.writestr("ppt/slides/slide2.xml", f"<p:sld {namespace}></p:sld>")
+
+    with caplog.at_level(logging.WARNING, logger="docqa_ai.parse_worker.parser"):
+        with pytest.raises(ParseJobError) as captured:
+            DocumentParser().parse(buffer.getvalue(), PPTX, "images-only.pptx")
+
+    assert captured.value.code == INVALID_DOCUMENT
+    events = [record for record in caplog.records if getattr(record, "eventType", "") == "PPTX_EMPTY_TEXT"]
+    assert len(events) == 1
+    assert events[0].levelno == logging.WARNING
+    assert events[0].pageCount == 2
+    assert events[0].errorCode == INVALID_DOCUMENT
 
 
 def test_encrypted_pdf_is_rejected_as_non_retryable() -> None:
@@ -341,6 +373,49 @@ def test_chunker_makes_progress_with_large_overlap() -> None:
 def test_chunker_rejects_invalid_configuration() -> None:
     with pytest.raises(ValueError):
         chunk_document([], chunk_size=100, overlap=100)
+
+
+def test_chunker_legacy_is_the_default_and_semantic_is_opt_in() -> None:
+    settings = Settings(_env_file=None)
+    assert (settings.chunk_strategy, settings.chunk_size_chars, settings.chunk_overlap_chars) == ("legacy", 800, 100)
+    pages = [ParsedPage(text="# 第一章 总则\n\n第一段保持不变。\n\n第二段也保持不变。", page_no=1)]
+    assert chunk_document(pages) == chunk_document(pages, strategy="legacy")
+    semantic = chunk_document(pages, strategy="semantic")
+    assert len(semantic) == 1
+    assert semantic[0].content == "# 第一章 总则\n\n第一段保持不变。\n\n第二段也保持不变。"
+
+
+def test_semantic_chunker_prefers_heading_paragraph_sentence_then_character_boundaries() -> None:
+    text = (
+        "# 第一章 总则\n\n"
+        + "第一段第一句。"
+        + "第一段第二句。"
+        + "\n\n第二段应当独立成块。"
+    )
+    chunks = chunk_document(
+        [ParsedPage(text=text, page_no=2)],
+        chunk_size=36,
+        overlap=6,
+        strategy="semantic",
+    )
+    assert all(len(chunk.content) <= 36 for chunk in chunks)
+    assert all(chunk.page_no == 2 for chunk in chunks)
+    assert chunks[0].content.startswith("# 第一章 总则")
+    assert any("第二段应当独立成块" in chunk.content for chunk in chunks)
+    # 无标题、段落或句读可退时仍按字符硬切，且必须前进。
+    hard = chunk_document(
+        [ParsedPage(text="x" * 90, page_no=None)],
+        chunk_size=30,
+        overlap=5,
+        strategy="semantic",
+    )
+    assert len(hard) >= 3
+    assert all(len(chunk.content) <= 30 for chunk in hard)
+
+
+def test_chunker_rejects_unknown_strategy() -> None:
+    with pytest.raises(ValueError, match="unknown chunk strategy"):
+        chunk_document([ParsedPage(text="正文", page_no=None)], strategy="other")  # type: ignore[arg-type]
 
 
 async def test_redis_idempotency_state_machine() -> None:

@@ -21,15 +21,15 @@
 --
 -- 设计要点（改本文件前请读 ops/sql/README.md）：
 --
--- 1. 三个账号按「能力」切，不按「服务」切。当前四个 Java 服务同宿主、同库、
---    同生命周期，拆成四份只会把口令轮换面扩大 4 倍而不增加隔离；真正需要拆的是
+-- 1. 三个账号按「能力」切，不按「服务」切。当前五个 Java 服务同宿主、同库、
+--    同生命周期，拆成五份只会把口令轮换面扩大 5 倍而不增加隔离；真正需要拆的是
 --    「能改表结构」「能写业务数据」「只能追加审计」这三种能力。
 -- 2. audit_event 是**按表授权**，不是按库授权。按库给 DML 会把 UPDATE/DELETE
 --    一并送出去，schema 级 GRANT 无法排除单表，所以业务表的授权必须逐表枚举。
 --    代价：新增表要同步加一行 GRANT（verify-least-privilege.ps1 会比对表清单，
 --    漏授权会被判为 GRANT_MISSING，而不是等运行时 500）。
 -- 3. migrator 只拿 DDL + flyway_schema_history 的 DML，**不拿业务表 DML**。
---    现有 V1–V14 迁移全部是纯 DDL（0 条 INSERT/UPDATE/DELETE/REPLACE），所以这条约束今天成立；
+--    现有 V1–V15 迁移全部是纯 DDL（0 条 INSERT/UPDATE/DELETE/REPLACE），所以这条约束今天成立；
 --    将来若需要回填数据，必须另开一次性 DML 授权，不得把 DML 常驻给 migrator。
 -- 4. 三个账号都不带 GRANT OPTION / SUPER / FILE / PROCESS：它们的权限一旦被拿，
 --    横向提权的路是断的。
@@ -76,7 +76,7 @@ GRANT SELECT, INSERT, UPDATE, DELETE
     ON `docqa`.`flyway_schema_history` TO 'ss_migrator'@'__ACCOUNT_HOST__';
 
 -- -----------------------------------------------------------------------------
--- 3. ss_app：三个业务服务的运行时账号（user / document / agent-gateway）
+-- 3. ss_app：四个业务服务的运行时账号（user / document / agent-gateway / admin）
 -- -----------------------------------------------------------------------------
 -- 逐表枚举。**不要**改成 ON `docqa`.*：那会把 audit_event 的 UPDATE/DELETE
 -- 一起授出去，而「审计只追加」正是本脚本要成立的判据。
@@ -116,7 +116,7 @@ GRANT SELECT, INSERT, UPDATE ON `docqa`.`tenant` TO 'ss_app'@'__ACCOUNT_HOST__';
 -- 审计表：只读 + 追加。这是全脚本唯一一处「同一张表对不同账号给不同动作」的授权，
 -- 也是 S11-6-M1 的修因本体：UPDATE / DELETE 在授权层就不存在，
 -- 任何注入或误操作都改不动历史行，而不是靠「代码里没写 UPDATE」来保证。
--- SELECT 仍然要给：GET /api/v1/admin/audit/events 由 agent-gateway 直接读该表。
+-- SELECT 仍然要给：GET /api/v1/admin/audit/events 由 admin-service 直接读该表。
 GRANT SELECT, INSERT ON `docqa`.`audit_event` TO 'ss_app'@'__ACCOUNT_HOST__';
 
 -- -----------------------------------------------------------------------------

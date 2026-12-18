@@ -61,7 +61,7 @@ public class JdbcMessageRepository implements MessageRepository {
     @Override
     public List<StoredMessage> findRecent(UUID tenantId, UUID conversationId, int limit) {
         List<StoredMessage> messages = new ArrayList<>(jdbcTemplate.query("""
-                        SELECT id, role, content, created_at
+                        SELECT id, role, content, metadata, created_at
                         FROM message
                         WHERE tenant_id = ? AND conversation_id = ?
                         ORDER BY created_at DESC, id DESC
@@ -114,7 +114,8 @@ public class JdbcMessageRepository implements MessageRepository {
                 UUID.fromString(rs.getString("id")),
                 rs.getString("role"),
                 rs.getString("content"),
-                createdAt);
+                createdAt,
+                rs.getString("metadata"));
     }
 
     @Override
@@ -123,7 +124,7 @@ public class JdbcMessageRepository implements MessageRepository {
         // 先找 user message 的 created_at，再找其后的最新 ASSISTANT message。
         // assistant message 的 client_request_id 为 null，不能直接按键查。
         List<StoredMessage> messages = jdbcTemplate.query("""
-                        SELECT a.id, a.role, a.content, a.created_at
+                        SELECT a.id, a.role, a.content, a.metadata, a.created_at
                         FROM message a
                         INNER JOIN message u ON u.conversation_id = a.conversation_id
                             AND u.client_request_id = ?

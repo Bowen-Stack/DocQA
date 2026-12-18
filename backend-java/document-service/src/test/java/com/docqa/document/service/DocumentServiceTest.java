@@ -251,21 +251,29 @@ class DocumentServiceTest {
     }
 
     @Test
-    void initRejectsInstantUploadForASoftDeletedDocument() {
+    void initCreatesANewUploadAfterTheSameMd5DocumentWasSoftDeleted() {
         when(idempotencyStore.find(USER_ID, IdempotencyOperation.UPLOAD_INIT, IDEMPOTENCY_KEY))
                 .thenReturn(Optional.empty());
         when(documentRepository.findByUserAndMd5(TENANT_ID, USER_ID, MD5))
                 .thenReturn(Optional.of(softDeleted(DocumentStatus.INDEXED)));
+        when(objectStorage.createMultipartUpload(anyString())).thenReturn("minio-upload-after-delete");
+        when(objectStorage.presignPart(anyString(), eq("minio-upload-after-delete"), anyInt(), any()))
+                .thenReturn("https://minio.example/part-after-delete");
 
-        assertThatThrownBy(() -> documentService.init(
-                        USER_ID,
-                        IDEMPOTENCY_KEY,
-                        new UploadInitRequest("notes.pdf", (long) PART_SIZE, "application/pdf", MD5)))
-                .isInstanceOfSatisfying(BusinessException.class, ex -> {
-                    assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.DOC_CONFLICT_001);
-                    assertThat(ex.getMessage()).contains("请重新上传完整文件");
-                });
-        verify(documentRepository, never()).insert(eq(TENANT_ID), any());
+        UploadInitResult result = documentService.init(
+                USER_ID,
+                IDEMPOTENCY_KEY,
+                new UploadInitRequest("notes.pdf", (long) PART_SIZE, "application/pdf", MD5));
+
+        assertThat(result.created()).isTrue();
+        assertThat(result.data().documentId()).isNotEqualTo(DOCUMENT_ID);
+        assertThat(result.data().status()).isEqualTo("UPLOADED");
+        assertThat(result.data().instantUpload()).isFalse();
+        assertThat(result.data().parts()).hasSize(1);
+        ArgumentCaptor<DocumentRow> inserted = ArgumentCaptor.forClass(DocumentRow.class);
+        verify(documentRepository).insert(eq(TENANT_ID), inserted.capture());
+        assertThat(inserted.getValue().id()).isNotEqualTo(DOCUMENT_ID);
+        assertThat(inserted.getValue().deletedAt()).isNull();
     }
 
     @Test
