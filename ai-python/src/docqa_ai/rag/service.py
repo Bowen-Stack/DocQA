@@ -6,7 +6,7 @@ import logging
 import time
 import uuid
 from collections.abc import Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 from opentelemetry import trace
@@ -82,6 +82,10 @@ class RetrievedChunk:
     content: str
     score: float
     metadata: dict[str, Any] = field(default_factory=dict)
+    # 证据置信度（0..1）。向量命中取余弦相似度；仅词法命中按
+    # 「查询短语覆盖率 × 名次衰减」建模，不再因 score=0.0 被判为低置信拒答。
+    # None 表示调用方未提供（测试/旧构造），消费端回退到 score。
+    confidence: float | None = None
 
     @property
     def snippet(self) -> str:
@@ -109,6 +113,7 @@ class _Candidate:
     content: str
     score: float
     metadata: dict[str, Any]
+    confidence: float = 0.0
 
 
 @dataclass(frozen=True)
@@ -146,6 +151,25 @@ def lexical_coverage(content: str, surfaces: Sequence[str]) -> float:
     lowered = content.lower()
     hits = sum(1 for surface in surfaces if surface in lowered)
     return hits / len(surfaces)
+
+
+_LEXICAL_RANK_DECAY = 0.1
+
+
+def lexical_evidence_confidence(content: str, surfaces: Sequence[str], rank: int) -> float:
+    """仅词法命中块的证据置信度（0..1，）。
+
+    词法通道的 ts_rank 不是 0..1 的相似度、无法直接与余弦阈值比较，因此改用
+    可解释的两个因子：查询短语覆盖率（0..1）× 名次衰减（1 / (1 + 0.1 * (rank-1))）。
+    首位且完全覆盖 → 1.0；首位覆盖率 0.6 → 0.6（高于默认阈值 0.55）；覆盖率 0
+    （仅靠邻接/假阳性命中）→ 0.0，仍会被判低置信并拒答。
+    """
+
+    if not surfaces or rank < 1:
+        return 0.0
+    coverage = lexical_coverage(content, surfaces)
+    decay = 1.0 / (1.0 + _LEXICAL_RANK_DECAY * (rank - 1))
+    return max(0.0, min(1.0, coverage * decay))
 
 
 class RetrievalService:
@@ -278,7 +302,7 @@ class RetrievalService:
                 fuse_span.set_attribute("fusion_rrf_k", self._fusion_rrf_k)
                 fuse_span.set_attribute("vector.candidate_count", len(vector_hits))
                 fuse_span.set_attribute("lexical.candidate_count", len(lexical.hits))
-                candidates = self._fuse(vector_hits, lexical.hits)
+                candidates = self._fuse(vector_hits, lexical.hits, lexical.surfaces)
             with self._tracer.start_as_current_span("rag.rerank") as rerank_span:
                 rerank_span.set_attribute("reranker", RERANKER_NAME)
                 ranked = sorted(candidates, key=lambda item: -lexical_coverage(item.content, lexical.surfaces))
@@ -318,6 +342,7 @@ class RetrievalService:
                         content=masked.masked,
                         score=candidate.score,
                         metadata=candidate.metadata,
+                        confidence=candidate.confidence,
                     )
                 )
             # 重排后 chunks[0] 不再保证是最高相似度，top_score 必须显式取最大值。
@@ -509,7 +534,12 @@ class RetrievalService:
         order.extend(index for index in range(size) if index not in seen)
         return order
 
-    def _fuse(self, vector_hits: Sequence[VectorHit], lexical_hits: Sequence[LexicalHit]) -> list[_Candidate]:
+    def _fuse(
+        self,
+        vector_hits: Sequence[VectorHit],
+        lexical_hits: Sequence[LexicalHit],
+        lexical_surfaces: Sequence[str] = (),
+    ) -> list[_Candidate]:
         candidates: dict[ChunkKey, _Candidate] = {}
         for hit in vector_hits:
             key = (hit.document_id, hit.chunk_index)
@@ -519,18 +549,28 @@ class RetrievalService:
                 content=hit.content,
                 score=hit.score,
                 metadata=dict(hit.metadata),
+                confidence=hit.score,
             )
+        lexical_rank = {
+            (hit.document_id, hit.chunk_index): position for position, hit in enumerate(lexical_hits, start=1)
+        }
         for hit in lexical_hits:
             key = (hit.document_id, hit.chunk_index)
+            lexical_conf = lexical_evidence_confidence(hit.content, lexical_surfaces, lexical_rank[key])
             if key not in candidates:
-                # 向量没给的块只靠词法进候选集，相似度未知就写 0，不伪造证据
+                # 向量没给的块只靠词法进候选集，相似度未知就写 0，不伪造证据；
+                # 证据置信度另走词法覆盖/名次模型（），不混入 score。
                 candidates[key] = _Candidate(
                     document_id=hit.document_id,
                     chunk_index=hit.chunk_index,
                     content=hit.content,
                     score=0.0,
                     metadata=dict(hit.metadata),
+                    confidence=lexical_conf,
                 )
+            elif lexical_conf > candidates[key].confidence:
+                # 双通道命中：置信度取两路证据的较大值（词法强命中不因向量分低被埋没）
+                candidates[key] = replace(candidates[key], confidence=lexical_conf)
         fused = reciprocal_rank_fusion(
             [(hit.document_id, hit.chunk_index) for hit in vector_hits],
             [(hit.document_id, hit.chunk_index) for hit in lexical_hits],

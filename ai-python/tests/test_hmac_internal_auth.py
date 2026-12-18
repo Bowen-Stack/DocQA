@@ -176,6 +176,19 @@ async def test_redis_nonce_store_is_default_and_falls_back_with_warning(
     assert await verify_async(*args, nonce_store=redis_store) is False
 
 
+async def test_redis_nonce_store_fail_closed_refuses_instead_of_degrading() -> None:
+    """fail_closed=True 时 Redis 故障必须抛 NonceStoreUnavailable，不得退化。"""
+    from docqa_ai.api.internal_auth import NonceStoreUnavailable
+
+    class BrokenRedis:
+        async def set(self, *args: object, **kwargs: object) -> bool:
+            raise OSError("redis down")
+
+    store = RedisNonceStore(BrokenRedis(), fail_closed=True)
+    with pytest.raises(NonceStoreUnavailable):
+        await store.claim_async("nonce-fail-closed", 60)
+
+
 def test_verify_rejects_stale_timestamp() -> None:
     stale = sign(SECRET, "GET", "/openapi.json", timestamp=int(time.time()) - MAX_SKEW_SECONDS - 10)
     assert not verify(
@@ -322,6 +335,16 @@ async def test_signed_post_body_is_replayed_to_the_endpoint() -> None:
     async with _client(_hmac_app()) as client:
         response = await client.post("/agent/ask", content=body, headers=headers)
     assert response.status_code not in (401, 400, 413)
+
+
+async def test_signed_oversized_body_is_rejected_without_full_read() -> None:
+    """中间件流式限长，超 256KB 的已签名请求也必须返回 413。"""
+    body = b"x" * (256 * 1024 + 1024)
+    headers = sign(SECRET, "POST", "/agent/ask", body)
+    async with _client(_hmac_app()) as client:
+        response = await client.post("/agent/ask", content=body, headers=headers)
+    assert response.status_code == 413
+    assert response.json()["code"] == "AGT-AUTH-002"
 
 
 async def test_static_token_compat_remains_when_hmac_is_not_configured() -> None:

@@ -471,7 +471,8 @@ def test_mcp_disabled_builds_no_client_at_all() -> None:
 
 
 def test_mcp_servers_read_the_token_from_the_configured_environment(monkeypatch: pytest.MonkeyPatch) -> None:
-    import docqa_ai.api.main as main
+    # 组合根工厂已拆至 api/wiring.py，替身需打在真正解析 McpHttpClient 的模块上
+    import docqa_ai.api.wiring as wiring
 
     captured: dict[str, object] = {}
 
@@ -486,7 +487,7 @@ def test_mcp_servers_read_the_token_from_the_configured_environment(monkeypatch:
         ) -> None:
             captured.update(url=url, token=token, timeout_s=timeout_s, max_response_bytes=max_response_bytes)
 
-    monkeypatch.setattr(main, "McpHttpClient", SpyClient)
+    monkeypatch.setattr(wiring, "McpHttpClient", SpyClient)
     monkeypatch.setenv("DICT_MCP_TOKEN", "s3cret-token")
     settings = make_settings(mcp_enabled=True, mcp_servers=[MCP_SERVER_CONFIG], mcp_call_timeout_ms=2500)
 
@@ -572,7 +573,7 @@ def test_unavailable_stdio_server_is_skipped_not_fatal() -> None:
 
 
 def test_mcp_stdio_server_is_wired_to_the_sdk_client(monkeypatch: pytest.MonkeyPatch) -> None:
-    import docqa_ai.api.main as main
+    import docqa_ai.api.wiring as wiring
 
     captured: dict[str, object] = {}
 
@@ -580,7 +581,7 @@ def test_mcp_stdio_server_is_wired_to_the_sdk_client(monkeypatch: pytest.MonkeyP
         def __init__(self, name: str, config: object, **kwargs: object) -> None:
             captured.update(name=name, config=config, kwargs=kwargs)
 
-    monkeypatch.setattr(main, "SdkMcpClient", SpySdkClient)
+    monkeypatch.setattr(wiring, "SdkMcpClient", SpySdkClient)
     settings = make_settings(
         mcp_enabled=True,
         mcp_servers=[

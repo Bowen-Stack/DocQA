@@ -36,10 +36,17 @@ JAVA_KNOWN_CODES = {
 # 这些码的受众不是前端，因此不在 Java 的对外映射表里：
 # - AGT-AUTH-001/002：内部接口（/internal/*）鉴权与签名失败，接收方是 Java 内部客户端。
 # - AGT-AUTH-003：HMAC 版本协商失败，接收方同样是 Java 内部客户端，400 明确提示升级/配置不匹配。
+# - AGT-AUTH-004：nonce 存储 fail-closed（Redis 不可用且开启 fail_closed）时的 503，接收方同上。
 # 注意 Java 目前把 401/413 与其它失败一起抹平成 AGT_UPSTREAM_001（瞬时），
 # 部署配置错误会被当成上游抖动；这是报告记录的已知分类缺口。
 # - AGT-PROTOCOL-001：写入 LLM 调用记录的审计标签，不是响应码。
-INTERNAL_ONLY_CODES = {"AGT-AUTH-001", "AGT-AUTH-002", "AGT-AUTH-003", "AGT-PROTOCOL-001"}
+INTERNAL_ONLY_CODES = {
+    "AGT-AUTH-001",
+    "AGT-AUTH-002",
+    "AGT-AUTH-003",
+    "AGT-AUTH-004",
+    "AGT-PROTOCOL-001",
+}
 
 EXPECTED_CONTRACT = {
     "protocol_violation": (
@@ -94,6 +101,7 @@ def test_internal_only_codes_stay_inside_the_internal_surface() -> None:
     assert hits["AGT-AUTH-001"] == {"api/main.py"}
     assert hits["AGT-AUTH-002"] == {"api/main.py"}
     assert hits["AGT-AUTH-003"] == {"api/main.py"}
+    assert hits["AGT-AUTH-004"] == {"api/main.py"}
     assert hits["AGT-PROTOCOL-001"] == {"agent/graph.py"}
 
 

@@ -447,6 +447,7 @@ def scored_service(
     vector_scores: tuple[float, ...] = (),
     *,
     lexical_count: int = 0,
+    lexical_contents: tuple[str, ...] | None = None,
     citation_indexes: tuple[int, ...] = (0,),
 ) -> AgentAskService:
     hits = [
@@ -459,7 +460,11 @@ def scored_service(
         for index, score in enumerate(vector_scores)
     ]
     lexical_hits = [
-        LexicalHit(document_id=DOCUMENT_ID, chunk_index=50 + index, content=f"词法块{index}")
+        LexicalHit(
+            document_id=DOCUMENT_ID,
+            chunk_index=50 + index,
+            content=(lexical_contents[index] if lexical_contents else f"词法块{index}"),
+        )
         for index in range(lexical_count)
     ]
     retrieval = RetrievalService(
@@ -500,7 +505,7 @@ async def test_confidence_follows_which_chunk_is_cited_not_how_many_exist() -> N
 
 
 async def test_lexical_only_citation_is_retrieved_but_refused_with_zero_confidence() -> None:
-    """词法命中的引用分恒为 0.0：检索成功且无 RETRIEVAL_FAILED，但低于阈值必须拒答。"""
+    """词法命中但正文与问题无短语覆盖：证据置信度仍为 0，低于阈值必须拒答。"""
 
     result = await scored_service(lexical_count=1, citation_indexes=(0,)).ask(make_request())
     assert result.citations == []
@@ -510,6 +515,22 @@ async def test_lexical_only_citation_is_retrieved_but_refused_with_zero_confiden
     assert result.answer != "依据引用块给出结论"
     assert "RAG_RETRIEVED" in event_types(result)
     assert "RETRIEVAL_FAILED" not in event_types(result)
+
+
+async def test_lexical_only_citation_with_query_coverage_is_not_refused() -> None:
+    """词法命中且正文覆盖问题短语时，证据置信度来自覆盖模型，不再拒答。"""
+
+    result = await scored_service(
+        lexical_count=1,
+        lexical_contents=("Python 的 GIL 是 CPython 的全局解释器锁。",),
+        citation_indexes=(0,),
+    ).ask(make_request())
+    assert result.budget_status == "OK"
+    assert result.refused is False
+    assert result.confidence >= 0.55
+    assert len(result.citations) == 1
+    # citation.score 仍保留原始向量分（0.0），不被伪造为相似度
+    assert result.citations[0].score == 0.0
 
 
 class ForbiddenRepository:

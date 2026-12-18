@@ -123,3 +123,26 @@ analyzer/rewriter/answerer 的组件层实现。
 - **组件层"等价"的依据**：单测证明输出/解析/prompt 等价 + 本次同集指标完全一致；
   样本不足以做统计显著性检验，不写"证明两框架等价"。
 
+
+### 9.4 复验记录（2026-12-18，置信度与鉴权修复后的代码基线，追加不改上文）
+
+- 动机：修复词法证据置信度、HMAC 流式限长、topScore 口径与 Redis nonce fail-closed 后，复跑三臂确认口径无回归。
+- 环境：同 §9（真实 PG `docqa_eval` pgvector 临时容器 + `text-embedding-v3` / `gte-rerank-v2` / `qwen-plus`，
+  56 题 v2.1，`human_verified` 56/56）；原始记录 `ai-python/src/docqa_ai/eval/runs/20261218T101131Z-7df7853/`。
+- 结果（单次运行，三臂同进程逐题配对）：
+
+| 指标 | baseline | agentic | langchain |
+|---|---|---|---|
+| multi_hop full-evidence@5 | 5/6 | **6/6** | **6/6** |
+| overall full-evidence@5 | 46/48 | 47/48 | 47/48 |
+| overall R@5 | 0.9792 | 0.9896 | 0.9896 |
+| nDCG@5（overall） | 0.9352 | 0.9350 | 0.9329 |
+| false_refusal | 0 | 0 | 0 |
+| gold_answer_citation_support_rate | 0.9787 | 1.0 | 0.9787 |
+
+- 判定：`decision.keep_langchain=True`，`regressions=[]`（按 §6：主终点 6=6、overall R@5 与 full@5 不低于 agentic、
+  false_refusal=0 且不多于 agentic+1）。
+- 边界（如实）：本次 langchain 臂 nDCG@5 0.9329 略低于 agentic 0.9350（12-16 记录为逐指标完全一致）；
+  该差异不在 §6 保留/回退规则约束范围内（规则只约束主终点与 listed 护栏），且 n=56 单次运行不支持显著性结论，
+  只记录为「观察到的波动」，不宣称等价、也不判退化。
+- 与闭环回归（`closed_loop` 同日，false_refusal 0→0）一致：证据置信度修复未造成误拒答上升。
