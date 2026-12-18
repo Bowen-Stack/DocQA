@@ -8,6 +8,7 @@ import pytest
 from httpx import ASGITransport
 from pydantic import SecretStr
 
+import docqa_ai.api.main as api_main
 from docqa_ai.api.main import (
     _PRODUCTION_ENV_NAMES,
     _runs_in_production,
@@ -83,6 +84,84 @@ def test_dev_on_non_loopback_can_opt_in_anonymously(monkeypatch: object) -> None
     monkeypatch.setenv("DOCQA_AI_ALLOW_ANONYMOUS_API", "true")  # type: ignore[attr-defined]
     app = create_app()
     assert app.state.startup_guard_error is None
+
+
+def test_explicit_production_settings_cannot_bypass_real_bind_guard() -> None:
+    app = create_app(
+        make_settings(environment="prod", api_host="0.0.0.0"),
+        agent_service=object(),  # type: ignore[arg-type]
+    )
+    assert app.state.startup_guard_error is not None
+    assert "DOCQA_AI_INTERNAL_TOKEN" in app.state.startup_guard_error
+
+
+def test_explicit_dev_settings_cannot_bypass_non_loopback_guard() -> None:
+    app = create_app(
+        make_settings(environment="dev", api_host="0.0.0.0"),
+        agent_service=object(),  # type: ignore[arg-type]
+    )
+    assert app.state.startup_guard_error is not None
+    assert "non-loopback" in app.state.startup_guard_error
+
+
+async def test_uvicorn_uses_the_same_settings_and_app_as_the_startup_guard(monkeypatch: object) -> None:
+    settings = make_settings(api_host="0.0.0.0", internal_token=SecretStr(TOKEN))
+    runtime_app = create_app(settings, agent_service=object())  # type: ignore[arg-type]
+    configs: list[object] = []
+
+    class FakeConfig:
+        def __init__(self, app: object, *, host: str, port: int, log_config: object) -> None:
+            self.app = app
+            self.host = host
+            self.port = port
+            configs.append(self)
+
+    class FakeServer:
+        def __init__(self, config: object) -> None:
+            self.config = config
+
+        async def serve(self) -> None:
+            return None
+
+    monkeypatch.setattr(api_main.uvicorn, "Config", FakeConfig)  # type: ignore[attr-defined]
+    monkeypatch.setattr(api_main.uvicorn, "Server", FakeServer)  # type: ignore[attr-defined]
+    await api_main._serve(settings, runtime_app)
+    assert configs[0].host == settings.api_host
+    assert configs[0].app is runtime_app
+
+
+def test_main_reads_bind_env_and_passes_one_runtime_app(monkeypatch: object) -> None:
+    _clear_env_signals(monkeypatch)
+    monkeypatch.setenv("DOCQA_ENV", "test")  # type: ignore[attr-defined]
+    monkeypatch.setenv("DOCQA_AI_API_HOST", "127.0.0.2")  # type: ignore[attr-defined]
+    monkeypatch.setenv("DOCQA_AI_PORT", "18001")  # type: ignore[attr-defined]
+    seen: dict[str, object] = {}
+
+    async def fake_serve(settings: object, runtime_app: object) -> None:
+        seen["settings"] = settings
+        seen["app"] = runtime_app
+
+    monkeypatch.setattr(api_main, "_serve", fake_serve)  # type: ignore[attr-defined]
+    api_main.main()
+    settings = seen["settings"]
+    assert settings.api_host == "127.0.0.2"
+    assert settings.api_port == 18001
+    assert seen["app"].state.settings is settings
+
+
+def test_main_rejects_non_loopback_production_bind_without_credentials(monkeypatch: object) -> None:
+    _clear_env_signals(monkeypatch)
+    monkeypatch.setenv("DOCQA_AI_API_HOST", "0.0.0.0")  # type: ignore[attr-defined]
+    monkeypatch.delenv("DOCQA_AI_INTERNAL_TOKEN", raising=False)  # type: ignore[attr-defined]
+    monkeypatch.delenv("DOCQA_AI_INTERNAL_HMAC_SECRET", raising=False)  # type: ignore[attr-defined]
+    monkeypatch.delenv("DOCQA_AI_ALLOW_ANONYMOUS_API", raising=False)  # type: ignore[attr-defined]
+
+    async def forbidden_serve(*args: object) -> None:
+        raise AssertionError("uvicorn must not start without credentials")
+
+    monkeypatch.setattr(api_main, "_serve", forbidden_serve)  # type: ignore[attr-defined]
+    with pytest.raises(RuntimeError, match="DOCQA_AI_INTERNAL_TOKEN"):
+        api_main.main()
 
 
 async def test_internal_token_guard_uses_a_whitelist_not_a_blacklist() -> None:

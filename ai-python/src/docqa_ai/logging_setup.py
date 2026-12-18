@@ -29,6 +29,9 @@ _ALLOWED_FIELDS = frozenset(
         "eventId",
         "documentId",
         "chunkCount",
+        # PPTX 有页无文本的结构化 WARN/审计事件；只记录计数，不记录文件名或正文。
+        "eventType",
+        "pageCount",
         "operation",
         "status",
         "remainingRows",

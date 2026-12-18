@@ -165,16 +165,56 @@ def test_stream_masker_preserves_raw_text_when_no_pii() -> None:
 
 
 def test_stream_masker_bounds_pending_for_long_pii_char_run() -> None:
-    """一长串全是 PII 允许字符时不能无限滞留内存。"""
+    """一长串全是 PII 允许字符时不能无限滞留内存；全文拼接（不只 flush 尾部）不得含 PII。"""
     masker = StreamPiiMasker()
+    streamed: list[str] = []
     for _ in range(20):
-        masker.feed("1" * 100)
-    assert masker.pending_chars <= masker.max_pending
+        streamed.append(masker.feed("1" * 100))
+        assert masker.pending_chars <= masker.max_pending
     assert masker.max_tail >= MAX_PII_MATCH_LEN
     tail = masker.flush()
     assert masker.pending_chars == 0
-    assert masker.emitted_chars > 2000 - masker.max_pending - len(tail)  # 确实发生了强制提交
-    assert not contains_pii(tail)
+    full_output = "".join(streamed) + tail
+    # 确实发生了强制提交：溢出保守遮蔽留下了占位符，而非全部滞留到 flush。
+    assert "[REDACTED]" in full_output
+    assert masker.emitted_chars > 0
+    assert not contains_pii(full_output)
+
+
+def test_stream_masker_overflow_redacts_incomplete_pii_tail() -> None:
+    """溢出整段提交后，尾部未完成邮箱不得与后续 delta 拼回完整邮箱。
+
+    复现：515 个 PII 允许字符触发溢出，尾部 `alice@example.c` 单独不匹配
+    _EMAIL（TLD 不足 2 字符），若原文外发，下一片 `om` 补全后客户端拼回邮箱。
+    """
+    masker = StreamPiiMasker()
+    out = masker.feed("a" * 500 + "alice@example.c") + masker.feed("om") + masker.flush()
+    assert "alice@example.com" not in out
+    assert "alice@example.c" not in out
+    assert not contains_pii(out)
+    # 零宽字符垫尾也不能绕过保守遮蔽：归一化长度才是匹配消费的真实长度。
+    masker = StreamPiiMasker()
+    out = masker.feed("a" * 500 + "alice@example.c" + "\u200b" * 400) + masker.feed("om") + masker.flush()
+    assert "alice@example.com" not in out
+    assert not contains_pii(out)
+
+
+def test_stream_masker_overflow_masks_whole_run_before_emitting() -> None:
+    """强制切点落在邮箱中时，不能只检查 flush 尾部；全部已发文本也不能拼回 PII。"""
+    email = "alice.zhangsan+overflow@example.com"
+    # 让第一个强制切点恰好落在 '@' 后：后半段单独不是邮箱，旧实现会把全文原样拼回。
+    prefix = "a" * (512 - (len(email.split("@", 1)[0]) + 1))
+    text = prefix + email + "b" * 600
+    masker = StreamPiiMasker()
+    # 第二片凑到 832：旧算法溢出 832-320=512，切点恰好在 '@' 后。
+    pieces = [text[:512], text[512:832], text[832:]]
+    streamed = "".join(masker.feed(piece) for piece in pieces)
+    tail = masker.flush()
+    full_output = streamed + tail
+    assert email not in full_output
+    assert "[EMAIL]" in full_output
+    assert not contains_pii(full_output)
+    assert masker.pending_chars == 0
 
 
 # ---------- 真实 ask_stream 链路：跨 delta 泄漏复现与修复 ----------

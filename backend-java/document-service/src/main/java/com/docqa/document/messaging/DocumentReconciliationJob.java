@@ -211,7 +211,8 @@ public class DocumentReconciliationJob {
             return;
         }
 
-        int updated = documentRepository.incrementRetryAndMarkParsing(tenantId, document.id(), now);
+        int updated = documentRepository.incrementRetryAndMarkParsing(
+                tenantId, document.id(), document.retryCount(), now);
         if (updated == 0) {
             DocumentRow current = documentRepository.findById(tenantId, document.id()).orElse(null);
             if (current != null

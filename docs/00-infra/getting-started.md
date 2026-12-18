@@ -66,10 +66,12 @@ Windows 侧经端口映射连入时 MySQL 看到的是 bridge 网关地址）。
 会在步骤 4 被推迟，等服务起来、Flyway 建表之后由 `[6b]` 补齐并做上面那道覆盖率对账。
 只跑 `-InfraOnly` 时服务不会启动，被推迟的授权也就不会下发，脚本会明确提示。
 
-向量库结构由 `start-dev.ps1` 的 `[4.5/8]` 幂等重放 `ai-python/migrations` 的 001–004。
+向量库结构由 `start-dev.ps1` 的 `[4.5/8]` 幂等重放 `ai-python/migrations` 的 001–004、006、007。
 PG 侧没有 Flyway 账本，只能这样补：首次搬迁只导回了 MySQL，`docqa_vec` 是空库，
 而 `/health/ready` 只做 `SELECT 1`，照报 `pg: ok`，故障要到问答检索撞上「表不存在」才现形。
-005（`DROP` tenant 默认值）不在自动重放之列——它要求 `tenant_id` 回填已完成，需人工执行。
+006 包含 005 的去默认值与 NOT NULL 收紧，并先检查两条向量空间是否还有空租户行；有则拒绝启动。
+存量环境先运行 `python -m docqa_ai.maintenance.backfill_tenant_id --mapping tenants.json --apply`，工具会在同一事务
+自动回填并收紧约束，无需再手工执行 005。007 重建扩展 CJK 表达式 GIN 索引，大表须安排低峰窗口（阻塞写、不阻塞读）。
 
 ### Python 数据面与前端
 

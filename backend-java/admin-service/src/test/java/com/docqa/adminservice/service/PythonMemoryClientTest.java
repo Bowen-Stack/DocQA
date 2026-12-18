@@ -89,6 +89,8 @@ class PythonMemoryClientTest {
                         "memory-hmac-secret", "GET", "/internal/memories", rawQuery, new byte[0],
                         Long.parseLong(timestamp), nonce);
         assertThat(signature).isEqualTo(expected.signature());
+        assertThat(request.headers().getFirst(com.docqa.adminservice.security.HmacSigner.VERSION_HEADER))
+                .isEqualTo("1.1");
         assertThat(rawQuery).isEqualTo("tenantId=" + TENANT_ID + "&userId=" + USER_ID);
     }
 

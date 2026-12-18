@@ -169,17 +169,17 @@ class MigrationOnRealMysqlTest {
     }
 
     @Test
-    @DisplayName("V1→V14 在真库上全量执行，账本无失败记录")
+    @DisplayName("V1→V15 在真库上全量执行，账本无失败记录")
     void appliesAllMigrationsOnRealMysql() throws SQLException {
         assertThat(appliedMigrations)
-                .as("V1–V14 共 14 份脚本，执行数不等于 14 说明 Flyway 跳过了或重复执行了某些脚本")
-                .isEqualTo(14);
+                .as("V1–V15 共 15 份脚本，执行数不等于 15 说明 Flyway 跳过了或重复执行了某些脚本")
+                .isEqualTo(15);
         assertThat(queryAsRoot("SELECT version FROM flyway_schema_history WHERE success = 0"))
                 .as("账本里出现 success=0 就是半迁移态，必须人工介入，绝不能被测试放过")
                 .isEmpty();
         assertThat(queryAsRoot("SELECT version FROM flyway_schema_history "
                 + "WHERE type = 'SQL' ORDER BY installed_rank"))
-                .containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14");
+                .containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15");
     }
 
     @Test
@@ -300,7 +300,7 @@ class MigrationOnRealMysqlTest {
         assertThat(indexes).contains(
                 "uk_app_user_tenant_username",
                 "uk_app_user_tenant_id",
-                "uk_document_tenant_user_md5",
+                "uk_document_tenant_user_active_md5",
                 "uk_document_tenant_id",
                 "uk_document_tag_tenant_user_normalized",
                 "uk_conversation_tenant_id",
@@ -311,6 +311,7 @@ class MigrationOnRealMysqlTest {
         assertThat(indexes).doesNotContain(
                 "uk_app_user_username",
                 "uk_document_user_md5",
+                "uk_document_tenant_user_md5",
                 "uk_document_tag_user_normalized",
                 "uk_message_client_request",
                 "uk_reminder_user_idempotency",
@@ -328,6 +329,40 @@ class MigrationOnRealMysqlTest {
                 .as("V1–V9 的 7 个单列外键必须全部升级；漏一个就意味着一张表的 tenant_id 可以被写错")
                 .containsExactlyInAnyOrderElementsOf(COMPOSITE_FOREIGN_KEYS);
         assertThat(foreignKeys).doesNotContainAnyElementsOf(LEGACY_FOREIGN_KEYS);
+    }
+
+    @Test
+    @DisplayName("V15 活动 MD5 唯一键允许删后重传，但仍拒绝两条活动同 MD5 行")
+    void activeMd5UniqueKeyAllowsReuploadAfterSoftDelete() throws SQLException {
+        String tenantId = "55555555-0000-0000-0000-000000000001";
+        String userId = "55555555-0000-0000-0000-0000000000a1";
+        String deletedId = "55555555-0000-0000-0000-0000000000b1";
+        String activeId = "55555555-0000-0000-0000-0000000000a2";
+        insertTenant(tenantId, "reupload-after-delete");
+        insertUser(userId, tenantId, "reupload-user");
+        insertDocument(deletedId, tenantId, userId);
+        JdbcTemplate jdbc = appJdbcTemplate();
+        jdbc.update("UPDATE document SET deleted_at = CURRENT_TIMESTAMP(3) WHERE id = ?", deletedId);
+
+        // 软删除历史的 active_md5 为 NULL，不再占用同 MD5 的活动槽位。
+        insertDocument(activeId, tenantId, userId);
+        JdbcDocumentRepository repository = new JdbcDocumentRepository(jdbc);
+        assertThat(repository.findByUserAndMd5(
+                        UUID.fromString(tenantId), UUID.fromString(userId), "0".repeat(32)))
+                .get()
+                .extracting(DocumentRow::id)
+                .isEqualTo(UUID.fromString(activeId));
+
+        assertThatThrownBy(() -> insertDocument(
+                        "55555555-0000-0000-0000-0000000000a3", tenantId, userId))
+                .as("唯一键只放开软删除历史，不能放过两条活动同 MD5 行")
+                .isInstanceOf(SQLException.class)
+                .hasMessageContaining("uk_document_tenant_user_active_md5");
+
+        jdbc.update("UPDATE document SET deleted_at = CURRENT_TIMESTAMP(3) WHERE id = ?", activeId);
+        insertDocument("55555555-0000-0000-0000-0000000000a4", tenantId, userId);
+        assertThat(single(queryAsRoot("SELECT COUNT(*) FROM document WHERE tenant_id = '" + tenantId
+                + "' AND user_id = '" + userId + "'"))).isEqualTo("3");
     }
 
     @Test

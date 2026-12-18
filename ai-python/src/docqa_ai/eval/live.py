@@ -189,6 +189,8 @@ _MIGRATION_FILES = (
     "003_chunk_embedding_1024_text_embedding_v4.sql",
     "004_add_tenant_id.sql",
     "005_drop_tenant_default.sql",
+    "006_tenant_backfill_finalize.sql",
+    "007_cjk_extended_lexical_index.sql",
 )
 
 

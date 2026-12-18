@@ -8,8 +8,9 @@
 #   1. Docker Desktop 已运行，ops/env/local.env 已按 local.env.example 填好，
 #      且已设置 DOCQA_TENANT_BOOTSTRAP_TOKEN（高熵值）。
 #   2. 已执行 scripts/start-dev.ps1 起 5 个 Java 服务（含下沉后的 admin-service），并另起 Python 数据面
-#      （.venv/Scripts/python.exe -m uvicorn docqa_ai.api.main:app --port 18000）。
-#   3. 本机有 curl 与 ai-python/.venv/Scripts/python.exe（用于 JSON 解析 / JWT 签发）。
+#      （.venv/Scripts/python.exe -m docqa_ai.api.main）。
+#   3. local.env 配置 DOCQA_AI_INTERNAL_TOKEN 或 DOCQA_AI_INTERNAL_HMAC_SECRET；直连请求会带真实凭据。
+#   4. 本机有 curl 与 ai-python/.venv/Scripts/python.exe（用于 JSON 解析 / JWT 签发）。
 #
 # 复现：从仓库根目录执行 bash scripts/e2e-dual-tenant-drill.sh
 # 证据：.artifacts/dual-tenant-evidence/（gitignored）
@@ -65,12 +66,42 @@ req() {
 
 json_get() { "$PY" -c "import json,sys; d=json.load(open(sys.argv[1],encoding='utf-8')); print(eval(sys.argv[2]))" "$1" "$2"; }
 
+# 直连数据面必须与生产鉴权同形：HMAC 配置存在时逐请求签真实 body，否则走静态 token 兼容窗口。
+python_req() {
+  local name="$1" expected="$2" body_file="$3"
+  local -a auth=()
+  if [ -n "$INTERNAL_HMAC_SECRET" ]; then
+    local -a signed
+    mapfile -t signed < <("$PY" - "$INTERNAL_HMAC_SECRET" "$body_file" <<'PYEOF'
+import sys
+sys.path.insert(0, "ai-python/src")
+from docqa_ai.api.internal_auth import sign
+secret, path = sys.argv[1:3]
+with open(path, "rb") as fh:
+    headers = sign(secret, "POST", "/agent/ask", fh.read(), version="1.1")
+for key in ("x-docqa-hmac-version", "x-internal-timestamp", "x-internal-nonce", "x-internal-signature"):
+    print(f"{key}: {headers[key]}")
+PYEOF
+)
+    [ "${#signed[@]}" -eq 4 ] || fail "HMAC 请求头生成失败"
+    for header in "${signed[@]}"; do auth+=(-H "$header"); done
+  else
+    auth=(-H "X-Internal-Token: $INTERNAL_TOKEN")
+  fi
+  req "$name" "$expected" -X POST "$PYTHON_API/agent/ask" -H 'Content-Type: application/json' \
+      "${auth[@]}" --data-binary "@$body_file"
+}
+
 echo "=== 0. 前置检查 ==="
 [ -f "$ENV_FILE" ] || fail "缺少 $ENV_FILE"
 BOOTSTRAP_TOKEN="$(env_val DOCQA_TENANT_BOOTSTRAP_TOKEN)"
 [ -n "$BOOTSTRAP_TOKEN" ] || fail "local.env 未设置 DOCQA_TENANT_BOOTSTRAP_TOKEN"
 JWT_SECRET="$(env_val DOCQA_JWT_SECRET)"
 [ "${#JWT_SECRET}" -ge 32 ] || fail "DOCQA_JWT_SECRET 长度不足 32 字节"
+INTERNAL_TOKEN="$(env_val DOCQA_AI_INTERNAL_TOKEN)"
+INTERNAL_HMAC_SECRET="$(env_val DOCQA_AI_INTERNAL_HMAC_SECRET)"
+[ -n "$INTERNAL_TOKEN" ] || [ -n "$INTERNAL_HMAC_SECRET" ] || \
+  fail "直连 Python 演练需要 DOCQA_AI_INTERNAL_TOKEN 或 DOCQA_AI_INTERNAL_HMAC_SECRET"
 [ -x "$PY" ] || [ -f "$PY" ] || fail "缺少 Python venv: $PY"
 for url in "$USER_SVC/actuator/health" "$ADMIN_SVC/actuator/health" "$GATEWAY/actuator/health" "$PYTHON_API/health"; do
   code="$(curl -sS --noproxy '*' -o /dev/null -w '%{http_code}' --max-time 5 "$url" 2>/dev/null || echo 000)"
@@ -216,14 +247,12 @@ json.dump(extra, open(out + '/20-extra-field.req.json', 'w'))
 json.dump(base, open(out + '/21-valid.req.json', 'w'))
 PYEOF
 for n in 19-missing-tenantId 20-extra-field; do
-  req "$n" 422 -X POST "$PYTHON_API/agent/ask" -H 'Content-Type: application/json' \
-      --data-binary "@$EVIDENCE/${n}.req.json"
+  python_req "$n" 422 "$EVIDENCE/${n}.req.json"
 done
 grep -qF 'tenantId' "$EVIDENCE/19-missing-tenantId.json" || fail "缺 tenantId 未被明确报出"
 grep -qF 'Extra inputs are not permitted' "$EVIDENCE/20-extra-field.json" || fail "extra=forbid 未拦截多余字段"
 # 合法请求在无向量数据时必须 fail-closed，不静默放行。
-req 21-valid 503 -X POST "$PYTHON_API/agent/ask" -H 'Content-Type: application/json' \
-    --data-binary "@$EVIDENCE/21-valid.req.json"
+python_req 21-valid 503 "$EVIDENCE/21-valid.req.json"
 note "缺 tenantId / 多余字段均 422；合法请求 503 fail-closed"
 
 echo "=== 6. 环境复位：关闭 A 的租户熔断 ==="

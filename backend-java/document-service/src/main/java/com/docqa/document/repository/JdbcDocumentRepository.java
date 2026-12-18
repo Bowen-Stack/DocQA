@@ -88,7 +88,8 @@ public class JdbcDocumentRepository implements DocumentRepository {
     @Override
     public Optional<DocumentRow> findByUserAndMd5(UUID tenantId, UUID userId, String md5) {
         return jdbcTemplate.query(
-                        "SELECT " + COLUMNS + " FROM document WHERE tenant_id = ? AND user_id = ? AND md5 = ?",
+                        "SELECT " + COLUMNS + " FROM document"
+                                + " WHERE tenant_id = ? AND user_id = ? AND md5 = ? AND deleted_at IS NULL",
                         ROW_MAPPER,
                         tenantId.toString(),
                         userId.toString(),
@@ -206,6 +207,28 @@ public class JdbcDocumentRepository implements DocumentRepository {
     }
 
     @Override
+    public int markFailedIfRetryCount(
+            UUID tenantId,
+            UUID id,
+            String errorCode,
+            String errorMessage,
+            int expectedRetryCount) {
+        return jdbcTemplate.update("""
+                        UPDATE document
+                        SET status = 'FAILED',
+                            error_code = ?,
+                            error_message = ?
+                        WHERE tenant_id = ? AND id = ? AND status = 'PARSING'
+                          AND retry_count = ? AND deleted_at IS NULL
+                        """,
+                errorCode,
+                errorMessage,
+                tenantId.toString(),
+                id.toString(),
+                expectedRetryCount);
+    }
+
+    @Override
     public int markDead(UUID tenantId, UUID id, String errorCode, String errorMessage) {
         return jdbcTemplate.update("""
                         UPDATE document
@@ -221,7 +244,7 @@ public class JdbcDocumentRepository implements DocumentRepository {
     }
 
     @Override
-    public int incrementRetryAndMarkParsing(UUID tenantId, UUID id, Instant now) {
+    public int incrementRetryAndMarkParsing(UUID tenantId, UUID id, int expectedRetryCount, Instant now) {
         return jdbcTemplate.update("""
                         UPDATE document
                         SET retry_count = retry_count + 1,
@@ -231,12 +254,14 @@ public class JdbcDocumentRepository implements DocumentRepository {
                             error_message = NULL
                         WHERE tenant_id = ? AND id = ?
                           AND status IN ('PARSING', 'FAILED')
+                          AND retry_count = ?
                           AND retry_count < max_retry
                           AND deleted_at IS NULL
                         """,
                 Timestamp.from(now),
                 tenantId.toString(),
-                id.toString());
+                id.toString(),
+                expectedRetryCount);
     }
 
     @Override

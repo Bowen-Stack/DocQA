@@ -67,6 +67,9 @@ management:
           include: readinessState,db,redis
 
 docqa:
+  # 浏览器跨域精确 Origin 白名单（逗号分隔）；默认空 = 仅同源，不返回 CORS 授权头。
+  cors:
+    allowed-origins: ${DOCQA_CORS_ALLOWED_ORIGINS:}
   jwt:
     issuer: docqa-user-service
     audience: docqa-api

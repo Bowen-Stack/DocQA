@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import io
+import logging
 import re
 import zipfile
 from dataclasses import dataclass
@@ -11,6 +12,7 @@ from docx import Document
 from pypdf import PdfReader
 from pypdf.errors import PdfReadError
 
+from docqa_ai.logging_setup import log_event
 from docqa_ai.parse_worker.errors import (
     ENCRYPTED,
     INVALID_DOCUMENT,
@@ -19,6 +21,8 @@ from docqa_ai.parse_worker.errors import (
     ParseJobError,
 )
 from docqa_ai.parse_worker.ocr import NoopOcrProvider, OcrProvider
+
+LOGGER = logging.getLogger(__name__)
 
 PDF = "application/pdf"
 DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
@@ -181,6 +185,19 @@ class DocumentParser:
                 total += len(text)
                 self._check_size(total)
                 pages.append(ParsedPage(text=text, page_no=slide_no))
+        if pages and not any(page.text.strip() for page in pages):
+            # 纯图片/扫描 PPTX 仍需走现有 DOC-VALIDATION-004 失败契约，但必须留下
+            # 可告警的审计信号，避免运营侧把「有页但 0 字」误当成普通空文件。
+            log_event(
+                LOGGER,
+                logging.WARNING,
+                "PPTX contains slides but no extractable text",
+                step="parse",
+                eventType="PPTX_EMPTY_TEXT",
+                errorCode=INVALID_DOCUMENT,
+                pageCount=len(pages),
+                status="rejected",
+            )
         return ParsedDocument(pages=tuple(pages))
 
     def _parse_text(self, data: bytes) -> ParsedDocument:

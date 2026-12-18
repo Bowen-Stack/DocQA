@@ -303,7 +303,7 @@ async def test_run_live_builds_report_with_fake_service(monkeypatch: pytest.Monk
 
     async def fake_prepare(dsn: str, table: str, cat: dict[str, Any], emb: Any) -> tuple[int, dict[str, int]]:
         prepared.append((dsn, table))
-        return 5, {"chunks": 2, "vectors": 2}
+        return len(live._MIGRATION_FILES), {"chunks": 2, "vectors": 2}
 
     monkeypatch.setattr(live, "load_catalog", lambda path: catalog)
     monkeypatch.setattr(live, "_build_embedder", lambda: embedder)
@@ -320,7 +320,7 @@ async def test_run_live_builds_report_with_fake_service(monkeypatch: pytest.Monk
     assert prepared == [("postgresql://fake", "tbl")]
     assert payload["query_count"] == 4
     assert payload["negative_query_count"] == 4
-    assert payload["migrations_applied"] == 5
+    assert payload["migrations_applied"] == 7
     assert payload["seeded"] == {"chunks": 2, "vectors": 2}
     assert payload["recall_at_k"]["5"] == 0.5
     assert payload["citation_support_rate"] == 1.0

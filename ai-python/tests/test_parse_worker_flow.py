@@ -140,7 +140,7 @@ async def test_completed_message_is_not_processed_twice() -> None:
 async def test_checksum_mismatch_is_a_non_retryable_failure() -> None:
     publisher = InMemoryParsePublisher()
     worker = make_worker(publisher=publisher)
-    outcome = await worker.handle("msg-3", body(md5="0" * 32))
+    outcome = await worker.handle("msg-3", body(md5="0" * 32, retryCount=3))
 
     assert outcome is HandleOutcome.PROCESSED
     assert publisher.completed == []
@@ -148,6 +148,8 @@ async def test_checksum_mismatch_is_a_non_retryable_failure() -> None:
     failed = publisher.failed[0]
     assert failed.error_code == "DOC-VALIDATION-004"
     assert failed.retryable is False
+    assert failed.retry_count == 3
+    assert json.loads(failed.model_dump_json(by_alias=True))["retryCount"] == 3
     assert await worker.handle("msg-3", body()) is HandleOutcome.DUPLICATE
 
 

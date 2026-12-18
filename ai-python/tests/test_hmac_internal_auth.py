@@ -6,16 +6,22 @@ import json
 import time
 
 import httpx
+import pytest
 from httpx import ASGITransport
 from pydantic import SecretStr
 
 from docqa_ai.api.internal_auth import (
+    HMAC_VERSION_HEADER,
     MAX_SKEW_SECONDS,
     NONCE_HEADER,
     SIGNATURE_HEADER,
     TIMESTAMP_HEADER,
+    HmacVersionError,
+    InProcessNonceStore,
+    RedisNonceStore,
     sign,
     verify,
+    verify_async,
 )
 from docqa_ai.api.main import build_metrics_app, create_app
 from docqa_ai.business_metrics import BusinessMetrics
@@ -51,6 +57,123 @@ def test_sign_verify_roundtrip() -> None:
         headers[SIGNATURE_HEADER],
         headers.get(NONCE_HEADER, ""),
     )
+
+
+def test_hmac_v11_roundtrip_and_legacy_compatibility() -> None:
+    body = b'{"question":"versioned"}'
+    current = sign(SECRET, "POST", "/agent/ask", body, version="1.1")
+    assert current[HMAC_VERSION_HEADER] == "1.1"
+    assert verify(
+        SECRET,
+        "POST",
+        "/agent/ask",
+        body,
+        current[TIMESTAMP_HEADER],
+        current[SIGNATURE_HEADER],
+        current[NONCE_HEADER],
+        version=current[HMAC_VERSION_HEADER],
+    )
+    # 兼容窗口：缺头与显式 1 都使用旧六行 canonical。
+    legacy = sign(SECRET, "POST", "/agent/ask", body, version="1")
+    assert HMAC_VERSION_HEADER not in legacy
+    for version in (None, "1"):
+        assert verify(
+            SECRET,
+            "POST",
+            "/agent/ask",
+            body,
+            legacy[TIMESTAMP_HEADER],
+            legacy[SIGNATURE_HEADER],
+            legacy[NONCE_HEADER],
+            version=version,
+            nonce_store=InProcessNonceStore(),
+        )
+    # 同一份旧签名不能用 1.1 重解释，防止降级/跨版本重放。
+    assert not verify(
+        SECRET,
+        "POST",
+        "/agent/ask",
+        body,
+        legacy[TIMESTAMP_HEADER],
+        legacy[SIGNATURE_HEADER],
+        legacy[NONCE_HEADER],
+        version="1.1",
+        nonce_store=InProcessNonceStore(),
+    )
+
+
+def test_verify_rejects_unknown_hmac_version_with_explicit_error() -> None:
+    headers = sign(SECRET, "GET", "/openapi.json")
+    with pytest.raises(HmacVersionError, match="unsupported HMAC version"):
+        verify(
+            SECRET,
+            "GET",
+            "/openapi.json",
+            b"",
+            headers[TIMESTAMP_HEADER],
+            headers[SIGNATURE_HEADER],
+            headers[NONCE_HEADER],
+            version="2.0",
+        )
+
+
+async def test_hmac_v11_guard_and_unknown_version_protocol_error() -> None:
+    current = sign(SECRET, "GET", "/openapi.json", version="1.1")
+    async with _client(_hmac_app()) as client:
+        assert (await client.get("/openapi.json", headers=current)).status_code == 200
+        legacy = sign(SECRET, "GET", "/openapi.json", version="1")
+        assert (await client.get("/openapi.json", headers=legacy)).status_code == 200
+        unknown = sign(SECRET, "GET", "/openapi.json", version="1.1")
+        unknown[HMAC_VERSION_HEADER] = "2.0"
+        response = await client.get("/openapi.json", headers=unknown)
+    assert response.status_code == 400
+    assert response.json()["code"] == "AGT-AUTH-003"
+    assert "version" in response.json()["detail"].lower()
+
+
+async def test_redis_nonce_store_is_default_and_falls_back_with_warning(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    class AvailableRedis:
+        def __init__(self) -> None:
+            self.values: set[str] = set()
+
+        async def set(self, key: str, value: int, *, nx: bool, ex: int) -> bool:
+            assert nx is True and ex > 0 and value == 1
+            if key in self.values:
+                return False
+            self.values.add(key)
+            return True
+
+    redis = AvailableRedis()
+    store = RedisNonceStore(redis)
+    assert await store.claim_async("nonce-redis", 60) is True
+    assert await store.claim_async("nonce-redis", 60) is False
+
+    class BrokenRedis:
+        async def set(self, *args: object, **kwargs: object) -> bool:
+            raise OSError("redis down")
+
+    fallback = RedisNonceStore(BrokenRedis())
+    with caplog.at_level("WARNING", logger="docqa_ai.api.internal_auth"):
+        assert await fallback.claim_async("nonce-local", 60) is True
+        assert await fallback.claim_async("nonce-local", 60) is False
+    assert any("in-process" in record.getMessage() for record in caplog.records)
+
+    # 同一组签名走异步中间件校验路径时也必须使用 Redis，而非把协程直接 bool() 恒判 True。
+    headers = sign(SECRET, "GET", "/openapi.json")
+    args = (
+        SECRET,
+        "GET",
+        "/openapi.json",
+        b"",
+        headers[TIMESTAMP_HEADER],
+        headers[SIGNATURE_HEADER],
+        headers[NONCE_HEADER],
+    )
+    redis_store = RedisNonceStore(AvailableRedis())
+    assert await verify_async(*args, nonce_store=redis_store) is True
+    assert await verify_async(*args, nonce_store=redis_store) is False
 
 
 def test_verify_rejects_stale_timestamp() -> None:
@@ -263,3 +386,18 @@ def test_cross_validate_java_query_vector() -> None:
         nonce="nonce-fixed-002",
     )
     assert headers[SIGNATURE_HEADER] == "36e17733b8f05c331340c1650836195b18c5ad4f48312d60d3b1bd73bf9ef77d"
+
+
+def test_cross_validate_java_v11_vector() -> None:
+    """1.1 = ASCII `1.1\\n` + 旧六行 canonical；与 Java 新重载共用固定向量。"""
+    headers = sign(
+        secret="cross-validate-secret",
+        method="POST",
+        path="/agent/ask",
+        body=b'{"question":"hi"}',
+        timestamp=1_700_000_000,
+        nonce="nonce-fixed-001",
+        version="1.1",
+    )
+    assert headers[HMAC_VERSION_HEADER] == "1.1"
+    assert headers[SIGNATURE_HEADER] == "26ba52ab807840eeef7005f124da9e236481e99a514779cdc2b95ac410a87c8d"

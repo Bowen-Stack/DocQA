@@ -154,15 +154,8 @@ public class ParseResultHandler {
         LOGGER.info("Document indexed: documentId={}, chunks={}", document.id(), chunks.size());
         metrics.documentParse(parseDuration(document, now), "INDEXED");
         if (outcome.obsoleteIndexVersion() != null) {
-            // 先把「待确认删除」持久化，再发消息。发布失败 / 消费端 FAILED /
-            // 进程重启都不再让旧版本向量永久残留 —— 对账任务会按 outbox 重投。
-            cleanupTasks.enqueue(
-                    tenantId,
-                    document.id(),
-                    document.userId(),
-                    outcome.obsoleteIndexVersion(),
-                    VectorChangeOperation.DELETE_VERSION.name(),
-                    now);
+            // outbox 已与提版本、删旧 chunk 同事务提交；这里只负责尽力首发。
+            // 若进程在提交后、发布前退出，对账任务仍能从 outbox 恢复重投。
             publishVectorChangeQuietly(VectorChangeRequestedEvent.deleteVersion(
                     TraceIdContext.currentOrCreate(),
                     document.id(),
@@ -206,6 +199,15 @@ public class ParseResultHandler {
             }
             String obsolete = current.indexVersion();
             chunkRepository.deleteByVersion(tenantId, documentId, obsolete);
+            // 清理任务必须与索引进度同生同死：若提交后才 enqueue，进程在两条 SQL 之间
+            // 崩溃就会永久失去旧版本的删除依据。发布仍在事务外，由 outbox 对账兜底。
+            cleanupTasks.enqueue(
+                    tenantId,
+                    documentId,
+                    current.userId(),
+                    obsolete,
+                    VectorChangeOperation.DELETE_VERSION.name(),
+                    now);
             return new IndexedOutcome(true, obsolete);
         }
         if (!isPendingNormalParse(current, eventVersion)) {
@@ -237,6 +239,17 @@ public class ParseResultHandler {
             idempotencyMarker.markProcessed("parse.failed", messageId);
             return;
         }
+        if (event.retryCount() != document.retryCount()) {
+            // retryCount 是本次 parse.requested 的代数次元：旧一代失败不能推进新一代重试。
+            LOGGER.warn(
+                    "Dropping stale parse.failed retry generation: documentId={}, eventRetryCount={},"
+                            + " currentRetryCount={}",
+                    document.id(),
+                    event.retryCount(),
+                    document.retryCount());
+            idempotencyMarker.markProcessed("parse.failed", messageId);
+            return;
+        }
         String errorCode = validErrorCode(event.errorCode()) ? event.errorCode() : "COM-INTERNAL-001";
         String errorMessage = SafeText.errorMessage(event.errorMessage(), "解析失败，请稍后重试。");
 
@@ -265,13 +278,17 @@ public class ParseResultHandler {
         metrics.documentParse(parseDuration(document, now), "FAILED");
 
         if (!event.retryable()) {
-            markFailed(tenantId, document.id(), errorCode, errorMessage);
+            transactionRunner.execute(() -> documentRepository.markFailedIfRetryCount(
+                    tenantId, document.id(), errorCode, errorMessage, event.retryCount()));
             idempotencyMarker.markProcessed("parse.failed", messageId);
             return;
         }
 
         Integer retryCount = transactionRunner.execute(() -> {
-            int updated = documentRepository.incrementRetryAndMarkParsing(tenantId, document.id(), now);
+            // 前置 retryCount 校验之后仍以条件 UPDATE 兜底：两个同代失败并发时，
+            // 只有一个能把 expected -> expected+1，另一个 updated=0 且不得再次发布。
+            int updated = documentRepository.incrementRetryAndMarkParsing(
+                    tenantId, document.id(), event.retryCount(), now);
             if (updated == 0) {
                 DocumentRow current = documentRepository.findById(tenantId, document.id()).orElse(null);
                 if (current != null
@@ -374,12 +391,11 @@ public class ParseResultHandler {
         transactionRunner.execute(() -> documentRepository.markFailed(tenantId, documentId, errorCode, errorMessage));
     }
 
-    /** 发布失败只记日志、不影响 index 已提交的业务状态；残留的旧版本由对账任务与 DLQ 告警兜底。
+    /** 发布失败只记日志、不影响 index 与 outbox 已提交的业务状态。
      *
-     * <p>修复前这里声称「等后台 sweep」，但实现里从来没有该 sweep，属于注释与实现脱节。
-     * 当前真实边界：DELETE_DOCUMENT 由 {@code republishUnconfirmedDeletions} 按未确认删除重投；
-     * DELETE_VERSION 依赖 vector-change-completed 的 FAILED 重投链（见 VectorChangeResultHandler）。
-     * 持久化「待清理版本」列仍是待办项，不能在这里假装已有自动清理。
+     * <p>DELETE_VERSION 的待清理任务在 applyIndexed 的同一事务中写入 vector_cleanup_task；
+     * 首发失败、消费端 FAILED 或进程重启后，由 republishPendingVectorCleanups() 重投，
+     * 只有收到成功确认才出队。
      */
     private void publishVectorChangeQuietly(VectorChangeRequestedEvent event) {
         try {

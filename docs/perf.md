@@ -43,7 +43,9 @@ PG 查询、embedding 网络往返与 rerank 调用。
 | Python 分模块门禁 | `ops/check_module_coverage.py` 按目录设分支覆盖率下限 | CI 在带 pgvector / Redis service container 的 runner 上运行 |
 | Java 用例 | 1109 passed | `mvn -o -B -ntp test -Dtest='!MigrationOnRealMysqlTest'`（离线；该真库用例需 Docker，CI 上运行） |
 | Java 行覆盖率 | 75.41%（5981 / 7931） | 同上一次运行的 JaCoCo 报告汇总；`mvn jacoco:check@coverage-check` 门禁 0.50 |
-| 前端单测 / E2E | Vitest 595 passed（49 files）；Playwright E2E 2 passed（含 axe 扫描 0 serious/critical） | `npm test` / `npm run test:e2e`（Chromium） |
+| 前端单测 / 浏览器回归 | 共 50 个 spec 文件：Vitest 595 passed（49 files）；Playwright E2E 2 passed（1 file，含 axe 扫描 0 serious/critical） | `npm test` / `npm run test:e2e`（Chromium）；Playwright 的全部 API 均为网络层 mock，不代表真实后端全链 E2E |
+
+CI 当前有 7 个 workflow 文件：`ci`、`config-guard`、`eval-nightly`、`release`、`sbom`、`security`、`version-policy`；其中 `ci.yml` 内是 Java / Python / Node 三个 job，不要把 job 数与 workflow 数混为一谈。
 
 Java 各模块行覆盖率（同一次运行）：
 

@@ -12,6 +12,7 @@ import com.docqa.agentgateway.dto.AskStreamDonePayload;
 import com.docqa.agentgateway.dto.AskStreamMetaPayload;
 import com.docqa.agentgateway.dto.AuditEvent;
 import com.docqa.agentgateway.dto.AuthorizedDocument;
+import com.docqa.agentgateway.dto.MessageHistoryRow;
 import com.docqa.agentgateway.dto.PendingApprovalData;
 import com.docqa.agentgateway.dto.PythonAskRequest;
 import com.docqa.agentgateway.dto.PythonAskResponse;
@@ -43,6 +44,7 @@ import java.util.UUID;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -421,9 +423,7 @@ public class AskService {
                     prepared.tenantId(), prepared.conversationId(), prepared.key());
             if (assistant.isPresent()) {
                 StoredMessage msg = assistant.get();
-                AskData replay = new AskData(
-                        prepared.conversationId(), msg.id(), msg.content(),
-                        List.of(), 0.0, "OK", 0, 0, 0, false, true, msg.createdAt(), null, false);
+                AskData replay = recoverAskData(prepared, msg);
                 try {
                     idempotencyStore.complete(
                             prepared.userId(), prepared.conversationId(), prepared.key(),
@@ -442,22 +442,111 @@ public class AskService {
             throw new BusinessException(ErrorCode.COM_INTERNAL_001, "Unable to persist user message", ex);
         }
 
-        Instant deadline = prepared.startedAt().plus(pythonProperties.getDeadline());
-        long remainingMs = Duration.between(clock.instant(), deadline).toMillis();
-        if (remainingMs < MIN_DEADLINE_MS) {
-            PythonCallException expired = new PythonCallException(
-                    ErrorCode.AGT_UPSTREAM_002, "Agent deadline expired", List.of(), false);
-            failAfterUserMessage(prepared, userMessageId, expired);
-            throw new BusinessException(expired.getErrorCode(), expired.getMessage());
+        boolean initialized = false;
+        try {
+            Instant deadline = prepared.startedAt().plus(pythonProperties.getDeadline());
+            long remainingMs = Duration.between(clock.instant(), deadline).toMillis();
+            if (remainingMs < MIN_DEADLINE_MS) {
+                PythonCallException expired = new PythonCallException(
+                        ErrorCode.AGT_UPSTREAM_002, "Agent deadline expired", List.of(), false);
+                failAfterUserMessage(prepared, userMessageId, expired);
+                throw new BusinessException(expired.getErrorCode(), expired.getMessage());
+            }
+            budgetStore.initialize(
+                    prepared.traceId(),
+                    pythonProperties.getTokenBudget(),
+                    pythonProperties.getMaxToolCalls(),
+                    pythonProperties.getMaxRounds(),
+                    deadline);
+            agentStateStore.initialize(prepared.traceId());
+            initialized = true;
+            return Optional.of(new FreshExecution(userMessageId, Math.min(MAX_DEADLINE_MS, (int) remainingMs)));
+        } catch (BusinessException ex) {
+            // deadline 等分支已经记录对应终态，这里只由 finally 做资源收尾，避免重复落 FAILED。
+            throw ex;
+        } catch (RuntimeException ex) {
+            // tryStartFresh 位于 executeFresh/startStream 的 try 之外，初始化异常必须在这里
+            // 自成 FAILED 终态；否则只留下 user message 与 IN_PROGRESS 幂等记录。
+            recordFailure(
+                    prepared.tenantId(), prepared.userId(), prepared.conversationId(), userMessageId,
+                    prepared.traceId(), prepared.startedAt(), ErrorCode.COM_INTERNAL_001.code(),
+                    List.of(auditEventFactory.failed(
+                            prepared.traceId(), prepared.userId(), prepared.conversationId(),
+                            latencyMs(prepared.startedAt()), ErrorCode.COM_INTERNAL_001.code())));
+            markIdempotencyFailed(prepared, ErrorCode.COM_INTERNAL_001);
+            throw new BusinessException(ErrorCode.COM_INTERNAL_001, "Agent execution failed", ex);
+        } finally {
+            if (!initialized) {
+                clearState(prepared.traceId());
+            }
         }
-        budgetStore.initialize(
-                prepared.traceId(),
-                pythonProperties.getTokenBudget(),
-                pythonProperties.getMaxToolCalls(),
-                pythonProperties.getMaxRounds(),
-                deadline);
-        agentStateStore.initialize(prepared.traceId());
-        return Optional.of(new FreshExecution(userMessageId, Math.min(MAX_DEADLINE_MS, (int) remainingMs)));
+    }
+
+    /**
+     * Redis 完成记录丢失后的 DB 投影。新 assistant 行在 metadata 中保存完整 AskData 快照，
+     * 因而四种终态都可逐字段恢复；旧行没有快照时保持保守拒答，绝不伪造 OK/token0。
+     */
+    private AskData recoverAskData(PreparedAsk prepared, StoredMessage message) {
+        if (message.metadataJson() != null && !message.metadataJson().isBlank()) {
+            try {
+                JsonNode snapshot = objectMapper.readTree(message.metadataJson()).get("askData");
+                if (snapshot != null) {
+                    AskData stored = objectMapper.treeToValue(snapshot, AskData.class);
+                    if (stored.citations() != null && stored.budgetStatus() != null
+                            && Set.of("OK", "LOW_CONFIDENCE", "BUDGET_EXHAUSTED", "PENDING_APPROVAL")
+                                    .contains(stored.budgetStatus())
+                            && stored.tokenUsed() >= 0 && stored.toolCallsMade() >= 0 && stored.roundsUsed() >= 0) {
+                        return new AskData(
+                                prepared.conversationId(), message.id(), message.content(), stored.citations(),
+                                stored.confidence(), stored.budgetStatus(), stored.tokenUsed(), stored.toolCallsMade(),
+                                stored.roundsUsed(), stored.cacheHit(), false, message.createdAt(),
+                                stored.pendingApproval(), stored.refused());
+                    }
+                }
+            } catch (JsonProcessingException | IllegalArgumentException ex) {
+                LOGGER.warn("Invalid stored AskData metadata; falling back to refused replay");
+            }
+        }
+        return new AskData(
+                prepared.conversationId(),
+                message.id(),
+                message.content(),
+                List.of(),
+                0.0,
+                "LOW_CONFIDENCE",
+                recoverTokenUsed(prepared, message),
+                0,
+                0,
+                false,
+                false,
+                message.createdAt(),
+                null,
+                true);
+    }
+
+    /** 沿历史游标定位同一条 assistant message，恢复持久化的真实 token_count。 */
+    private int recoverTokenUsed(PreparedAsk prepared, StoredMessage message) {
+        int pageSize = Math.max(1, agentProperties.getHistoryLimit());
+        Instant beforeCreatedAt = null;
+        UUID beforeId = null;
+        while (true) {
+            List<MessageHistoryRow> page = messageRepository.findPage(
+                    prepared.tenantId(), prepared.conversationId(), beforeCreatedAt, beforeId, pageSize);
+            for (MessageHistoryRow row : page) {
+                if (message.id().equals(row.id())) {
+                    return row.tokenCount();
+                }
+            }
+            if (page.size() < pageSize) {
+                break;
+            }
+            MessageHistoryRow last = page.get(page.size() - 1);
+            beforeCreatedAt = last.createdAt();
+            beforeId = last.id();
+        }
+        markIdempotencyFailed(prepared, ErrorCode.AGT_CONFLICT_001);
+        throw new BusinessException(
+                ErrorCode.AGT_CONFLICT_001, "Stored assistant message usage is unavailable");
     }
 
     private AskData executeCached(PreparedAsk prepared) {
@@ -512,7 +601,7 @@ public class AskService {
                 messageRepository.insert(
                         prepared.tenantId(), assistantMessageId, prepared.conversationId(), "ASSISTANT",
                         cached.answer(), 0,
-                        null, prepared.traceId(), toJson(Map.of("citations", cached.citations())),
+                        null, prepared.traceId(), toJson(Map.of("askData", result)),
                         assistantMessageAt);
                 conversationRepository.touch(prepared.tenantId(), prepared.conversationId(), assistantMessageAt);
                 agentExecutionRepository.insert(prepared.tenantId(), execution);
@@ -572,26 +661,7 @@ public class AskService {
                 prepared.startedAt(),
                 assistantAt,
                 assistantAt);
-        try {
-            transactionRunner.execute(() -> {
-                messageRepository.insert(
-                        prepared.tenantId(),
-                        assistantMessageId,
-                        prepared.conversationId(),
-                        "ASSISTANT",
-                        response.answer(),
-                        response.tokenUsed(),
-                        null,
-                        prepared.traceId(),
-                        toJson(Map.of("citations", validated.citations())),
-                        assistantAt);
-                conversationRepository.touch(prepared.tenantId(), prepared.conversationId(), assistantAt);
-                agentExecutionRepository.insert(prepared.tenantId(), execution);
-            });
-        } catch (RuntimeException ex) {
-            throw new BusinessException(ErrorCode.AGT_INTERNAL_001, "Unable to persist agent execution", ex);
-        }
-        return new AskData(
+        AskData result = new AskData(
                 prepared.conversationId(),
                 assistantMessageId,
                 response.answer(),
@@ -607,6 +677,26 @@ public class AskService {
                 response.pendingApproval() == null ? null
                         : new PendingApprovalData(response.pendingApproval().tool(), response.pendingApproval().input()),
                 validated.refused());
+        try {
+            transactionRunner.execute(() -> {
+                messageRepository.insert(
+                        prepared.tenantId(),
+                        assistantMessageId,
+                        prepared.conversationId(),
+                        "ASSISTANT",
+                        response.answer(),
+                        response.tokenUsed(),
+                        null,
+                        prepared.traceId(),
+                        toJson(Map.of("askData", result)),
+                        assistantAt);
+                conversationRepository.touch(prepared.tenantId(), prepared.conversationId(), assistantAt);
+                agentExecutionRepository.insert(prepared.tenantId(), execution);
+            });
+        } catch (RuntimeException ex) {
+            throw new BusinessException(ErrorCode.AGT_INTERNAL_001, "Unable to persist agent execution", ex);
+        }
+        return result;
     }
 
     private void cacheResult(PreparedAsk prepared, PythonAskResponse response, ValidatedAnswer validated) {
@@ -927,6 +1017,13 @@ public class AskService {
     private record FreshExecution(UUID userMessageId, int deadlineMs) {
     }
 
+    private enum StreamState {
+        ACTIVE,
+        DONE_COMMITTING,
+        DONE,
+        FAILED
+    }
+
     /**
      * 流式会话（meta 已下发之后）的事件驱动收尾：done 帧走与非流式完全一致的
      * recordTokens → validate → 一次事务落库 → 缓存 → 幂等完成，再发 done 帧；
@@ -938,7 +1035,7 @@ public class AskService {
         private final SseEmitter emitter;
         private final UUID userMessageId;
         private final UUID assistantMessageId;
-        private final AtomicBoolean terminated = new AtomicBoolean(false);
+        private final AtomicReference<StreamState> state = new AtomicReference<>(StreamState.ACTIVE);
         private final AtomicBoolean cleanedUp = new AtomicBoolean(false);
         private volatile Disposable upstream;
         private volatile ScheduledFuture<?> keepAlive;
@@ -968,11 +1065,17 @@ public class AskService {
                 onClientGone();
                 return;
             }
-            upstream = events.subscribe(this::onEvent, this::onStreamError, this::onStreamComplete);
+            Disposable subscription = events.subscribe(this::onEvent, this::onStreamError, this::onStreamComplete);
+            upstream = subscription;
+            // 同步 Flux 可能在 subscribe 返回前进入 done/error 并完成 cleanup；此时 cleanup
+            // 读到的 upstream 仍为 null，必须在赋值后补偿 dispose，不能遗留已终态订阅。
+            if (cleanedUp.get()) {
+                subscription.dispose();
+            }
         }
 
         private void onEvent(ServerSentEvent<String> event) {
-            if (terminated.get()) {
+            if (state.get() != StreamState.ACTIVE) {
                 return;
             }
             String name = event.event();
@@ -1002,9 +1105,10 @@ public class AskService {
         }
 
         private void onDone(String data) {
-            if (!terminated.compareAndSet(false, true)) {
+            if (!state.compareAndSet(StreamState.ACTIVE, StreamState.DONE_COMMITTING)) {
                 return;
             }
+            boolean committed = false;
             try {
                 PythonAskResponse response = pythonAgentClient.parseStreamPayload(data);
                 quotaGuard.recordTokens(prepared.userId(), response.tokenUsed());
@@ -1020,6 +1124,7 @@ public class AskService {
                 completeIdempotency(prepared, result);
                 budgetStatus = result.budgetStatus();
                 outcome = "BUDGET_EXHAUSTED".equals(budgetStatus) ? "BUDGET_EXHAUSTED" : "SUCCESS";
+                committed = true;
                 sendEvent("done", doneJson(result, prepared.traceId()));
                 completeEmitter();
             } catch (BusinessException ex) {
@@ -1044,6 +1149,9 @@ public class AskService {
                 sendErrorFrame(ErrorCode.COM_INTERNAL_001, "Agent execution failed");
                 completeEmitter();
             } finally {
+                // DONE_COMMITTING 是终态 CAS 的提交中区：onCompletion/onTimeout 此时不得 cleanup。
+                // 只有 done 自己离开提交区后才释放状态、预算和会话锁，保证成功路径优先收尾。
+                state.set(committed ? StreamState.DONE : StreamState.FAILED);
                 cleanup();
             }
         }
@@ -1067,7 +1175,7 @@ public class AskService {
         }
 
         private void onStreamError(Throwable error) {
-            if (terminated.get()) {
+            if (state.get() != StreamState.ACTIVE) {
                 return;
             }
             PythonCallException failure;
@@ -1084,7 +1192,7 @@ public class AskService {
         }
 
         private void onStreamComplete() {
-            if (terminated.get()) {
+            if (state.get() != StreamState.ACTIVE) {
                 return;
             }
             onFailure(new PythonCallException(
@@ -1092,8 +1200,10 @@ public class AskService {
         }
 
         private void onTimeout() {
-            if (!terminated.compareAndSet(false, true)) {
-                cleanup();
+            if (!state.compareAndSet(StreamState.ACTIVE, StreamState.FAILED)) {
+                if (state.get() != StreamState.DONE_COMMITTING) {
+                    cleanup();
+                }
                 return;
             }
             PythonCallException timeout = new PythonCallException(
@@ -1108,16 +1218,19 @@ public class AskService {
         }
 
         private void onCompletion() {
-            if (terminated.compareAndSet(false, true)) {
+            if (state.compareAndSet(StreamState.ACTIVE, StreamState.FAILED)) {
                 // 客户端断开：记 FAILED、幂等标记失败（同 key 可重试），配额不退还
                 failAfterUserMessage(prepared, userMessageId, new PythonCallException(
                         ErrorCode.AGT_UPSTREAM_002, "SSE client disconnected", List.of(), false));
+                cleanup();
+            } else if (state.get() != StreamState.DONE_COMMITTING) {
+                cleanup();
             }
-            cleanup();
+            // done 已赢得终态 CAS 时，提交中的状态、锁与预算只能由 done 路径清理。
         }
 
         private void onClientGone() {
-            if (!terminated.compareAndSet(false, true)) {
+            if (!state.compareAndSet(StreamState.ACTIVE, StreamState.FAILED)) {
                 return;
             }
             failAfterUserMessage(prepared, userMessageId, new PythonCallException(
@@ -1126,7 +1239,7 @@ public class AskService {
         }
 
         private void onFailure(PythonCallException failure) {
-            if (!terminated.compareAndSet(false, true)) {
+            if (!state.compareAndSet(StreamState.ACTIVE, StreamState.FAILED)) {
                 return;
             }
             try {

@@ -31,6 +31,8 @@ public final class HmacSigner {
     public static final String TIMESTAMP_HEADER = "x-internal-timestamp";
     public static final String SIGNATURE_HEADER = "x-internal-signature";
     public static final String NONCE_HEADER = "x-internal-nonce";
+    public static final String VERSION_HEADER = "X-DocQA-HMAC-Version";
+    public static final String CURRENT_VERSION = "1.1";
 
     private HmacSigner() {}
 
@@ -43,15 +45,30 @@ public final class HmacSigner {
 
     public static HmacHeaders sign(String secret, String method, String path, String query, byte[] body,
                                    long timestamp, String nonce) {
+        return sign(secret, method, path, query, body, timestamp, nonce, CURRENT_VERSION);
+    }
+
+    /**
+     * 按显式协议版本签名。1/缺省头是兼容窗口内的旧六行规范串；1.1 在旧串前增加版本行，
+     * 避免协议升级时两侧悄悄各算各的。未知版本 fail-fast，不能退回旧算法伪造兼容。
+     */
+    public static HmacHeaders sign(String secret, String method, String path, String query, byte[] body,
+                                   long timestamp, String nonce, String version) {
+        if (!"1".equals(version) && !CURRENT_VERSION.equals(version)) {
+            throw new IllegalArgumentException("Unsupported HMAC protocol version: " + version);
+        }
         String ts = String.valueOf(timestamp);
         String bodyHash = sha256Hex(body == null ? new byte[0] : body);
         String rawQuery = query == null ? "" : query;
-        byte[] canonical = (method.toUpperCase() + "\n"
+        String legacyCanonical = method.toUpperCase() + "\n"
                 + path + "\n"
                 + rawQuery + "\n"
                 + ts + "\n"
                 + nonce + "\n"
-                + bodyHash).getBytes(StandardCharsets.UTF_8);
+                + bodyHash;
+        String versionedCanonical = CURRENT_VERSION.equals(version)
+                ? CURRENT_VERSION + "\n" + legacyCanonical : legacyCanonical;
+        byte[] canonical = versionedCanonical.getBytes(StandardCharsets.UTF_8);
         String signature = hmacSha256Hex(secret.getBytes(StandardCharsets.UTF_8), canonical);
         return new HmacHeaders(ts, nonce, signature);
     }

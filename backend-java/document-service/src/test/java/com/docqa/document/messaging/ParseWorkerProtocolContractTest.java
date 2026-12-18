@@ -58,7 +58,7 @@ class ParseWorkerProtocolContractTest {
                 "vectorRows", "occurredAt"));
         EXPECTED.put("ParseFailedEvent", Set.of(
                 "eventId", "traceId", "documentId", "indexVersion", "errorCode",
-                "errorMessage", "retryable", "occurredAt"));
+                "errorMessage", "retryCount", "retryable", "occurredAt"));
         EXPECTED.put("VectorChangeRequestedEvent", Set.of(
                 "eventId", "traceId", "documentId", "userId", "tenantId", "operation",
                 "indexVersion", "occurredAt"));

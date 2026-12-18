@@ -60,6 +60,7 @@ import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseBodyEmitter;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 import reactor.core.publisher.Flux;
+import reactor.core.publisher.Sinks;
 
 @ExtendWith(MockitoExtension.class)
 @MockitoSettings(strictness = Strictness.LENIENT)
@@ -364,6 +365,65 @@ class AskServiceStreamTest {
         verify(agentStateStore).clear(anyString());
     }
 
+    @Test
+    void completionDuringDoneCommitDoesNotCleanUpBeforeSuccessFinishes() throws Exception {
+        stubFreshStream();
+        Sinks.Many<ServerSentEvent<String>> stream = Sinks.many().unicast().onBackpressureBuffer();
+        when(pythonAgentClient.openStream(any(), anyString())).thenReturn(stream.asFlux());
+        stubDoneResponse();
+
+        SseEmitter emitter = askStream();
+        CapturingHandler handler = attach(emitter);
+        AtomicBoolean unlocked = new AtomicBoolean(false);
+        AtomicBoolean stateCleared = new AtomicBoolean(false);
+        AtomicBoolean unlockedDuringCommit = new AtomicBoolean(false);
+        AtomicBoolean stateClearedDuringCommit = new AtomicBoolean(false);
+        doAnswer(invocation -> {
+            unlocked.set(true);
+            return null;
+        }).when(conversationLock).unlock(any(), anyString());
+        doAnswer(invocation -> {
+            stateCleared.set(true);
+            return null;
+        }).when(agentStateStore).clear(anyString());
+        doAnswer(invocation -> {
+            // 模拟 done 成功事务尚未返回时，容器同步回调 onCompletion；只记录事实，
+            // 不在 reactor 回调中断言，避免测试异常改变 onDone 的控制流。
+            handler.runCompletion();
+            unlockedDuringCommit.set(unlocked.get());
+            stateClearedDuringCommit.set(stateCleared.get());
+            return null;
+        }).when(agentExecutionRepository).insert(any(), any(AgentExecution.class));
+
+        assertThat(stream.tryEmitNext(event("done", "{\"anything\":true}"))).isEqualTo(Sinks.EmitResult.OK);
+
+        assertThat(unlockedDuringCommit).isFalse();
+        assertThat(stateClearedDuringCommit).isFalse();
+        verify(conversationLock).unlock(eq(CONVERSATION_ID), anyString());
+        verify(agentStateStore).clear(anyString());
+        verify(idempotencyStore).complete(
+                eq(USER_ID), eq(CONVERSATION_ID), eq(KEY), anyString(), any(AskData.class), any());
+        verify(idempotencyStore, never()).fail(any(), any(), any(), anyString(), anyString(), any());
+    }
+
+    @Test
+    void synchronousDoneDisposesSubscriptionAssignedAfterCleanup() {
+        stubFreshStream();
+        stubDoneResponse();
+        AtomicBoolean disposed = new AtomicBoolean(false);
+        when(pythonAgentClient.openStream(any(), anyString())).thenReturn(Flux.create(sink -> {
+            sink.onDispose(() -> disposed.set(true));
+            // done 在 subscribe 返回前同步到达；协议终态后不再发送 complete。
+            sink.next(event("done", "{\"anything\":true}"));
+        }));
+
+        askStream();
+
+        assertThat(disposed).isTrue();
+        verify(conversationLock).unlock(eq(CONVERSATION_ID), anyString());
+        verify(agentStateStore).clear(anyString());
+    }
+
     private SseEmitter askStream() {
         return service.askStream(USER_ID, CONVERSATION_ID, KEY,
                 new AskRequest(QUESTION, List.of(DOCUMENT_ID), null));
@@ -373,6 +433,13 @@ class AskServiceStreamTest {
         when(conversationLock.tryLock(eq(CONVERSATION_ID), anyString())).thenReturn(true);
         when(idempotencyStore.tryStart(eq(USER_ID), eq(CONVERSATION_ID), eq(KEY), anyString(), any()))
                 .thenReturn(true);
+    }
+
+    private void stubDoneResponse() {
+        when(pythonAgentClient.parseStreamPayload(anyString())).thenReturn(response());
+        when(budgetStore.snapshot(anyString())).thenReturn(Optional.of(budget()));
+        when(responseValidator.validate(any(), anyString(), any(), any(), anyList(), any()))
+                .thenReturn(new ValidatedAnswer(List.of(), List.of(), "OK", false));
     }
 
     private ServerSentEvent<String> event(String name, String data) {

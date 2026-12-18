@@ -17,8 +17,10 @@ x-java-env: &java-env
   DOCQA_MINIO_ENDPOINT: http://minio:${DOCQA_MINIO_CONTAINER_PORT:-9100}
   DOCQA_USER_SERVICE_URI: http://user-service:8081
   DOCQA_DOCUMENT_SERVICE_URI: http://document-service:8082
+  DOCQA_ADMIN_SERVICE_URI: http://admin-service:8083
   DOCQA_PYTHON_BASE_URL: http://ai-python:18000
   DOCQA_COOKIE_SECURE: "false"
+  DOCQA_CORS_ALLOWED_ORIGINS: ${DOCQA_CORS_ALLOWED_ORIGINS:-}
   # JVM 默认永久缓存 DNS：上游容器重建换 IP 后，下游仍连旧地址（网关曾因此
   # 对 ai-python 报 AGT-UPSTREAM-001，需手动重启才恢复）。10s TTL 让其自动刷新。
   JAVA_TOOL_OPTIONS: -Dnetworkaddress.cache.ttl=10 -Dnetworkaddress.cache.negative.ttl=1
@@ -30,6 +32,9 @@ x-python-env: &python-env
   DOCQA_AI_ROCKETMQ_NAMESRV: rocketmq-namesrv:${DOCQA_ROCKETMQ_NAMESRV_PORT:-19876}
   DOCQA_AI_MQ_ENABLED: "true"
   DOCQA_AI_MINIO_ENABLED: "true"
+  # 容器间调用要求监听非回环地址；启动守卫仍校验这份真实 bind 配置与内部凭据。
+  DOCQA_AI_API_HOST: 0.0.0.0
+  DOCQA_AI_PORT: ${DOCQA_AI_CONTAINER_PORT:-18000}
 
 # 凭据/配置透传：值来自进程环境（start-dev.ps1 注入），替换结果为字面量。
 # 刻意不用 env_file：compose 会对 env_file 内容做二次插值，bcrypt 哈希里的 $ 段会被吞。
@@ -232,6 +237,32 @@ services:
       mq-init:
         condition: service_completed_successfully
 
+  admin-service:
+    image: ghcr.io/Bowen-Stack/docqa-admin-service:${DOCQA_IMAGE_TAG:-2.2.2}
+    build:
+      context: ..
+      dockerfile: Dockerfile
+      target: java-service
+      args:
+        JAR_PATH: /out/admin-service.jar
+    container_name: docqa-admin
+    # 覆盖 java-base 镜像内置的 8080 探针：管理服务实际监听 8083。
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8083/actuator/health/readiness || exit 1"]
+      interval: 15s
+      timeout: 5s
+      start_period: 45s
+      retries: 5
+    environment:
+      <<: [*java-env, *java-secrets]
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      mq-init:
+        condition: service_completed_successfully
+
   audit-service:
     image: ghcr.io/Bowen-Stack/docqa-audit-service:${DOCQA_IMAGE_TAG:-2.2.2}
     build:
@@ -341,6 +372,8 @@ services:
       user-service:
         condition: service_healthy
       document-service:
+        condition: service_healthy
+      admin-service:
         condition: service_healthy
       audit-service:
         condition: service_healthy

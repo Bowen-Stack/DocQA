@@ -18,9 +18,11 @@ WORKDIR /src
 # 依赖层缓存：pom 不变时跳过 go-offline 重解析（多模块互依赖未安装，best-effort）
 COPY backend-java/pom.xml backend-java/
 COPY backend-java/common/pom.xml backend-java/common/
+COPY backend-java/common-security/pom.xml backend-java/common-security/
 COPY backend-java/mq-support/pom.xml backend-java/mq-support/
 COPY backend-java/user-service/pom.xml backend-java/user-service/
 COPY backend-java/document-service/pom.xml backend-java/document-service/
+COPY backend-java/admin-service/pom.xml backend-java/admin-service/
 COPY backend-java/audit-service/pom.xml backend-java/audit-service/
 COPY backend-java/agent-gateway/pom.xml backend-java/agent-gateway/
 RUN cd backend-java && mvn -B -ntp -q dependency:go-offline -Dcheckstyle.skip || true
@@ -28,7 +30,7 @@ COPY . .
 WORKDIR /src/backend-java
 RUN mkdir -p /out \
  && mvn -B -ntp -DskipTests -Dcheckstyle.skip package \
- && for m in user-service document-service audit-service agent-gateway; do \
+ && for m in user-service document-service admin-service audit-service agent-gateway; do \
       cp "$(ls "$m"/target/"$m"-*.jar | grep -v '\.original$' | head -1)" "/out/$m.jar"; \
     done
 
@@ -105,7 +107,7 @@ RUN if [ "${TARGETARCH:-}" != "amd64" ]; then \
 # 默认落在不可写目录，Producer/Consumer.start() 会报 create_directories Permission denied。
 ENV HOME=/tmp
 USER 10001:10001
-ENTRYPOINT ["python", "-m", "uvicorn", "docqa_ai.api.main:app", "--host", "0.0.0.0", "--port", "18000"]
+ENTRYPOINT ["docqa-api"]
 
 # ---------- 5. 前端静态站 ----------
 FROM nginx:1.27-alpine@sha256:65645c7bb6a0661892a8b03b89d0743208a18dd2f3f17a54ef4b76fb8e2f2a10 AS frontend

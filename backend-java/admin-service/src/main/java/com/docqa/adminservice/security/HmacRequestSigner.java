@@ -35,5 +35,6 @@ public final class HmacRequestSigner {
         headers.add(HmacSigner.TIMESTAMP_HEADER, signed.timestamp());
         headers.add(HmacSigner.SIGNATURE_HEADER, signed.signature());
         headers.add(HmacSigner.NONCE_HEADER, signed.nonce());
+        headers.add(HmacSigner.VERSION_HEADER, HmacSigner.CURRENT_VERSION);
     }
 }

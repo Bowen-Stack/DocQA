@@ -12,6 +12,7 @@ import uuid
 
 import pytest
 
+from docqa_ai.config import Settings
 from docqa_ai.protocol.models import DocumentScope
 from docqa_ai.rag.repository import PgVectorRepository, vector_literal
 
@@ -19,12 +20,19 @@ TABLE = "chunk_embedding_1024"
 EMBEDDING = tuple([1.0] + [0.0] * 1023)
 
 
+def test_hnsw_ef_search_defaults_to_80_in_settings() -> None:
+    assert Settings(_env_file=None).pg_hnsw_ef_search == 80
+
+
 class _CaptureCursor:
     def __init__(self) -> None:
         self.captured: tuple[str, list[object]] | None = None
+        self.calls: list[tuple[str, list[object]]] = []
 
-    async def execute(self, sql: str, params: list[object]) -> _CaptureCursor:
-        self.captured = (sql, params)
+    async def execute(self, sql: str, params: list[object] | None = None) -> _CaptureCursor:
+        bound = list(params or [])
+        self.calls.append((sql, bound))
+        self.captured = (sql, bound)
         return self
 
     async def fetchall(self) -> list[object]:
@@ -59,12 +67,20 @@ class _CaptureProvider:
         return _CaptureConnection(self.cursor)
 
 
-async def _search(tenant_id: object | None) -> tuple[str, list[object]]:
+async def _search(tenant_id: object | None, *, ef_search: int = 80) -> tuple[str, list[object]]:
     provider = _CaptureProvider()
-    repository = PgVectorRepository("postgresql://unused", TABLE, 3, 1024, connection_provider=provider)
+    repository = PgVectorRepository(
+        "postgresql://unused",
+        TABLE,
+        3,
+        1024,
+        connection_provider=provider,
+        hnsw_ef_search=ef_search,
+    )
     scope = DocumentScope(document_id=uuid.uuid4(), index_version="v1")
     await repository.search(EMBEDDING, [scope], 10, tenant_id=tenant_id)
     assert provider.cursor.captured is not None
+    assert provider.cursor.calls[0] == (f"SET hnsw.ef_search = {ef_search}", [])
     return provider.cursor.captured
 
 
@@ -89,3 +105,21 @@ async def test_unscoped_search_keeps_the_same_alignment() -> None:
     assert params[0] == vector_literal(EMBEDDING)
     assert params[-1] == 10
     assert "tenant_id = %s AND" not in sql
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("ef_search", [40, 80, 160])
+async def test_hnsw_ef_search_is_set_on_the_query_session(ef_search: int) -> None:
+    provider = _CaptureProvider()
+    repository = PgVectorRepository(
+        "postgresql://unused",
+        TABLE,
+        3,
+        1024,
+        connection_provider=provider,
+        hnsw_ef_search=ef_search,
+    )
+    scope = DocumentScope(document_id=uuid.uuid4(), index_version="v1")
+    await repository.search(EMBEDDING, [scope], 10)
+    assert provider.cursor.calls[0] == (f"SET hnsw.ef_search = {ef_search}", [])
+    assert provider.cursor.calls[1][0].startswith("SELECT document_id")
