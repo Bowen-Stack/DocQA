@@ -16,6 +16,7 @@ from __future__ import annotations
 import time
 from collections.abc import Callable
 from datetime import datetime
+from typing import Any, Literal
 
 from docqa_ai.agent.graph_port import GraphOutput
 from docqa_ai.config import Settings
@@ -106,6 +107,7 @@ def build_agent_response(
     answer = answer[: MAX_ANSWER - 1].strip() or INSUFFICIENT_ANSWER
     confidence = max(cited_scores) if cited_scores else 0.0
     confidence = max(0.0, min(1.0, confidence))
+    budget_status: Literal["OK", "BUDGET_EXHAUSTED", "LOW_CONFIDENCE", "PENDING_APPROVAL"]
     clamped_tokens = min(max(0, snapshot.tokens_used), request.token_budget, snapshot.token_budget)
     clamped_tools = min(max(0, snapshot.tool_calls_made), request.max_tool_calls)
     clamped_rounds = min(max(0, snapshot.rounds_used), request.max_rounds)
@@ -144,7 +146,7 @@ def build_agent_response(
                 maskingVersion=PII_VERSION,
             )
     duration_ms = int((time.monotonic() - started) * 1000)
-    completion_payload: dict[str, object] = {
+    completion_payload: dict[str, Any] = {
         "durationMs": duration_ms,
         "tokenCount": clamped_tokens,
         "chunkCount": len(blocks),

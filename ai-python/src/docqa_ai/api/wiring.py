@@ -43,8 +43,16 @@ from docqa_ai.rag.repository import (
     VectorRepository,
 )
 from docqa_ai.rag.service import RetrievalService
-from docqa_ai.tools import CalculatorTool, CurrentTimeTool, DocumentSearchTool, ToolRegistry, build_web_toolset
+from docqa_ai.tools import (
+    CalculatorTool,
+    CurrentTimeTool,
+    DocumentSearchTool,
+    Tool,
+    ToolRegistry,
+    build_web_toolset,
+)
 from docqa_ai.tools.mcp import (
+    McpClient,
     McpHttpClient,
     McpServer,
     McpStdioConfig,
@@ -156,6 +164,7 @@ def build_mcp_servers(settings: Settings) -> tuple[McpServer, ...]:
     timeout_s = settings.mcp_call_timeout_ms / 1000.0
     servers: list[McpServer] = []
     for entry in settings.mcp_servers:
+        client: McpClient
         if entry.transport == "stdio":
             try:
                 client = SdkMcpClient(
@@ -237,6 +246,7 @@ def build_default_service(
     )
     experiment = build_experiment_ledger(settings, redis_client)
     embedder = build_embedder(settings, experiment)
+    planner: OfflinePlanner | OpenAIPlanner
     if settings.llm_provider == "offline":
         # 离线抽取式 planner 用自己的身份：此前这里传 settings.llm_model，于是
         # 「provider=offline 却在审计里报 model=qwen-plus」——审计必须说真话。
@@ -275,7 +285,7 @@ def build_default_service(
         require_tenant_id=bool(settings.pg_dsn),
     )
     web = build_web_toolset(settings, metrics=metrics)
-    builtin_tools = [
+    builtin_tools: list[Tool] = [
         DocumentSearchTool(max_results=min(3, settings.retrieval_top_k)),
         CalculatorTool(),
         CurrentTimeTool(),
