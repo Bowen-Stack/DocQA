@@ -386,12 +386,7 @@ def test_chunker_legacy_is_the_default_and_semantic_is_opt_in() -> None:
 
 
 def test_semantic_chunker_prefers_heading_paragraph_sentence_then_character_boundaries() -> None:
-    text = (
-        "# 第一章 总则\n\n"
-        + "第一段第一句。"
-        + "第一段第二句。"
-        + "\n\n第二段应当独立成块。"
-    )
+    text = "# 第一章 总则\n\n" + "第一段第一句。" + "第一段第二句。" + "\n\n第二段应当独立成块。"
     chunks = chunk_document(
         [ParsedPage(text=text, page_no=2)],
         chunk_size=36,

@@ -132,6 +132,12 @@ async def test_unlabelled_legacy_rows_are_never_returned_by_a_tenant_query() -> 
         assert await repository.search(EMBEDDING, [scope], 10, tenant_id=tenant_a) == []
     finally:
         await provider.aclose()
+        # 本用例故意留下的空租户行必须清掉：下一个用例的 _reset() 会重放 006
+        # 的 fail-closed 守卫，残留的 tenant_id='' 会让它误报 backfill incomplete。
+        async with await psycopg.AsyncConnection.connect(PG_DSN) as cleanup:
+            async with cleanup.cursor() as cursor:
+                await cursor.execute(f"DELETE FROM {TABLE} WHERE tenant_id = ''")
+            await cleanup.commit()
 
 
 async def test_cosine_query_actually_uses_the_hnsw_index() -> None:
