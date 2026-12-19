@@ -52,6 +52,9 @@ _ALLOWED_FIELDS = frozenset(
         "backpressurePuts",
         "piiMaskedInStream",
         "streamPendingChars",
+        # Prompt-injection scan records only chunk indexes and category labels, never matched text.
+        "flaggedChunkIndexes",
+        "injectionCategories",
     }
 )
 

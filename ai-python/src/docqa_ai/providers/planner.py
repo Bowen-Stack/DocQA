@@ -193,9 +193,13 @@ def build_user_prompt(context: PlanContext) -> str:
         notes = "\n".join(f"- {_escape_untrusted(mask_text(note).masked)}" for note in context.memory_notes)
         parts.append("<memory>\n" + notes + "\n</memory>")
     if context.context_blocks:
+        # Each retrieved snippet is isolated in its own untrusted-data wrapper and escaped:
+        # escaping prevents closing the structural tags; tagging keeps instruction delimiters
+        # from blurring the boundary between metadata and document content.
         blocks = [
             f"[{block.index}] documentId={block.document_id} chunkIndex={block.chunk_index} "
-            f"score={block.score:.4f}\n{_escape_untrusted(block.content)}"
+            f'score={block.score:.4f}\n<untrusted source="chunk:{block.index}">\n'
+            f"{_escape_untrusted(block.content)}\n</untrusted>"
             for block in context.context_blocks
         ]
         parts.append("<context>\n" + "\n\n".join(blocks) + "\n</context>")
