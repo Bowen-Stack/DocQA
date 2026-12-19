@@ -37,7 +37,7 @@
 | 引用溯源与拒答 | 8/8 无答案题拒答、0 误拒答、citation_support_rate 0.9787 | 56 题人工核验集真实模型 run（2026-12-14，DashScope，仓库记录） |
 | 检索质量（同集） | R@1 0.8229、R@5 0.9792、MRR 0.9340、nDCG@5 0.9352 | 56 题 v2.1，`runs/20261214T120426Z-55e6b86/` |
 
-图臂切换：`DOCQA_AI_AGENT_GRAPH=baseline|agentic|langchain`（默认 `baseline`）。`agentic` 含 `interrupt()` 人工复核与 PG checkpointer；`agentic` 与 `langchain` 两臂需真实 LLM provider（`DOCQA_AI_LLM_PROVIDER=openai` 并配齐 base_url / api_key / model），缺配置启动即拒绝、不静默降级。三臂同集对照协议见 [rag-three-arm-protocol.md](docs/02-design/rag-three-arm-protocol.md)。
+图臂切换：`DOCQA_AI_AGENT_GRAPH_MODE=baseline|agentic|langchain`（默认 `baseline`；兼容旧变量名 `DOCQA_AI_AGENT_GRAPH`，两者同时设置时以 `DOCQA_AI_AGENT_GRAPH_MODE` 为准）。`agentic` 是六节点 Agentic RAG 闭环，生产默认策略为证据不足时直接作答（`on_insufficient=answer`），人工复核 `interrupt()` 仅在显式启用 review 策略时使用；PG checkpointer 由 `DOCQA_AI_CHECKPOINT_ENABLED` 单独开启。`agentic` 与 `langchain` 两臂需真实 LLM provider（`DOCQA_AI_LLM_PROVIDER=openai` 并配齐 base_url / api_key / model），缺配置启动即拒绝、不静默降级；模型连接优先使用管理页按租户配置的生效连接，未配置时回退到环境变量。三臂同集对照协议见 [rag-three-arm-protocol.md](docs/02-design/rag-three-arm-protocol.md)。
 
 ## 评测口径
 
