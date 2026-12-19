@@ -1,12 +1,24 @@
 package com.docqa.agentgateway.config;
 
+import com.docqa.common.error.ErrorCode;
+import com.docqa.common.error.ProblemDetailFactory;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.io.IOException;
 import java.time.Duration;
 import java.util.Arrays;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ProblemDetail;
+import org.springframework.http.server.ServerHttpResponse;
 import org.springframework.web.cors.CorsConfiguration;
+import org.springframework.web.cors.DefaultCorsProcessor;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 import org.springframework.web.filter.CorsFilter;
 
@@ -16,6 +28,8 @@ import org.springframework.web.filter.CorsFilter;
  */
 @Configuration
 public class GatewayCorsConfiguration {
+
+    private static final ObjectMapper ERROR_MAPPER = new ObjectMapper();
 
     private final String allowedOrigins;
 
@@ -42,6 +56,36 @@ public class GatewayCorsConfiguration {
         configuration.setMaxAge(Duration.ofMinutes(30));
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
         source.registerCorsConfiguration("/**", configuration);
-        return new CorsFilter(source);
+        CorsFilter filter = new CorsFilter(source);
+        filter.setCorsProcessor(new ProblemDetailCorsProcessor());
+        return filter;
+    }
+
+    /**
+     * 未命中允许来源时返回与全局异常处理一致的 ProblemDetail（含 status/code/detail），
+     * 前端按现有 isProblemDetail 判据即可显示可读的中文提示，而不是「无法解析的错误（HTTP 403）」。
+     */
+    private static final class ProblemDetailCorsProcessor extends DefaultCorsProcessor {
+
+        @Override
+        protected void rejectRequest(ServerHttpResponse response) throws IOException {
+            ProblemDetail problem = ProblemDetailFactory.create(ErrorCode.COM_CORS_001, null, List.of(), "/");
+            Map<String, Object> payload = new LinkedHashMap<>();
+            payload.put("type", problem.getType().toString());
+            payload.put("title", problem.getTitle());
+            payload.put("status", problem.getStatus());
+            payload.put("detail", problem.getDetail());
+            payload.put("instance", problem.getInstance().toString());
+            payload.put("code", ErrorCode.COM_CORS_001.code());
+            payload.put("traceId", problem.getProperties().get("traceId"));
+            response.setStatusCode(HttpStatus.FORBIDDEN);
+            response.getHeaders().setContentType(MediaType.APPLICATION_PROBLEM_JSON);
+            try {
+                response.getBody().write(ERROR_MAPPER.writeValueAsBytes(payload));
+                response.getBody().flush();
+            } catch (JsonProcessingException ex) {
+                throw new IOException("Unable to serialize CORS rejection", ex);
+            }
+        }
     }
 }

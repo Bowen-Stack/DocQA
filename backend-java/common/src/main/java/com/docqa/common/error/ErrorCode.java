@@ -46,6 +46,12 @@ public enum ErrorCode {
             "unsupported-media-type",
             "Unsupported media type",
             "请求的媒体类型不被支持。"),
+    COM_CORS_001(
+            "COM-CORS-001",
+            HttpStatus.FORBIDDEN,
+            "cors-origin",
+            "Cross-origin request rejected",
+            "请求来源不在跨域允许列表中，请检查 DOCQA_CORS_ALLOWED_ORIGINS 配置。"),
     USR_AUTH_001(
             "USR-AUTH-001",
             HttpStatus.UNAUTHORIZED,
