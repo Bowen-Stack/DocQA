@@ -58,4 +58,18 @@ class JdbcTenantRepositoryTest {
         verify(jdbcTemplate).query(sqlCaptor.capture(), any(RowMapper.class), eq("acme"));
         assertThat(sqlCaptor.getValue()).contains("SELECT id, slug, status FROM tenant WHERE slug = ?");
     }
+
+    @Test
+    void findByIdReturnsTheTenantIdentity() {
+        TenantRecord record = new TenantRecord(TENANT_ID, "acme", "ACTIVE");
+        when(jdbcTemplate.query(anyString(), any(RowMapper.class), eq(TENANT_ID.toString())))
+                .thenReturn(List.of(record));
+
+        Optional<TenantRecord> found = repository.findById(TENANT_ID);
+
+        assertThat(found).contains(record);
+        ArgumentCaptor<String> sqlCaptor = ArgumentCaptor.forClass(String.class);
+        verify(jdbcTemplate).query(sqlCaptor.capture(), any(RowMapper.class), eq(TENANT_ID.toString()));
+        assertThat(sqlCaptor.getValue()).contains("SELECT id, slug, status FROM tenant WHERE id = ?");
+    }
 }

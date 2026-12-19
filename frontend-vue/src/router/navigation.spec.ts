@@ -88,10 +88,11 @@ describe('site navigation and route table', () => {
     }
   });
 
-  it('marks exactly the eight admin pages and keeps the two nav groups covering every protected page', () => {
+  it('marks exactly the nine admin pages and keeps the two nav groups covering every protected page', () => {
     expect(ADMIN_PAGES).toEqual([
       '/admin/ai-controls',
       '/admin/audit',
+      '/admin/invite-codes',
       '/admin/memories',
       '/admin/model-connections',
       '/admin/quotas',
@@ -106,7 +107,7 @@ describe('site navigation and route table', () => {
     expect(await mountChrome(DEMO_TOKEN, ['USER'])).toEqual(USER_PAGES);
   });
 
-  it('adds the eight admin entries only for an ADMIN session', async () => {
+  it('adds the nine admin entries only for an ADMIN session', async () => {
     expect(await mountChrome(DEMO_TOKEN, DEMO_USER.roles)).toEqual([...USER_PAGES, ...ADMIN_PAGES].sort());
   });
 

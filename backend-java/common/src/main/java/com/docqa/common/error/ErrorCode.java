@@ -106,6 +106,12 @@ public enum ErrorCode {
             "user-idempotency-conflict",
             "Idempotency conflict",
             "同一 Idempotency-Key 已用于不同请求。"),
+    USR_INVITE_001(
+            "USR-INVITE-001",
+            HttpStatus.BAD_REQUEST,
+            "invite-code-invalid",
+            "Invitation code invalid",
+            "邀请码无效或已失效，请向管理员索取新的邀请码。"),
     DOC_VALIDATION_001(
             "DOC-VALIDATION-001",
             HttpStatus.PAYLOAD_TOO_LARGE,

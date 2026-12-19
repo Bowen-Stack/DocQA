@@ -4,6 +4,7 @@ import {
   authHandlers,
   conversationHandlers,
   documentHandlers,
+  inviteHandlers,
   usersHandlers,
 } from './fixtures';
 
@@ -15,4 +16,6 @@ export const server = setupServer(
   ...adminHandlers,
   //  用户管理面三个操作（改密走 authHandlers 里的 `/auth/password`）：同一套桩纪律。
   ...usersHandlers,
+  // 3.1.0 邀请码管理面：生成 / 列表 / 吊销，桩态按契约校验入参。
+  ...inviteHandlers,
 );

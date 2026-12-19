@@ -27,6 +27,7 @@ export const routes: RouteRecordRaw[] = [
   { path: '/admin/model-connections', name: 'admin-model-connections', component: () => import('../views/admin/AdminModelConnectionsView.vue'), meta: { requiresAdmin: true } },
   { path: '/admin/memories', name: 'admin-memories', component: () => import('../views/admin/AdminMemoriesView.vue'), meta: { requiresAdmin: true } },
   { path: '/admin/users', name: 'admin-users', component: () => import('../views/admin/AdminUsersView.vue'), meta: { requiresAdmin: true } },
+  { path: '/admin/invite-codes', name: 'admin-invite-codes', component: () => import('../views/admin/AdminInviteCodesView.vue'), meta: { requiresAdmin: true } },
   { path: '/login', name: 'login', component: () => import('../views/LoginView.vue'), meta: { requiresAuth: false } },
   { path: '/:pathMatch(.*)*', name: 'not-found', component: () => import('../views/NotFoundView.vue') },
 ];

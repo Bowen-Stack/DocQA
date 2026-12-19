@@ -94,6 +94,15 @@ class TenantProvisioningServiceTest {
         }
 
         @Override
+        public Optional<com.docqa.user.domain.TenantRecord> findById(UUID id) {
+            return bySlug.entrySet().stream()
+                    .filter(entry -> entry.getValue().equals(id))
+                    .findFirst()
+                    .map(entry -> new com.docqa.user.domain.TenantRecord(
+                            entry.getValue(), entry.getKey(), "ACTIVE"));
+        }
+
+        @Override
         public int insert(UUID id, String slug, String name, String tier, String isolation) {
             String key = slug.toLowerCase(Locale.ROOT);
             if (bySlug.containsKey(key)) {

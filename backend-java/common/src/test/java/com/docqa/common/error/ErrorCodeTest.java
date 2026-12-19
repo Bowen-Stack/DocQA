@@ -14,8 +14,8 @@ class ErrorCodeTest {
 
     @Test
     void registersExpectedCodes() {
-        assertThat(ErrorCode.values()).hasSize(33);
-        assertThat(Arrays.stream(ErrorCode.values()).map(ErrorCode::code).distinct()).hasSize(33);
+        assertThat(ErrorCode.values()).hasSize(34);
+        assertThat(Arrays.stream(ErrorCode.values()).map(ErrorCode::code).distinct()).hasSize(34);
     }
 
     @Test
@@ -26,7 +26,7 @@ class ErrorCodeTest {
                         Collectors.counting()));
         assertThat(countsByDomain).containsExactlyInAnyOrderEntriesOf(Map.of(
                 "COM", 7L,
-                "USR", 9L,
+                "USR", 10L,
                 "DOC", 6L,
                 "AGT", 11L));
     }
@@ -69,6 +69,7 @@ class ErrorCodeTest {
         assertThat(ErrorCode.USR_REFRESH_001.status().value()).isEqualTo(401);
         assertThat(ErrorCode.USR_VALIDATION_001.status().value()).isEqualTo(422);
         assertThat(ErrorCode.USR_IDEMPOTENCY_001.status().value()).isEqualTo(409);
+        assertThat(ErrorCode.USR_INVITE_001.status().value()).isEqualTo(400);
     }
 
     @Test

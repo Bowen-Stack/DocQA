@@ -66,8 +66,8 @@ export const useAuthStore = defineStore('auth', {
       await this.loadCurrentUser();
     },
 
-    async signUp(username: string, password: string): Promise<void> {
-      this.acceptSession(await register(username, password));
+    async signUp(username: string, password: string, inviteCode?: string): Promise<void> {
+      this.acceptSession(await register(username, password, inviteCode));
       await this.loadCurrentUser();
       // 注册重放时服务端可能不重新发送 refresh cookie（安全设计）。
       // 立即验证 refresh cookie 是否存在；不存在则提示用户需要重新登录。
