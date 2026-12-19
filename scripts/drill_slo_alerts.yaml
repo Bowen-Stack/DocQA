@@ -1,167 +1,96 @@
 # =============================================================================
-# 批次 4 / SLO 定义与告警规则样例 — DocQA
+# 批次 4 / SLO 定义与告警说明 — DocQA
 # -----------------------------------------------------------------------------
-# 【诚实边界】这是**样例**，未接入真实 Prometheus / Alertmanager，未采集任何
-# 真实指标，也没有错误预算实测数据。指标名与标签按 §4.3 observability 与
-# ai-python 的 prometheus-client 出口对齐；接入前需按真实 metric 名校准。
-# 本文件为新增脚手架，不修改任何现有源码 / 脚本 / 配置 / ops/**。
+# 【诚实边界】这是**样例/文档**，未接入真实 Prometheus / Alertmanager，未采集任何
+# 真实指标，也没有错误预算实测数据。
 #
-# 用法（真实环境）：
-#   promtool check rules drill_slo_alerts.yaml
-#   把 prometheus.rules 段挂到 rule_files；slo / error_budget 段供文档与看板消费。
+# 指标名严格对齐真实导出点：
+#   - Java：backend-java/common/src/main/java/com/docqa/common/metrics/BusinessMetrics.java
+#            （docqa_qa_requests_total / docqa_qa_latency_seconds /
+#             docqa_python_requests_total / docqa_python_request_timeout_total /
+#             docqa_mq_dlq_total / docqa_mq_consumer_lag_messages /
+#             docqa_mq_consumer_lag_probe_success / docqa_circuit_breaker_state /
+#             docqa_document_parse_duration_seconds /
+#             docqa_document_parse_failures_total / docqa_audit_outbox_* / ...）
+#   - Python：ai-python/src/docqa_ai/business_metrics.py
+#            （docqa_llm_calls_total / docqa_llm_latency_seconds /
+#             docqa_agent_rounds / docqa_agent_tool_calls_total /
+#             docqa_agent_tokens_total / docqa_agent_budget_exhausted_total /
+#             docqa_rag_retrieval_latency_seconds /
+#             docqa_vector_search_latency_seconds / docqa_pii_blocked_total）
+#
+# 可被 Prometheus 直接加载的纯规则已拆到同目录：
+#   scripts/drill_slo_alerts.rules.yml（顶层 groups:）
+#   校验：promtool check rules scripts/drill_slo_alerts.rules.yml
 # =============================================================================
+
+version: 1
+prometheus_rules_file: drill_slo_alerts.rules.yml
 
 slo:
   - name: ask_availability
-    description: /agent/ask 非 5xx 比例
-    sli: "1 - sum(rate(docqa_ask_requests_total{status=~'5..'}[5m])) / sum(rate(docqa_ask_requests_total[5m]))"
+    description: /agent/ask 非失败比例
+    sli: '1 - sum(rate(docqa_qa_requests_total{status="FAILED"}[5m])) / sum(rate(docqa_qa_requests_total[5m]))'
     target: 0.995
     window: 30d
   - name: ask_latency_p99
     description: /agent/ask 端到端 p99 延迟
-    sli: "histogram_quantile(0.99, sum(rate(docqa_ask_latency_seconds_bucket[5m])) by (le))"
+    sli: 'histogram_quantile(0.99, sum(rate(docqa_qa_latency_seconds_bucket[5m])) by (le))'
     target_seconds: 3.0
     window: 30d
-  - name: tenant_isolation
-    description: 租户隔离断言成功率（异租户命中必须为 0）
-    sli: "sum(rate(docqa_tenant_isolation_checks_total{result='pass'}[5m])) / sum(rate(docqa_tenant_isolation_checks_total[5m]))"
-    target: 1.0
+  - name: python_upstream_availability
+    description: 网关调用 Python 数据面的成功率
+    sli: 'sum(rate(docqa_python_requests_total{status="SUCCESS"}[5m])) / sum(rate(docqa_python_requests_total[5m]))'
+    target: 0.995
     window: 30d
-    note: "硬红线：任何一次异租户命中即视为 SLO 破线，优先级高于可用性与延迟"
-  - name: parse_success_rate
-    description: 文档解析 / 索引成功率
-    sli: "sum(rate(docqa_parse_completed_total[5m])) / sum(rate(docqa_parse_requested_total[5m]))"
+  - name: llm_call_success_rate
+    description: LLM 调用成功率（Python 侧真实外呼）
+    sli: 'sum(rate(docqa_llm_calls_total{status="success"}[5m])) / sum(rate(docqa_llm_calls_total[5m]))'
     target: 0.99
     window: 30d
-  - name: pg_pool_saturation
-    description: PG 连接池饱和度（B2 修复判据：并发上升连接数由池封顶）
-    sli: "docqa_pg_pool_in_use / docqa_pg_pool_max_size"
-    target_max: 0.85
+  - name: rag_retrieval_success_rate
+    description: RAG 检索非 ERROR 比例（向量通道 fail-closed）
+    sli: '1 - sum(rate(docqa_rag_retrieval_latency_seconds_count{result="ERROR"}[5m])) / sum(rate(docqa_rag_retrieval_latency_seconds_count[5m]))'
+    target: 0.995
     window: 30d
+  - name: parse_success_rate
+    description: 文档解析成功率（近似口径：解析失败计数 / 解析耗时样本计数）
+    sli: '1 - sum(rate(docqa_document_parse_failures_total[5m])) / sum(rate(docqa_document_parse_duration_seconds_count[5m]))'
+    target: 0.99
+    window: 30d
+    note: "重试会让 failures_total 大于 duration_count，比例仅用于趋势告警；精确口径需补充 attempt counter"
   - name: mq_backlog_drain
     description: MQ 堆积可回落（无 FAILED 永久 ACK / 无永久残留向量）
-    sli: "docqa_mq_backlog_depth"
+    sli: docqa_mq_consumer_lag_messages
     target_max: 1000
     window: 30d
-  - name: redis_readiness
-    description: readiness 对 Redis 依赖的真实探测
-    sli: "docqa_health_ready_status{component='redis'}"
-    target: 1.0
+    note: '探针可信度由 docqa_mq_consumer_lag_probe_success 提供，为 0 时 lag 读数是上一轮旧值'
+  - name: mq_dlq_free
+    description: 无消息进入死信队列
+    sli: increase(docqa_mq_dlq_total[5m])
+    target_max: 0
+    window: 30d
+  - name: audit_outbox_freshness
+    description: 最老待投递审计事件年龄（秒）
+    sli: docqa_audit_outbox_oldest_age_seconds
+    target_max: 300
     window: 30d
 
 error_budget:
   policy: "30d 滚动窗口；任一级灰度消耗 > 20% 预算即停止晋级并评估回滚"
-  alerts_reference: "见 prometheus.rules 中的 DocQAErrorBudgetBurn"
-  # 本机未采集真实指标，以下为空基线占位
+  alerts_reference: "scripts/drill_slo_alerts.rules.yml 中的 DocQAQaErrorBudgetBurn"
   baseline:
     measured: false
     note: "未接入真实 Prometheus，无错误预算实测值"
 
-# ---- Prometheus 记录规则 + 告警规则（标准 rule 结构，可 promtool 校验）----
-prometheus:
-  groups:
-    - name: docqa.drill.recording
-      interval: 30s
-      rules:
-        - record: job:docqa_ask_error_rate:ratio_rate5m
-          expr: "sum(rate(docqa_ask_requests_total{status=~'5..'}[5m])) / sum(rate(docqa_ask_requests_total[5m]))"
-        - record: job:docqa_ask_p99:seconds
-          expr: "histogram_quantile(0.99, sum(rate(docqa_ask_latency_seconds_bucket[5m])) by (le))"
-        - record: job:docqa_pg_pool_saturation:ratio
-          expr: "docqa_pg_pool_in_use / docqa_pg_pool_max_size"
-        - record: job:docqa_tenant_isolation_pass:ratio_rate5m
-          expr: "sum(rate(docqa_tenant_isolation_checks_total{result='pass'}[5m])) / sum(rate(docqa_tenant_isolation_checks_total[5m]))"
-
-    - name: docqa.drill.alerts
-      rules:
-        - alert: DocQAAskHighErrorRate
-          expr: "job:docqa_ask_error_rate:ratio_rate5m > 0.005"
-          for: 5m
-          labels:
-            severity: critical
-            team: docqa
-            batch: "4"
-          annotations:
-            summary: "/agent/ask 5xx 率超过 SLO (0.5%)"
-            description: "当前 {{ $value | humanizePercentage }}，持续 5m。检查 parse worker / PG / Redis。"
-            runbook: "scripts/drill_canary_rollback_runbook.md 第 4 节"
-
-        - alert: DocQAAskLatencyP99
-          expr: "job:docqa_ask_p99:seconds > 3.0"
-          for: 10m
-          labels:
-            severity: warning
-            team: docqa
-            batch: "4"
-          annotations:
-            summary: "/agent/ask p99 超过 3s"
-            description: "当前 {{ $value }}s。结合 PG 连接池饱和度与 MQ 堆积一起看。"
-            runbook: "scripts/drill_canary_rollback_runbook.md 第 3 节"
-
-        - alert: DocQATenantIsolationBreach
-          expr: "job:docqa_tenant_isolation_pass:ratio_rate5m < 1.0 OR increase(docqa_tenant_cross_hits_total[5m]) > 0"
-          for: 0m
-          labels:
-            severity: critical
-            team: docqa
-            batch: "4"
-          annotations:
-            summary: "租户隔离断言破线（异租户命中 != 0）——最高优先级"
-            description: "立即全量回滚，不要等待错误预算。"
-            runbook: "scripts/drill_canary_rollback_runbook.md 第 4 / 5 节"
-
-        - alert: DocQAMissingTenantWrite
-          expr: "increase(docqa_missing_tenant_rejected_total[5m]) > 0"
-          for: 1m
-          labels:
-            severity: critical
-            team: docqa
-            batch: "4"
-          annotations:
-            summary: "出现漏传 tenant_id 的写入（写侧代码与 005 收口不匹配）"
-            description: "005 后 NOT NULL 无默认，漏传即报错；说明发布顺序或写侧接线有问题。"
-            runbook: "修复执行报告.md 第 5 节 / drill_canary_rollback_runbook.md 第 5.1 节"
-
-        - alert: DocQAPgPoolSaturation
-          expr: "job:docqa_pg_pool_saturation:ratio > 0.85"
-          for: 5m
-          labels:
-            severity: warning
-            team: docqa
-            batch: "4"
-          annotations:
-            summary: "PG 连接池饱和度 > 85%"
-            description: "确认 open_pool() 单一组装根已接线、连接数未随 QPS 线性增长。"
-
-        - alert: DocQAMqBacklog
-          expr: "docqa_mq_backlog_depth > 1000"
-          for: 10m
-          labels:
-            severity: warning
-            team: docqa
-            batch: "4"
-          annotations:
-            summary: "MQ 堆积不回落"
-            description: "检查 FAILED 是否被永久 ACK、DLQ 与待清理版本对账。"
-
-        - alert: DocQAReadinessDown
-          expr: "docqa_health_ready_status == 0"
-          for: 2m
-          labels:
-            severity: critical
-            team: docqa
-            batch: "4"
-          annotations:
-            summary: "readiness 非 200（PG / Redis 依赖 down）"
-            description: "确认 LB 已摘除实例；依赖恢复后应自动回 200。"
-
-        - alert: DocQAErrorBudgetBurn
-          expr: "job:docqa_ask_error_rate:ratio_rate5m > 0.02"
-          for: 5m
-          labels:
-            severity: warning
-            team: docqa
-            batch: "4"
-          annotations:
-            summary: "错误预算快速消耗，停止灰度晋级"
-            description: "按 runbook 第 2 节停止放量并评估回滚。"
+# 没有对应 docqa_* 时间序列的运维判据（不要伪造指标名，改用下列外部探针/SQL）：
+observability_gaps:
+  - name: tenant_isolation
+    reason: "代码未导出 tenant isolation 计数指标"
+    verify: "异租户引用检查与 SQL 断言（tenant_id='' 行数为 0）；任何一次异租户命中立即人工回滚"
+  - name: pg_pool_saturation
+    reason: "psycopg 连接池未导出 Prometheus 指标"
+    verify: "pg_stat_activity 应用连接峰值 <= pool_max_size + 余量；配合 /health/ready"
+  - name: redis_readiness
+    reason: "readiness 检查是 HTTP 状态而不是指标"
+    verify: "对 /health/ready 做 HTTP 探针（依赖 down 时返回 503）"
