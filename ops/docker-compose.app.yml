@@ -35,6 +35,8 @@ x-java-env: &java-env
 
 x-python-env: &python-env
   DOCQA_AI_PG_DSN: postgresql://docqa:${DOCQA_PG_PASSWORD}@postgres-vector:5432/docqa_vec
+  # 真实 embedding 必须写独立向量表（默认 offline 表 chunk_embedding_1024 不可混用）
+  DOCQA_AI_PG_TABLE: ${DOCQA_AI_PG_TABLE:-chunk_embedding_1024}
   DOCQA_AI_REDIS_URL: redis://:${DOCQA_REDIS_PASSWORD}@redis:${DOCQA_REDIS_CONTAINER_PORT:-16379}/0
   DOCQA_AI_MINIO_ENDPOINT: http://minio:${DOCQA_MINIO_CONTAINER_PORT:-9100}
   DOCQA_AI_ROCKETMQ_NAMESRV: rocketmq-namesrv:${DOCQA_ROCKETMQ_NAMESRV_PORT:-19876}
