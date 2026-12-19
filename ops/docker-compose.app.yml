@@ -9,6 +9,12 @@
 # 容器内走 compose 服务名 + 容器端口；宿主机只暴露网关与前端。
 name: docqa
 
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 x-java-env: &java-env
   DOCQA_DB_URL: jdbc:mysql://mysql:3306/docqa?useSSL=false&allowPublicKeyRetrieval=true&connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true&characterEncoding=utf8
   DOCQA_REDIS_HOST: redis
@@ -20,7 +26,9 @@ x-java-env: &java-env
   DOCQA_ADMIN_SERVICE_URI: http://admin-service:8083
   DOCQA_PYTHON_BASE_URL: http://ai-python:18000
   DOCQA_COOKIE_SECURE: "false"
-  DOCQA_CORS_ALLOWED_ORIGINS: ${DOCQA_CORS_ALLOWED_ORIGINS:-}
+  # 全容器模式前端固定从宿主机 18090 打开；未显式配置时默认放行这两个精确 Origin，
+  # 否则浏览器登录请求带 Origin 会被网关 CORS 拒绝（403）。
+  DOCQA_CORS_ALLOWED_ORIGINS: ${DOCQA_CORS_ALLOWED_ORIGINS:-http://127.0.0.1:18090,http://localhost:18090}
   # JVM 默认永久缓存 DNS：上游容器重建换 IP 后，下游仍连旧地址（网关曾因此
   # 对 ai-python 报 AGT-UPSTREAM-001，需手动重启才恢复）。10s TTL 让其自动刷新。
   JAVA_TOOL_OPTIONS: -Dnetworkaddress.cache.ttl=10 -Dnetworkaddress.cache.negative.ttl=1
@@ -126,6 +134,7 @@ services:
   mq-init:
     image: apache/rocketmq:5.3.1@sha256:d2b231c1b9204129e4f4dd65ec1521c81b8d6826e5f1fe8daa521dab0db5bf16
     container_name: docqa-mq-init
+    logging: *default-logging
     # 共享 broker 网络栈：broker.conf 的 brokerIP1=127.0.0.1（Windows 宿主机端口映射依赖它）。
     # 独立容器里 127.0.0.1 指向自己，mqadmin 连不上 broker → updateTopic 全部失败。
     # 共享网络后 localhost 即 broker，宿主机映射也保持不变。
@@ -159,6 +168,7 @@ services:
   grants-finalize:
     image: mysql:8.4@sha256:a81d043930e51745522bd5c430961cf8286f0a23f0a9a2a6e0108f7ea71b0902
     container_name: docqa-grants-finalize
+    logging: *default-logging
     depends_on:
       document-service:
         condition: service_healthy
@@ -192,6 +202,7 @@ services:
       args:
         JAR_PATH: /out/user-service.jar
     container_name: docqa-user
+    logging: *default-logging
     # 覆盖 java-base 镜像内置的 8080 探针：本服务实际监听 8081
     healthcheck:
       test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8081/actuator/health/readiness || exit 1"]
@@ -218,6 +229,7 @@ services:
       args:
         JAR_PATH: /out/document-service.jar
     container_name: docqa-document
+    logging: *default-logging
     # 覆盖镜像内置 8080 探针：本服务实际监听 8082
     healthcheck:
       test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8082/actuator/health/readiness || exit 1"]
@@ -246,6 +258,7 @@ services:
       args:
         JAR_PATH: /out/admin-service.jar
     container_name: docqa-admin
+    logging: *default-logging
     # 覆盖 java-base 镜像内置的 8080 探针：管理服务实际监听 8083。
     healthcheck:
       test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8083/actuator/health/readiness || exit 1"]
@@ -272,6 +285,7 @@ services:
       args:
         JAR_PATH: /out/audit-service.jar
     container_name: docqa-audit
+    logging: *default-logging
     environment:
       <<: [*java-env, *java-secrets]
     # 非 Web 进程（web-application-type: none），镜像为 java-service-nonweb target；
@@ -296,6 +310,7 @@ services:
       dockerfile: Dockerfile
       target: ai-python
     container_name: docqa-ai
+    logging: *default-logging
     environment:
       <<: [*python-env, *python-secrets]
     depends_on:
@@ -313,6 +328,7 @@ services:
       dockerfile: Dockerfile
       target: ai-python
     container_name: docqa-parse-worker
+    logging: *default-logging
     entrypoint: ["docqa-parse-worker"]
     # 继承的基础镜像 HEALTHCHECK 探测 HTTP :18000，但 worker 是纯 MQ 消费者不启
     # uvicorn，端口无人监听会永远 unhealthy。改为检查进程入口仍在运行。
@@ -339,6 +355,7 @@ services:
       dockerfile: Dockerfile
       target: ai-python
     container_name: docqa-vector-worker
+    logging: *default-logging
     entrypoint: ["docqa-vector-worker"]
     # 同 parse-worker：纯 MQ 消费者，覆盖基础镜像的 HTTP 探针为进程存活检查。
     healthcheck:
@@ -364,6 +381,7 @@ services:
       args:
         JAR_PATH: /out/agent-gateway.jar
     container_name: docqa-gateway
+    logging: *default-logging
     environment:
       <<: [*java-env, *java-secrets]
     ports:
@@ -387,6 +405,7 @@ services:
       dockerfile: Dockerfile
       target: frontend
     container_name: docqa-frontend
+    logging: *default-logging
     ports:
       - "127.0.0.1:${DOCQA_WEB_PORT:-18090}:8080"
     depends_on:

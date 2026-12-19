@@ -205,6 +205,30 @@ $aiPort = [int](Get-Conf 'DOCQA_AI_PORT')
 # 与 frontend-vue/vite.config.ts 的 server.port 同源；改一处必须改另一处。
 $webPort = 5173
 
+# 跨域允许来源：未显式配置时按运行模式自动补齐前端地址，避免浏览器登录被 403 拒绝（DQ-N1）。
+function Add-CorsOrigin([string]$Existing, [string[]]$Origins) {
+    $list = New-Object System.Collections.Generic.List[string]
+    if ($Existing) {
+        foreach ($item in ($Existing -split ',')) {
+            $trimmed = $item.Trim()
+            if ($trimmed -and -not $list.Contains($trimmed)) { $list.Add($trimmed) }
+        }
+    }
+    foreach ($origin in $Origins) {
+        if (-not $list.Contains($origin)) { $list.Add($origin) }
+    }
+    return ($list -join ',')
+}
+if ($Containers) {
+    $containerWebPort = Get-Conf 'DOCQA_WEB_PORT'
+    if (-not $containerWebPort) { $containerWebPort = '18090' }
+    $env:DOCQA_CORS_ALLOWED_ORIGINS = Add-CorsOrigin (Get-Conf 'DOCQA_CORS_ALLOWED_ORIGINS') @(
+        "http://127.0.0.1:$containerWebPort", "http://localhost:$containerWebPort")
+} else {
+    $env:DOCQA_CORS_ALLOWED_ORIGINS = Add-CorsOrigin (Get-Conf 'DOCQA_CORS_ALLOWED_ORIGINS') @(
+        "http://127.0.0.1:$webPort", "http://localhost:$webPort")
+}
+
 # -----------------------------------------------------------------------------
 # 1.5 预检两处「启动不报错、用的时候才塌」的配置
 # -----------------------------------------------------------------------------

@@ -26,6 +26,12 @@
 # "docqa-infra"、app 落在 "docqa"，容器名冲突且网络隔离。
 name: docqa
 
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 # LangFuse web 与 worker 共用的存储/队列连接面；锚点避免两份 env 各自漂移。
 x-langfuse-shared-env: &langfuse-shared-env
   DATABASE_URL: postgresql://docqa:${DOCQA_PG_PASSWORD}@postgres-vector:5432/langfuse
@@ -60,6 +66,7 @@ services:
   mysql:
     image: mysql:8.4@sha256:a81d043930e51745522bd5c430961cf8286f0a23f0a9a2a6e0108f7ea71b0902 # 原 tag: mysql:8.4
     container_name: docqa-mysql
+    logging: *default-logging
     environment:
       MYSQL_ROOT_PASSWORD: ${DOCQA_DB_PASSWORD}
       MYSQL_ROOT_HOST: "%"
@@ -81,6 +88,7 @@ services:
   postgres-vector:
     image: pgvector/pgvector:pg16@sha256:7b822b0aac60967beb1ea5e576b8602c94c300a157d187f385ae3e0da199b90a # 原 tag: pgvector/pgvector:pg16
     container_name: docqa-pg
+    logging: *default-logging
     environment:
       POSTGRES_USER: docqa
       POSTGRES_DB: docqa_vec
@@ -99,6 +107,7 @@ services:
   redis:
     image: redis:7-alpine@sha256:858f009f9709ce576febc734aa78b8f6d624b82571f9ddb6bda4377c833b3499 # 原 tag: redis:7-alpine
     container_name: docqa-redis
+    logging: *default-logging
     ports:
       - "127.0.0.1:${DOCQA_REDIS_PORT}:${DOCQA_REDIS_CONTAINER_PORT}"
     command: redis-server --port ${DOCQA_REDIS_CONTAINER_PORT} --requirepass "${DOCQA_REDIS_PASSWORD}" --maxmemory 200mb --maxmemory-policy allkeys-lru
@@ -113,6 +122,7 @@ services:
   minio:
     image: milvusdb/minio:RELEASE.2024-12-18T13-15-44Z@sha256:1dce27c494a16bae114774f1cec295493f3613142713130c2d22dd5696be6ad3 # 原 tag: milvusdb/minio:RELEASE.2024-12-18T13-15-44Z
     container_name: docqa-minio
+    logging: *default-logging
     command: server /data --address ":${DOCQA_MINIO_CONTAINER_PORT}" --console-address ":${DOCQA_MINIO_CONTAINER_CONSOLE_PORT}"
     environment:
       MINIO_ROOT_USER: ${DOCQA_MINIO_ACCESS_KEY}
@@ -126,6 +136,7 @@ services:
   rocketmq-namesrv:
     image: apache/rocketmq:5.3.1@sha256:d2b231c1b9204129e4f4dd65ec1521c81b8d6826e5f1fe8daa521dab0db5bf16 # 原 tag: apache/rocketmq:5.3.1
     container_name: docqa-rmq-namesrv
+    logging: *default-logging
     ports:
       - "127.0.0.1:${DOCQA_ROCKETMQ_NAMESRV_PORT}:${DOCQA_ROCKETMQ_NAMESRV_PORT}"
     command: sh mqnamesrv -c /opt/rocketmq/conf/namesrv.properties
@@ -143,6 +154,7 @@ services:
   rocketmq-broker:
     image: apache/rocketmq:5.3.1@sha256:d2b231c1b9204129e4f4dd65ec1521c81b8d6826e5f1fe8daa521dab0db5bf16 # 原 tag: apache/rocketmq:5.3.1
     container_name: docqa-rmq-broker
+    logging: *default-logging
     depends_on:
       rocketmq-namesrv:
         condition: service_healthy
@@ -169,6 +181,7 @@ services:
   langfuse-web:
     image: langfuse/langfuse:3@sha256:314f4d79d6761299e4299dc646943f01bfabbc1daff286ab818245549aa5e9d6 # 原 tag: langfuse/langfuse:3
     container_name: docqa-langfuse-web
+    logging: *default-logging
     profiles: ["langfuse"]
     depends_on:
       postgres-vector:
@@ -207,6 +220,7 @@ services:
   langfuse-worker:
     image: langfuse/langfuse-worker:3@sha256:02c87eda9a9c6be5b3bf9a78041db86f06bad568d9dd434be3b3c1159f8d0579 # 原 tag: langfuse/langfuse-worker:3
     container_name: docqa-langfuse-worker
+    logging: *default-logging
     profiles: ["langfuse"]
     depends_on:
       postgres-vector:
@@ -229,6 +243,7 @@ services:
   langfuse-clickhouse:
     image: clickhouse/clickhouse-server:24.3@sha256:85b97f63dcfff47790d26bb5d5801637aaddb2b93e5e9aee27a686c2fb2b9916 # 原 tag: clickhouse/clickhouse-server:24.3
     container_name: docqa-langfuse-clickhouse
+    logging: *default-logging
     profiles: ["langfuse"]
     ports:
       - "127.0.0.1:${DOCQA_CLICKHOUSE_HTTP_PORT}:8123"
@@ -252,6 +267,7 @@ services:
   langfuse-redis:
     image: redis:7-alpine@sha256:858f009f9709ce576febc734aa78b8f6d624b82571f9ddb6bda4377c833b3499 # 原 tag: redis:7-alpine
     container_name: docqa-langfuse-redis
+    logging: *default-logging
     profiles: ["langfuse"]
     ports:
       - "127.0.0.1:${DOCQA_LANGFUSE_REDIS_PORT}:6379"

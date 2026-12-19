@@ -109,7 +109,10 @@ Python 数据面 `ai-api` 的端口**不得对公网或不可信网络可达**�
    未知版本返回 `AGT-AUTH-003`，部署时先升级数据面再升级 Java 调用方。未配置时为本地开发模式、不启用校验，
    **生产环境留空会启动 fail-fast**。
 2. 网关 CORS 默认不开放跨域。仅当前后端不同源时配置 `DOCQA_CORS_ALLOWED_ORIGINS` 为逗号分隔的精确 Origin
-   白名单（含 scheme 与端口）；不允许 `*`，白名单为空时不返回跨域授权头，同源部署无需配置。
+   白名单（含 scheme 与端口）；不允许 `*`。全容器模式未配置时 compose 默认允许
+   `http://127.0.0.1:18090` 与 `http://localhost:18090`；本地开发脚本会按运行模式自动补入前端
+   开发服务器地址（`:5173`）。未命中白名单时返回 `application/problem+json`（`COM-CORS-001`），
+   前端可直接显示可读的中文提示。
 3. 网络层只允许 `agent-gateway` 访问 Python 端口（容器网络 / 安全组 / 防火墙），`/metrics` 同样不对外。
 4. Java 服务端口（8080~8083）与 MySQL / PostgreSQL / Redis / MinIO / RocketMQ 同样仅限内网。
 5. JWT 为 HS256 对称密钥：签发能力应只保留在 `user-service`，其余服务仅验签；密钥泄露等于可伪造任意
