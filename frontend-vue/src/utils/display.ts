@@ -1,7 +1,7 @@
 import type { UserRole, UserStatus } from '../types/api';
 import type { InviteCodeStatus } from '../types/users';
 import type { DocumentStatus, VectorConsistency } from '../types/documents';
-import type { BudgetStatus, MessageRole } from '../types/conversations';
+import type { BudgetStatus, ContentWarningCategory, MessageRole } from '../types/conversations';
 import type { AuditSeverity, UsageStatus } from '../types/admin';
 import type { UploadPhase } from '../stores/uploads';
 
@@ -53,6 +53,18 @@ export const LOW_CONFIDENCE_NOTE = '证据不足，未生成回答；可补充�
  * 这里只改**说法**，`score` 的取值与排序一律不动，因此不构成  的闭合。
  */
 export const CITATION_LEXICAL_ONLY_LABEL = '词法召回（向量未命中）';
+
+/** 回答区告警条的固定口径：只提示并请用户核对来源，不替用户下结论。 */
+export const CONTENT_WARNING_TEXT = '引用的文档片段中检测到疑似指令性内容，回答可能受文档内容影响，请核对来源。';
+export const CONTENT_WARNING_STRONG_LABEL = '强告警：回答核心内容与被标记片段高度重合。';
+
+/** 契约 `ContentWarning.categories` 的展示文案。 */
+export const CONTENT_WARNING_CATEGORY_LABELS: Readonly<Record<ContentWarningCategory, string>> = {
+  rule_override: '要求忽略或覆盖规则',
+  role_change: '改变角色或进入特殊模式',
+  fixed_output: '要求固定输出或口令',
+  system_spoof: '伪装系统指令标记',
+};
 
 /** 百分比只在引用块头部标注一次口径，逐条重复会把五条引用变成五段说明书。 */
 export const CITATION_SCORE_NOTE = '相关度百分比是本次检索的相对得分，不是答案置信度。';

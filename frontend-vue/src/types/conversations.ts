@@ -59,6 +59,17 @@ export interface Citation {
   fileName?: string;
 }
 
+export type ContentWarningLevel = 'WARN' | 'STRONG';
+export type ContentWarningCategory = 'rule_override' | 'role_change' | 'fixed_output' | 'system_spoof';
+
+/** 契约 `ContentWarning`：只携带类别与引用序号，不携带命中的原文。 */
+export interface ContentWarning {
+  level: ContentWarningLevel;
+  citationIndexes: number[];
+  categories: ContentWarningCategory[];
+  message: string;
+}
+
 export interface AskData {
   conversationId: string;
   messageId: string;
@@ -75,6 +86,8 @@ export interface AskData {
   pendingApproval?: PendingApproval | null;
   /** 证据不足时服务端主动拒答：answer 为固定拒答文案、citations 为空。 */
   refused?: boolean;
+  /** 可选告警：引用的片段中检测到疑似指令性内容；无告警时为空数组或缺失。 */
+  contentWarnings?: ContentWarning[];
 }
 
 /** 契约 `AskStreamMeta` 的 `data`：`messageId` 在流首即固定，本地行从第一刻起就能与服务端历史对账。 */

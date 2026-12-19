@@ -1,13 +1,73 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import { RouterLink } from 'vue-router';
-import type { Citation } from '../types/conversations';
-import { CITATION_LEXICAL_ONLY_LABEL, CITATION_SCORE_NOTE, formatPercent } from '../utils/display';
+import type {
+  Citation,
+  ContentWarning,
+  ContentWarningCategory,
+  ContentWarningLevel,
+} from '../types/conversations';
+import {
+  CITATION_LEXICAL_ONLY_LABEL,
+  CITATION_SCORE_NOTE,
+  CONTENT_WARNING_CATEGORY_LABELS,
+  formatPercent,
+} from '../utils/display';
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   citations: Citation[];
   knownFileNames: Record<string, string | undefined>;
-}>();
+  warnings?: ContentWarning[];
+  idPrefix?: string;
+}>(), {
+  warnings: () => [],
+  idPrefix: '',
+});
+
+interface CitationWarning {
+  level: ContentWarningLevel;
+  categories: ContentWarningCategory[];
+  message: string;
+}
+
+const warningByIndex = computed(() => {
+  const map = new Map<number, CitationWarning>();
+  for (const warning of props.warnings) {
+    for (const index of warning.citationIndexes) {
+      const existing = map.get(index);
+      if (existing === undefined) {
+        map.set(index, {
+          level: warning.level,
+          categories: [...warning.categories],
+          message: warning.message,
+        });
+        continue;
+      }
+      if (warning.level === 'STRONG') {
+        existing.level = 'STRONG';
+      }
+      for (const category of warning.categories) {
+        if (!existing.categories.includes(category)) {
+          existing.categories.push(category);
+        }
+      }
+    }
+  }
+  return map;
+});
+
+function warningFor(index: number): CitationWarning | undefined {
+  return warningByIndex.value.get(index);
+}
+
+function warningCategories(index: number): string {
+  const warning = warningFor(index);
+  return warning === undefined ? '' : warning.categories.map((category) => CONTENT_WARNING_CATEGORY_LABELS[category]).join('、');
+}
+
+function warningMessage(index: number): string {
+  return warningFor(index)?.message ?? '';
+}
 
 /** 口径说明只在真的出现百分比时跟一次；全是词法召回时这句话无处可贴。 */
 const showsPercent = computed(() => props.citations.some((citation) => citation.score !== 0));
@@ -19,6 +79,10 @@ const showsPercent = computed(() => props.citations.some((citation) => citation.
 function displayName(citation: Citation): string {
   const fallback = props.knownFileNames[citation.documentId];
   return citation.fileName ?? fallback ?? `文档 ${citation.documentId.slice(0, 8)}`;
+}
+
+function anchorId(index: number): string | undefined {
+  return props.idPrefix === '' ? undefined : `${props.idPrefix}-citation-${index}`;
 }
 </script>
 
@@ -34,10 +98,16 @@ function displayName(citation: Citation): string {
       <li
         v-for="(citation, index) in citations"
         :key="`${citation.documentId}-${citation.chunkIndex}`"
+        :class="{ 'citations__item--flagged': warningFor(index + 1) !== undefined }"
       >
         <!-- 帧是证据的深链：落到 Documents 页对应文档行；文件名与片段一律文本插值。 -->
         <RouterLink
+          :id="anchorId(index + 1)"
           class="citations__frame"
+          :class="{
+            'citations__frame--flagged': warningFor(index + 1) !== undefined,
+            'citations__frame--strong': warningFor(index + 1)?.level === 'STRONG',
+          }"
           :to="{ name: 'documents', query: { documentId: citation.documentId } }"
         >
           <span class="citations__no">FRAME {{ String(index + 1).padStart(2, '0') }}</span>
@@ -52,6 +122,19 @@ function displayName(citation: Citation): string {
             <span v-else>相关度 {{ formatPercent(citation.score) }}</span>
           </p>
         </RouterLink>
+        <details
+          v-if="warningFor(index + 1) !== undefined"
+          class="citations__warning"
+          data-testid="citation-warning"
+        >
+          <summary>疑似指令性内容 · 查看类别与说明</summary>
+          <p class="citations__warning-cats">
+            类别：{{ warningCategories(index + 1) }}
+          </p>
+          <p class="citations__warning-message">
+            {{ warningMessage(index + 1) }}
+          </p>
+        </details>
       </li>
     </ol>
     <p

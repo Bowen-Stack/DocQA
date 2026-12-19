@@ -13,8 +13,9 @@
 
 from __future__ import annotations
 
+import logging
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from datetime import datetime
 from typing import Any, Literal
 
@@ -22,6 +23,13 @@ from docqa_ai.agent.graph_port import GraphOutput
 from docqa_ai.config import Settings
 from docqa_ai.governance.audit import AuditCollector, ensure_at_least_one
 from docqa_ai.governance.budget import BudgetSnapshot
+from docqa_ai.governance.injection import (
+    INJECTION_CATEGORIES,
+    SnippetScan,
+    is_strong_overlap,
+    scan_snippets,
+)
+from docqa_ai.logging_setup import log_event
 from docqa_ai.pii.masker import VERSION as PII_VERSION
 from docqa_ai.pii.masker import mask_text
 from docqa_ai.protocol.errors import AGT_UPSTREAM_001, pii_blocked
@@ -30,12 +38,80 @@ from docqa_ai.protocol.models import (
     AgentAskRequest,
     AgentAskResponse,
     Citation,
+    ContentWarning,
     PendingApproval,
 )
 from docqa_ai.providers.planner import ContextBlock
 
+LOGGER = logging.getLogger(__name__)
+
 INSUFFICIENT_ANSWER = "未能根据已授权资料生成可靠回答，请补充资料或缩小问题范围。"
 MAX_ANSWER = 8000
+INJECTION_WARNING_MESSAGE = "引用的文档片段中检测到疑似指令性内容，回答可能受文档内容影响，请核对来源片段。"
+INJECTION_STRONG_WARNING_MESSAGE = "回答内容与引用的可疑片段高度重合，回答可能受文档内容影响，请核对来源片段与原文。"
+
+
+def _scan_context(blocks: tuple[ContextBlock, ...], collector: AuditCollector) -> Mapping[int, SnippetScan]:
+    """Scan every snippet entering the model context; log/audit only indexes and categories."""
+
+    scans = scan_snippets([(block.index, block.content) for block in blocks])
+    if not scans:
+        return {}
+    flagged_indexes = [scan.index for scan in scans]
+    categories = sorted({category for scan in scans for category in scan.categories})
+    log_event(
+        LOGGER,
+        logging.WARNING,
+        "Instruction-like content detected in retrieved context",
+        step="governance",
+        operation="prompt_injection_scan",
+        status="detected",
+        flaggedChunkIndexes=flagged_indexes,
+        injectionCategories=categories,
+        chunkCount=len(flagged_indexes),
+    )
+    collector.add(
+        "CONTEXT_INJECTION_DETECTED",
+        "agent_service",
+        severity="WARN",
+        chunkCount=len(flagged_indexes),
+    )
+    return {scan.index: scan for scan in scans}
+
+
+def _content_warnings(
+    answer: str,
+    citations: list[Citation],
+    cited_blocks: list[ContextBlock],
+    scans: Mapping[int, SnippetScan],
+) -> list[ContentWarning]:
+    """Build at most one advisory warning for cited snippets flagged by the scanner."""
+
+    if not citations or not scans:
+        return []
+    flagged_positions: list[int] = []
+    present: set[str] = set()
+    strong = False
+    for position, (block, _citation) in enumerate(zip(cited_blocks, citations, strict=True), start=1):
+        scan = scans.get(block.index)
+        if scan is None:
+            continue
+        flagged_positions.append(position)
+        present.update(scan.categories)
+        if not strong and is_strong_overlap(answer, block.content, scan.hits):
+            strong = True
+    if not flagged_positions:
+        return []
+    categories = [category for category in INJECTION_CATEGORIES if category in present]
+    level: Literal["WARN", "STRONG"] = "STRONG" if strong else "WARN"
+    return [
+        ContentWarning(
+            level=level,
+            citation_indexes=flagged_positions,
+            categories=categories,  # type: ignore[arg-type]
+            message=INJECTION_STRONG_WARNING_MESSAGE if strong else INJECTION_WARNING_MESSAGE,
+        )
+    ]
 
 
 def audit_pii_block(collector: AuditCollector, categories: tuple[str, ...], count: int) -> None:
@@ -64,7 +140,9 @@ def build_agent_response(
 ) -> AgentAskResponse:
     scopes = {scope.document_id for scope in request.document_scopes}
     block_map = {block.index: block for block in blocks}
+    scans = _scan_context(blocks, collector)
     citations: list[Citation] = []
+    cited_blocks: list[ContextBlock] = []
     cited_scores: list[float] = []
     if not result.budget_exhausted:
         for index in result.citation_indexes:
@@ -84,6 +162,7 @@ def build_agent_response(
                     snippet=block.content[:200],
                 )
             )
+            cited_blocks.append(block)
             # 置信度用证据置信度（向量相似度或词法覆盖/名次模型），
             # 不再要求仅词法命中的正确证据靠 score=0.0 被判低置信。
             cited_scores.append(block.confidence if block.confidence is not None else block.score)
@@ -123,11 +202,14 @@ def build_agent_response(
         refused = True
         answer = result.answer.strip() if result.refused and result.answer.strip() else INSUFFICIENT_ANSWER
         citations = []
+        cited_blocks = []
         budget_status = "LOW_CONFIDENCE"
     elif low_evidence:
         budget_status = "LOW_CONFIDENCE"
     else:
         budget_status = "OK"
+    final_citations = citations[: settings.max_citations]
+    content_warnings = _content_warnings(answer, final_citations, cited_blocks[: settings.max_citations], scans)
     for execution in result.tool_executions:
         collector.add(
             "TOOL_EXECUTED",
@@ -167,7 +249,8 @@ def build_agent_response(
         protocol_version=PROTOCOL_VERSION,
         trace_id=request.trace_id,
         answer=answer,
-        citations=citations[: settings.max_citations],
+        citations=final_citations,
+        content_warnings=content_warnings,
         confidence=confidence,
         budget_status=budget_status,
         refused=refused,

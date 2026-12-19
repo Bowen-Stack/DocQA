@@ -23,6 +23,7 @@ import com.docqa.agentgateway.dto.AskData;
 import com.docqa.agentgateway.dto.AskRequest;
 import com.docqa.agentgateway.dto.AuthorizedDocument;
 import com.docqa.agentgateway.dto.Citation;
+import com.docqa.agentgateway.dto.ContentWarningData;
 import com.docqa.agentgateway.dto.MessageHistoryRow;
 import com.docqa.agentgateway.dto.PendingApprovalData;
 import com.docqa.agentgateway.dto.PythonAskRequest;
@@ -193,6 +194,23 @@ class AskServiceTest {
         verify(agentExecutionRepository).insert(any(), any(AgentExecution.class));
         verify(idempotencyStore).complete(eq(USER_ID), eq(CONVERSATION_ID), eq(KEY), anyString(), any(AskData.class), any());
         verify(qaCacheService).put(eq(USER_ID), anyList(), anyList(), eq(QUESTION), any(CachedAnswer.class));
+    }
+
+    @Test
+    void returnsValidatedContentWarningsOnFreshAnswer() {
+        stubUntilPython();
+        ContentWarningData warning =
+                new ContentWarningData("WARN", List.of(1), List.of("rule_override"), "提示");
+        when(pythonAgentClient.ask(any(), anyString())).thenReturn(response());
+        when(budgetStore.snapshot(anyString())).thenReturn(Optional.of(budget()));
+        when(responseValidator.validate(any(), anyString(), any(), any(), anyList(), any()))
+                .thenReturn(new ValidatedAnswer(
+                        List.of(CITATION), List.of(), "OK", false, List.of(warning)));
+
+        AskData result = service.ask(USER_ID, CONVERSATION_ID, KEY,
+                new AskRequest(QUESTION, List.of(DOCUMENT_ID), null));
+
+        assertThat(result.contentWarnings()).containsExactly(warning);
     }
 
     @Test

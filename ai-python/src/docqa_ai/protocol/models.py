@@ -98,6 +98,19 @@ class Citation(StrictModel):
     snippet: str = Field(max_length=200)
 
 
+WarningLevel = Literal["WARN", "STRONG"]
+InjectionCategory = Literal["rule_override", "role_change", "fixed_output", "system_spoof"]
+
+
+class ContentWarning(StrictModel):
+    """Advisory warning about instruction-like text in cited snippets (never a hard refusal)."""
+
+    level: WarningLevel
+    citation_indexes: list[int] = Field(alias="citationIndexes", min_length=1, max_length=20)
+    categories: list[InjectionCategory] = Field(min_length=1, max_length=4)
+    message: str = Field(min_length=1, max_length=500)
+
+
 class PendingApproval(StrictModel):
     tool: str = Field(min_length=1, max_length=200)
     input: str = Field(default="", max_length=2000)
@@ -119,6 +132,8 @@ class AgentAskResponse(StrictModel):
     refused: bool = Field(default=False)
     # 非 None 时图挂在 interrupt：回答为挂起提示，thread 保留待审批续跑。
     pending_approval: PendingApproval | None = Field(alias="pendingApproval", default=None)
+    # 可选告警：引用片段中检测到疑似指令性内容时给出提示，不拒答；无告警时为空数组。
+    content_warnings: list[ContentWarning] = Field(alias="contentWarnings", default_factory=list, max_length=10)
 
 
 class FieldError(BaseModel):

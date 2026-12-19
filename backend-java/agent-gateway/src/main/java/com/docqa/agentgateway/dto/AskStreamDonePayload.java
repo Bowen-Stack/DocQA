@@ -19,6 +19,7 @@ public record AskStreamDonePayload(
         boolean idempotentReplay,
         Instant createdAt,
         boolean refused,
+        List<ContentWarningData> contentWarnings,
         String traceId) {
 
     public static AskStreamDonePayload of(AskData data, String traceId) {
@@ -36,6 +37,7 @@ public record AskStreamDonePayload(
                 data.idempotentReplay(),
                 data.createdAt(),
                 data.refused(),
+                data.contentWarnings(),
                 traceId);
     }
 }

@@ -3,6 +3,7 @@ package com.docqa.agentgateway.service;
 import com.docqa.agentgateway.config.AgentProperties;
 import com.docqa.agentgateway.dto.AuthorizedDocument;
 import com.docqa.agentgateway.dto.Citation;
+import com.docqa.agentgateway.dto.ContentWarningData;
 import com.docqa.agentgateway.dto.PythonAskResponse;
 import com.docqa.agentgateway.dto.PythonPendingApproval;
 import com.docqa.agentgateway.dto.PythonCitation;
@@ -25,6 +26,7 @@ public class PythonResponseValidator {
 
     private final AgentProperties properties;
     private final AuditEventValidator auditEventValidator;
+    private final ContentWarningValidator contentWarningValidator = new ContentWarningValidator();
 
     public PythonResponseValidator(AgentProperties properties, AuditEventValidator auditEventValidator) {
         this.properties = properties;
@@ -82,6 +84,8 @@ public class PythonResponseValidator {
 
         List<Citation> citations = validateCitations(response.citations(), documents);
         validateBudgetSnapshot(response, budget);
+        List<ContentWarningData> contentWarnings =
+                contentWarningValidator.validate(response.contentWarnings(), citations.size());
         if (response.refused() && !citations.isEmpty()) {
             throw violation("refused answer must not carry citations");
         }
@@ -97,7 +101,7 @@ public class PythonResponseValidator {
 
         String effectiveBudgetStatus = effectiveBudgetStatus(response, citations);
         boolean refused = response.refused() || "LOW_CONFIDENCE".equals(effectiveBudgetStatus);
-        return new ValidatedAnswer(citations, auditEvents, effectiveBudgetStatus, refused);
+        return new ValidatedAnswer(citations, auditEvents, effectiveBudgetStatus, refused, contentWarnings);
     }
 
     private void validateBudgetSnapshot(PythonAskResponse response, BudgetSnapshot budget) {

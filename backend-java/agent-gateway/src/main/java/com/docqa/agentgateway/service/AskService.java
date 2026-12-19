@@ -552,7 +552,8 @@ public class AskService {
                                 prepared.conversationId(), message.id(), message.content(), stored.citations(),
                                 stored.confidence(), stored.budgetStatus(), stored.tokenUsed(), stored.toolCallsMade(),
                                 stored.roundsUsed(), stored.cacheHit(), false, message.createdAt(),
-                                stored.pendingApproval(), stored.refused());
+                                stored.pendingApproval(), stored.refused(),
+                                stored.contentWarnings() == null ? List.of() : stored.contentWarnings());
                     }
                 }
             } catch (JsonProcessingException | IllegalArgumentException ex) {
@@ -634,7 +635,8 @@ public class AskService {
                 false,
                 assistantMessageAt,
                 null,
-                false);
+                false,
+                cached.contentWarnings() == null ? List.of() : cached.contentWarnings());
         List<AuditEvent> events = List.of(
                 auditEventFactory.cacheHit(prepared.traceId(), prepared.userId(), prepared.conversationId()),
                 auditEventFactory.completed(
@@ -733,7 +735,8 @@ public class AskService {
                 assistantAt,
                 response.pendingApproval() == null ? null
                         : new PendingApprovalData(response.pendingApproval().tool(), response.pendingApproval().input()),
-                validated.refused());
+                validated.refused(),
+                validated.contentWarnings());
         try {
             transactionRunner.execute(() -> {
                 messageRepository.insert(
@@ -763,7 +766,8 @@ public class AskService {
                     prepared.documents(),
                     prepared.history(),
                     prepared.masked().masked(),
-                    new CachedAnswer(response.answer(), validated.citations(), response.confidence()));
+                    new CachedAnswer(
+                            response.answer(), validated.citations(), response.confidence(), validated.contentWarnings()));
         } catch (RuntimeException ex) {
             LOGGER.warn("Unable to write QA cache: traceId={}", prepared.traceId());
         }
@@ -987,7 +991,8 @@ public class AskService {
                     true,
                     original.createdAt(),
                     original.pendingApproval(),
-                    original.refused());
+                    original.refused(),
+                    original.contentWarnings() == null ? List.of() : original.contentWarnings());
         }
         String detail = record.status() == IdempotencyStatus.IN_PROGRESS
                 ? "The same Idempotency-Key is still in progress"

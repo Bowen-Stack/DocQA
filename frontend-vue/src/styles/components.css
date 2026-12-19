@@ -825,6 +825,91 @@ form > button[type='submit']:disabled {
   color: var(--color-text-muted);
 }
 
+/* 文档内容告警：提示用户核对被标记的引用片段；无告警时这一块整体不渲染。 */
+.content-warning {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: var(--space-5) 0;
+  padding: var(--space-4) var(--space-5);
+  border: var(--border-width) solid var(--color-warn-border);
+  border-left: var(--border-width-accent) solid var(--color-warn-text);
+  border-radius: var(--radius);
+  background: var(--color-warn-bg);
+  color: var(--color-warn-text);
+}
+
+.content-warning--strong {
+  border-color: var(--color-danger);
+  border-left-color: var(--color-danger);
+  background: var(--color-danger-soft);
+  color: var(--color-danger);
+}
+
+.content-warning p {
+  margin: 0;
+}
+
+.content-warning__text {
+  font-size: var(--text-sm);
+  line-height: var(--leading-base);
+}
+
+.content-warning__strong {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+}
+
+.content-warning__refs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+  font-size: var(--text-xs);
+}
+
+.content-warning__refs > .content-warning__link {
+  min-height: 0;
+  padding: 0;
+  color: inherit;
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  text-decoration: underline;
+}
+
+.citations__frame--flagged {
+  border-color: var(--color-warn-border);
+  background: var(--color-warn-bg);
+}
+
+.citations__frame--strong {
+  border-color: var(--color-danger);
+}
+
+.citations__warning {
+  margin-top: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border: var(--border-width) solid var(--color-warn-border);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+  font-size: var(--text-xs);
+  color: var(--color-text-muted);
+}
+
+.citations__warning summary {
+  cursor: pointer;
+  color: var(--color-warn-text);
+  font-family: var(--font-mono);
+  font-size: var(--text-micro);
+  letter-spacing: var(--tracking-label);
+}
+
+.citations__warning-cats,
+.citations__warning-message {
+  margin: var(--space-2) 0 0;
+  overflow-wrap: anywhere;
+}
+
 /* 主题选择器：原生 select，不加组件包装层，键盘与读屏行为由浏览器负责。 */
 .theme-switch {
   display: flex;
