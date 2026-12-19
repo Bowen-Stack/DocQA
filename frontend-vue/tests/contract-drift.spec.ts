@@ -427,6 +427,7 @@ const TYPES = {
 /** 前端声明镜像的对象 schema：契约名 ↔ TS 接口名。 */
 const MIRRORED_OBJECTS: { schema: string; file: string; iface: string }[] = [
   { schema: 'PendingApproval', file: TYPES.conversations, iface: 'PendingApproval' },
+  { schema: 'ContentWarning', file: TYPES.conversations, iface: 'ContentWarning' },
   { schema: 'ApiEnvelope', file: TYPES.api, iface: 'ApiEnvelope' },
   { schema: 'FieldError', file: TYPES.api, iface: 'FieldError' },
   { schema: 'ProblemDetail', file: TYPES.api, iface: 'ProblemDetail' },
@@ -833,8 +834,8 @@ describe('契约 ↔ 前端类型对账', () => {
 
     expect(unaccounted, `契约新增/改名的 schema 未经裁决：${unaccounted.join(', ')}`).toEqual([]);
     expect(stale, `前端镜像表里的 schema 在契约中已不存在：${stale.join(', ')}`).toEqual([]);
-    // 契约 v3.0.0 的 93 个 schema（移除提醒与通知面后）。契约一旦增删，这一条先红，逼着来做一次裁决。
-    expect(SCHEMA_NAMES).toHaveLength(93);
+    // 契约 v3.0.0 的 94 个 schema（移除提醒与通知面后，新增文档内容告警 ContentWarning）。契约一旦增删，这一条先红，逼着来做一次裁决。
+    expect(SCHEMA_NAMES).toHaveLength(94);
   });
 
   it('mirrors every object schema field-for-field', () => {
