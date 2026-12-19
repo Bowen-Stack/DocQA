@@ -43,6 +43,10 @@ public class DocumentProperties {
     @NotBlank
     private String indexVersion = "v1";
 
+    /** 对象存储原始文件清理失败后的重试间隔下限；任务持续重试直到删除成功。 */
+    @NotNull
+    private Duration objectCleanupRetryBackoff = Duration.ofSeconds(5);
+
     public Duration getSessionTtl() {
         return sessionTtl;
     }
@@ -121,5 +125,13 @@ public class DocumentProperties {
 
     public void setIndexVersion(String indexVersion) {
         this.indexVersion = indexVersion;
+    }
+
+    public Duration getObjectCleanupRetryBackoff() {
+        return objectCleanupRetryBackoff;
+    }
+
+    public void setObjectCleanupRetryBackoff(Duration objectCleanupRetryBackoff) {
+        this.objectCleanupRetryBackoff = objectCleanupRetryBackoff;
     }
 }

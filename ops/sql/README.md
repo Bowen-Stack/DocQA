@@ -16,13 +16,13 @@
 | 账号 | 能力 | 谁用 |
 |---|---|---|
 | `ss_migrator` | schema 级 DDL（`CREATE/ALTER/DROP/INDEX/REFERENCES/CREATE VIEW/CREATE ROUTINE/ALTER ROUTINE/EXECUTE/TRIGGER`）+ `flyway_schema_history` 的 DML | `document-service` 的 Flyway（`spring.flyway.user/password`） |
-| `ss_app` | 业务表的 `SELECT/INSERT/UPDATE/DELETE`；`audit_event` 只有 `SELECT/INSERT`；`tenant`、`invite_code` 与 `audit_relay_cursor` 只有 `SELECT/INSERT/UPDATE`（分别走软删、吊销与 upsert，不给 `DELETE`）；`vector_cleanup_task`、`model_connection` 含 `DELETE` | user / document / agent-gateway / admin |
+| `ss_app` | 业务表的 `SELECT/INSERT/UPDATE/DELETE`；`audit_event` 只有 `SELECT/INSERT`；`tenant`、`invite_code` 与 `audit_relay_cursor` 只有 `SELECT/INSERT/UPDATE`（分别走软删、吊销与 upsert，不给 `DELETE`）；`vector_cleanup_task`、`object_cleanup_task`、`model_connection` 含 `DELETE` | user / document / agent-gateway / admin |
 | `ss_audit` | 只有 `audit_event` 的 `SELECT/INSERT` | audit-service |
 
 > **已退役表**：`reminder` 与 `reminder_trigger` 随 `reminder-service` 在 v3.0.0 移除，但历史 Flyway 迁移仍保留表结构。
 > 它们不在业务表授权清单内：`apply` 对账会撤销遗留的 `ss_app` 授权，`verify` 会断言两张表没有任何 `ss_app` 授权。
 
-`ss_migrator` 故意**不拿业务表 DML**：现有 V1–V16 迁移是纯 DDL（0 条 `INSERT/UPDATE/DELETE/REPLACE`），
+`ss_migrator` 故意**不拿业务表 DML**：现有 V1–V17 迁移是纯 DDL（0 条 `INSERT/UPDATE/DELETE/REPLACE`），
 所以「迁移不需要写业务数据」这条约束今天成立。将来要回填数据，另开一次性 DML 授权，
 不要把 DML 常驻给 migrator。
 

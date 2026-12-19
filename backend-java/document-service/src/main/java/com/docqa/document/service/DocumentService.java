@@ -34,6 +34,7 @@ import com.docqa.document.messaging.VectorChangeRequestedEvent;
 import com.docqa.document.repository.ChunkRepository;
 import com.docqa.document.repository.DocumentRepository;
 import com.docqa.document.repository.DocumentTagRepository;
+import com.docqa.document.repository.ObjectCleanupTaskRepository;
 import com.docqa.document.repository.VectorCleanupTaskRepository;
 import com.docqa.document.storage.ObjectStorage;
 import com.docqa.document.storage.ObjectStorageException;
@@ -86,6 +87,7 @@ public class DocumentService {
     private final ChunkRepository chunkRepository;
     private final DocumentTagRepository tagRepository;
     private final VectorCleanupTaskRepository cleanupTasks;
+    private final ObjectCleanupTaskRepository objectCleanupTasks;
     private final ObjectStorage objectStorage;
     private final UploadSessionStore uploadSessionStore;
     private final IdempotencyStore idempotencyStore;
@@ -102,6 +104,7 @@ public class DocumentService {
             ChunkRepository chunkRepository,
             DocumentTagRepository tagRepository,
             VectorCleanupTaskRepository cleanupTasks,
+            ObjectCleanupTaskRepository objectCleanupTasks,
             ObjectStorage objectStorage,
             UploadSessionStore uploadSessionStore,
             IdempotencyStore idempotencyStore,
@@ -116,6 +119,7 @@ public class DocumentService {
         this.chunkRepository = chunkRepository;
         this.tagRepository = tagRepository;
         this.cleanupTasks = cleanupTasks;
+        this.objectCleanupTasks = objectCleanupTasks;
         this.objectStorage = objectStorage;
         this.uploadSessionStore = uploadSessionStore;
         this.idempotencyStore = idempotencyStore;
@@ -236,11 +240,15 @@ public class DocumentService {
             Instant now = clock.instant();
             UUID tenantId = TenantContext.require();
             String pendingVersion = document.pendingIndexVersion();
+            String objectKey = document.objectKey();
             transactionRunner.execute(() -> {
                 chunkRepository.deleteByDocument(tenantId, document.id());
                 if (documentRepository.softDelete(tenantId, document.id(), userId, now) == 0) {
                     throw lostDocument(documentId, userId);
                 }
+                // 原始文件删除与软删同事务登记；事务提交后先尽力而为删一次，失败由后台任务重试。
+                // 重建复用同一 object_key，不产生额外中间对象；将来如有中间对象须按同样方式入队。
+                objectCleanupTasks.enqueue(tenantId, document.id(), userId, objectKey, now);
                 // 重建进行中删除：对正在重建的版本也落清理任务，与软删同事务提交。
                 if (pendingVersion != null && !pendingVersion.isBlank()) {
                     cleanupTasks.enqueue(
@@ -265,6 +273,7 @@ public class DocumentService {
             if (document.status() == DocumentStatus.UPLOADED) {
                 cleanupUploadSessionQuietly(document);
             }
+            removeObjectQuietly(tenantId, document.id(), objectKey);
             publishVectorChangeQuietly(VectorChangeRequestedEvent.deleteDocument(
                     TraceIdContext.currentOrCreate(), document.id(), userId,
                     tenantId, now));
@@ -296,6 +305,32 @@ public class DocumentService {
             cleanupUploadSessionQuietly(document);
             return DELETED_MARKER;
         });
+    }
+
+    /**
+     * 事务提交后的尽力而为删除：成功即让清理任务出队；任何异常只记日志，
+     * 任务行保留在 object_cleanup_task 中由 {@link ObjectCleanupJob} 持续重试。
+     * 绝不把存储异常抛给删除接口。
+     */
+    private void removeObjectQuietly(UUID tenantId, UUID documentId, String objectKey) {
+        try {
+            objectStorage.remove(objectKey);
+        } catch (RuntimeException ex) {
+            LOGGER.warn(
+                    "Unable to remove document object immediately; cleanup task will retry: documentId={}",
+                    documentId,
+                    ex);
+            return;
+        }
+        try {
+            objectCleanupTasks.remove(tenantId, documentId, objectKey);
+        } catch (RuntimeException ex) {
+            LOGGER.warn(
+                    "Document object removed but cleanup task dequeue failed; job will retry idempotently:"
+                            + " documentId={}",
+                    documentId,
+                    ex);
+        }
     }
 
     private void cleanupUploadSessionQuietly(DocumentRow document) {

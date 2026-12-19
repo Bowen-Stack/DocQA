@@ -25,6 +25,7 @@ import com.docqa.document.messaging.DocumentEventPublisher;
 import com.docqa.document.repository.ChunkRepository;
 import com.docqa.document.repository.DocumentRepository;
 import com.docqa.document.repository.DocumentTagRepository;
+import com.docqa.document.repository.ObjectCleanupTaskRepository;
 import com.docqa.document.repository.VectorCleanupTaskRepository;
 import com.docqa.document.storage.ObjectStorage;
 import com.docqa.document.support.TagNormalizer;
@@ -62,6 +63,8 @@ class DocumentListServiceTest {
     @Mock
     private VectorCleanupTaskRepository cleanupTasks;
     @Mock
+    private ObjectCleanupTaskRepository objectCleanupTasks;
+    @Mock
     private ObjectStorage objectStorage;
     @Mock
     private UploadSessionStore uploadSessionStore;
@@ -90,6 +93,7 @@ class DocumentListServiceTest {
                 chunkRepository,
                 tagRepository,
                 cleanupTasks,
+                objectCleanupTasks,
                 objectStorage,
                 uploadSessionStore,
                 idempotencyStore,

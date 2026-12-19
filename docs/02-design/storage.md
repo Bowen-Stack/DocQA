@@ -88,7 +88,7 @@ CREATE TABLE document (
 - `vector_rows` 与 `vector_confirmed_at` 是**最后一次向量侧确认**的落点，不是实时查询结果。确认有两个来源：**写入侧**由 `parse-completed` 新增的可空字段 `vectorRows` 带回，与 `status -> INDEXED` 在同一次落库写入——刻意不复用新 topic，否则会出现「文档已 INDEXED 但行数未知」的中间态窗口；**删除侧**由 `vector-change-completed` 带回该作用域删除后剩余的行数。两者都由 Python 在写完/删完的同一事务里 `SELECT COUNT(*)` 得出。
 - Java 只在事件携带的 `indexVersion` **等于文档当前 `index_version`** 时才覆盖这两列；命中 `pending_index_version` 的推进事件在推进版本号之后写入，旧版本的清理确认只记日志不改列，否则一次重建会把新版本的确认覆盖成 0。
 - 一致性判定在读取时计算：`COUNT(chunk)`（按当前 `index_version`）与 `vector_rows` 相等为 `MATCHED`，不等为 `DIVERGED`，`vector_rows` 为 NULL 为 `UNKNOWN`。它是**最后一次确认的对照**，不是跨库实时比对；实时巡检与自动修复属 S9 运维面。
-- `deleted_at` 是软删除位：文档行保留以供历史引用与审计归属，`chunk` 行与 PGVector 向量在删除时**双侧同删**。所有读路径（列表、状态、详情、秒传命中、网关检索范围）必须带 `deleted_at IS NULL`。
+- `deleted_at` 是软删除位：文档行保留以供历史引用与审计归属，`chunk` 行与 PGVector 向量在删除时**双侧同删**；对象存储中的原始文件（`object_key`）由 `object_cleanup_task`（§2.21）与软删同事务登记，提交后先尽力而为删除、失败由后台任务持续重试直到成功。所有读路径（列表、状态、详情、秒传命中、网关检索范围）必须带 `deleted_at IS NULL`。
 - 双侧同删不是分布式事务：MySQL 提交与投递 `vector-change-requested` 之间崩溃，会留下**孤儿向量**——网关已查不到该文档，但历史会话里保存的 `vectorId` 引用回查仍能取回已删正文。判据写在同一行上：`deleted_at IS NOT NULL` 且（`vector_confirmed_at IS NULL` 或 `vector_confirmed_at < deleted_at`），由 `idx_document_deleted_vector` 支撑定时补投，消费者按 `documentId + operation` 幂等，重复删除只是删 0 行。
 - `title` 是用户可改的展示名，可空；`file_name` 是不可变的原始文件名（进入 `parse-requested` 事件与 PGVector `metadata.file_name`），展示按 `title ?? file_name`。
 - `error_message` 只允许可公开展示的安全文案，不写堆栈、Prompt 或底层连接信息。
@@ -1052,6 +1052,49 @@ CREATE TABLE invite_code (
 - **与建号同一事务**。名额扣减、写 `app_user` / `app_user_role`、写 `INVITE_CODE_USED` 审计在同一数据库事务内；建号失败（如用户名冲突）时名额随事务回滚。
 - **不设默认租户**。本表建立在 V10 租户地基之后，没有存量行需要归属；`tenant_id` 不设默认值，避免掩盖运行期漏传租户。
 
+### 2.21 object_cleanup_task（对象存储原始文件清理队列）
+
+DDL 的事实来源是 V17 迁移；下面的片段与迁移逐字一致（契约测试 `MigrationV17ContractTest` 对账），改表必须先改迁移，再同步本节。
+
+```sql
+CREATE TABLE object_cleanup_task (
+  id             BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  tenant_id      CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  document_id    CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  user_id        CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  object_key     VARCHAR(512) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  attempts       INT UNSIGNED NOT NULL DEFAULT 0,
+  created_at     DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  updated_at     DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_object_cleanup_scope (tenant_id, document_id, object_key),
+  KEY idx_object_cleanup_pending (updated_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  COMMENT='待删除的对象存储原始文件；成功删除才出队，失败持续重试';
+```
+
+| 字段 | 说明 |
+|---|---|
+| `id` | 任务主键，自增；后台任务按它出队 |
+| `tenant_id` / `document_id` / `user_id` | 归属维度；新表不设默认租户，入队必须显式传值 |
+| `object_key` | `document.object_key` 的原样快照（兼容不带租户段的存量键与带租户段的新键） |
+| `attempts` | 已失败重试次数，仅用于观测，不设上限，避免对象永久残留 |
+| `created_at` / `updated_at` | 入队时间与最近一次尝试时间；`idx_object_cleanup_pending` 支撑按到期时间扫描 |
+
+设计要点：
+
+- **与软删同事务入队**。`DELETE /documents/{id}` 在删除 `chunk`、软删 `document` 的同一事务里
+  写入本表；事务回滚时任务一并回滚，不会出现「文档还在但对象被删」。
+- **提交后先尽力而为**。事务提交后立即调用对象存储 `remove`；成功即按作用域出队，失败只记
+  WARN 并保留任务行，不改变删除接口的返回结果。
+- **持续重试直到成功**。`ObjectCleanupJob` 每 15 秒扫描到期行并重试；过期阈值
+  `docqa.document.object-cleanup-retry-backoff`（默认 5 秒）避免同一轮立刻重复投递。
+  只有 `remove` 成功才 `DELETE` 行；`attempts` 不设上限，保证故障恢复后 1 分钟内完成清理。
+- **覆盖重建中间对象**。当前解析与重建复用同一 `object_key`（Python 解析端只读），不产生
+  中间对象；若将来引入中间对象，必须在同一事务按相同作用域入队本表。
+- **幂等**。`uk_object_cleanup_scope` 让重复删除只保留一行；对象存储 `remove` 本身幂等，
+  多实例并发消费同一任务不会产生副作用。
+
 ## 3. Redis Key 设计
 
 Redis 不是业务事实来源，所有关键数据在 MySQL 或 PGVector 有权威副本。Redis 丢失时优先降级性能和短期协调能力，不允许悄悄改变业务状态或绕过预算。
@@ -1321,7 +1364,8 @@ mc ilm rule add myminio/docqa-documents --id abort-incomplete-multipart-1d \
 mc ilm rule ls myminio/docqa-documents
 ```
 
-建议同时为已软删除文档留下的原始对象保留至少 7 天（覆盖删除异步清理与人工恢复窗口），
-例如追加一条过期规则；该过期时间必须大于备份/合规保留策略的一半，不要在文档删除同步路径里
-直接删除仍在异步清理确认中的对象。标签关联、会话与消息的清理不属于对象存储生命周期，
-按业务保留期限单独治理。
+已软删文档的原始对象不再依赖生命周期规则兜底：删除接口在同一事务登记
+`object_cleanup_task`（§2.21），提交后立即尽力而为删除，失败由后台任务每 15 秒重试直到成功；
+因此在正常与瞬时故障恢复场景下，1 分钟内对象存储中不再保留该对象。生命周期规则继续只负责
+未完成分片上传的兜底。标签关联、会话与消息的清理不属于对象存储生命周期，按业务保留期限
+单独治理。

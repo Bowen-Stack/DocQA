@@ -130,7 +130,7 @@ Write-Note "库 $Schema 与迁移账本都在位；管理员账号 $AdminUser"
 $businessTables = @(
     'agent_execution', 'ai_quota', 'app_user', 'app_user_role', 'chunk', 'conversation',
     'document', 'document_tag', 'document_tag_link', 'message', 'model_connection',
-    'invite_code', 'refresh_token', 'tenant', 'vector_cleanup_task'
+    'invite_code', 'refresh_token', 'tenant', 'vector_cleanup_task', 'object_cleanup_task'
 )
 # 已退役表：提醒面随 reminder-service 在 v3.0.0 移除，但历史 Flyway 迁移仍保留这两张表的结构。
 # 运行期没有任何服务读写它们，因此这里不授予 ss_app 权限；对账仍会对它们执行，遗留授权会被撤销。

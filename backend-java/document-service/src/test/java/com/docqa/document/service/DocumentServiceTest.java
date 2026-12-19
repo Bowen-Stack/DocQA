@@ -38,6 +38,7 @@ import com.docqa.document.messaging.VectorChangeRequestedEvent;
 import com.docqa.document.repository.ChunkRepository;
 import com.docqa.document.repository.DocumentRepository;
 import com.docqa.document.repository.DocumentTagRepository;
+import com.docqa.document.repository.ObjectCleanupTaskRepository;
 import com.docqa.document.repository.VectorCleanupTaskRepository;
 import com.docqa.document.storage.ObjectStorage;
 import com.docqa.document.support.TagNormalizer;
@@ -82,6 +83,8 @@ class DocumentServiceTest {
     @Mock
     private VectorCleanupTaskRepository cleanupTasks;
     @Mock
+    private ObjectCleanupTaskRepository objectCleanupTasks;
+    @Mock
     private ObjectStorage objectStorage;
     @Mock
     private UploadSessionStore uploadSessionStore;
@@ -112,6 +115,7 @@ class DocumentServiceTest {
                 chunkRepository,
                 tagRepository,
                 cleanupTasks,
+                objectCleanupTasks,
                 objectStorage,
                 uploadSessionStore,
                 idempotencyStore,
@@ -500,6 +504,9 @@ class DocumentServiceTest {
 
         verify(chunkRepository).deleteByDocument(TENANT_ID, DOCUMENT_ID);
         verify(documentRepository).softDelete(TENANT_ID, DOCUMENT_ID, USER_ID, NOW);
+        verify(objectCleanupTasks).enqueue(TENANT_ID, DOCUMENT_ID, USER_ID, OBJECT_KEY, NOW);
+        verify(objectStorage).remove(OBJECT_KEY);
+        verify(objectCleanupTasks).remove(TENANT_ID, DOCUMENT_ID, OBJECT_KEY);
         ArgumentCaptor<VectorChangeRequestedEvent> captor =
                 ArgumentCaptor.forClass(VectorChangeRequestedEvent.class);
         verify(documentEventPublisher).publishVectorChangeRequested(captor.capture());
@@ -594,6 +601,45 @@ class DocumentServiceTest {
             verify(documentRepository, never()).deleteByIdAndUser(eq(TENANT_ID), any(), any());
             verify(objectStorage, never()).abortMultipartUpload(anyString(), anyString());
         }
+    }
+
+    @Test
+    void deleteRegistersObjectCleanupEvenWhenImmediateRemovalFails() {
+        DocumentRow indexed = document(DocumentStatus.INDEXED);
+        when(idempotencyStore.find(USER_ID, IdempotencyOperation.DOCUMENT_DELETE, IDEMPOTENCY_KEY))
+                .thenReturn(Optional.empty());
+        when(documentRepository.findByIdAndUser(TENANT_ID, DOCUMENT_ID, USER_ID)).thenReturn(Optional.of(indexed));
+        when(documentRepository.softDelete(TENANT_ID, DOCUMENT_ID, USER_ID, NOW)).thenReturn(1);
+        doThrow(new com.docqa.document.storage.ObjectStorageException(
+                        "MINIO_UNAVAILABLE", "minio down", false, null))
+                .when(objectStorage).remove(OBJECT_KEY);
+
+        documentService.delete(USER_ID, DOCUMENT_ID, IDEMPOTENCY_KEY);
+
+        verify(objectCleanupTasks).enqueue(TENANT_ID, DOCUMENT_ID, USER_ID, OBJECT_KEY, NOW);
+        verify(objectCleanupTasks, never()).remove(any(UUID.class), any(UUID.class), anyString());
+        verify(idempotencyStore).save(
+                eq(USER_ID), eq(IdempotencyOperation.DOCUMENT_DELETE), eq(IDEMPOTENCY_KEY),
+                any(IdempotencyRecord.class));
+    }
+
+    @Test
+    void deleteKeepsTaskWhenDequeueFailsAfterObjectWasRemoved() {
+        DocumentRow indexed = document(DocumentStatus.INDEXED);
+        when(idempotencyStore.find(USER_ID, IdempotencyOperation.DOCUMENT_DELETE, IDEMPOTENCY_KEY))
+                .thenReturn(Optional.empty());
+        when(documentRepository.findByIdAndUser(TENANT_ID, DOCUMENT_ID, USER_ID)).thenReturn(Optional.of(indexed));
+        when(documentRepository.softDelete(TENANT_ID, DOCUMENT_ID, USER_ID, NOW)).thenReturn(1);
+        doThrow(new RuntimeException("db blip"))
+                .when(objectCleanupTasks).remove(TENANT_ID, DOCUMENT_ID, OBJECT_KEY);
+
+        documentService.delete(USER_ID, DOCUMENT_ID, IDEMPOTENCY_KEY);
+
+        verify(objectStorage).remove(OBJECT_KEY);
+        verify(objectCleanupTasks).enqueue(TENANT_ID, DOCUMENT_ID, USER_ID, OBJECT_KEY, NOW);
+        verify(idempotencyStore).save(
+                eq(USER_ID), eq(IdempotencyOperation.DOCUMENT_DELETE), eq(IDEMPOTENCY_KEY),
+                any(IdempotencyRecord.class));
     }
 
     @Test

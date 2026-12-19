@@ -68,6 +68,9 @@ docqa:
     reconcile-initial-delay-ms: 60000
     stale-threshold: 10m
     reconcile-batch-size: 50
+    object-cleanup-interval-ms: 15000
+    object-cleanup-initial-delay-ms: 15000
+    object-cleanup-retry-backoff: 5s
     default-max-retry: 3
     index-version: v1
 
