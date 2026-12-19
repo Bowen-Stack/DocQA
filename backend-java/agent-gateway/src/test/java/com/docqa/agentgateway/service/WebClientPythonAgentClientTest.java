@@ -12,11 +12,13 @@ import com.docqa.common.metrics.BusinessMetrics;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerConfig;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import java.net.SocketException;
 import java.net.URI;
 import java.time.Duration;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -199,6 +201,26 @@ class WebClientPythonAgentClientTest {
                 .isInstanceOf(PythonCallException.class)
                 .extracting(ex -> ((PythonCallException) ex).getErrorCode())
                 .isEqualTo(ErrorCode.AGT_UPSTREAM_001);
+    }
+
+    @Test
+    void retriesOnceOnStaleConnectionErrorAndRecovers() {
+        AtomicInteger calls = new AtomicInteger();
+        WebClientPythonAgentClient client = client(request -> {
+            if (calls.incrementAndGet() == 1) {
+                return Mono.error(new WebClientRequestException(
+                        new SocketException("Connection reset"),
+                        HttpMethod.POST,
+                        URI.create("http://127.0.0.1:8000/agent/ask"),
+                        HttpHeaders.EMPTY));
+            }
+            return Mono.just(json(HttpStatus.OK, VALID_RESPONSE));
+        });
+
+        PythonAskResponse response = client.ask(request(), TRACE_ID);
+
+        assertThat(response.answer()).isEqualTo("答案");
+        assertThat(calls).hasValue(2);
     }
 
     @Test
