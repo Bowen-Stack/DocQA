@@ -254,6 +254,7 @@ form > button[type='submit']:disabled {
 .audit-table,
 .usage-table,
 .users-table,
+.invite-table,
 .memory-table {
   width: 100%;
   border-collapse: collapse;
@@ -271,6 +272,8 @@ form > button[type='submit']:disabled {
 .usage-table td,
 .users-table th,
 .users-table td,
+.invite-table th,
+.invite-table td,
 .memory-table th,
 .memory-table td {
   text-align: left;
@@ -285,6 +288,7 @@ form > button[type='submit']:disabled {
 .audit-table th,
 .usage-table th,
 .users-table th,
+.invite-table th,
 .memory-table th {
   padding-bottom: var(--space-2);
   border-bottom-color: var(--color-border-strong);
@@ -301,6 +305,7 @@ form > button[type='submit']:disabled {
 .audit-table tbody tr:hover td,
 .usage-table tbody tr:hover td,
 .users-table tbody tr:hover td,
+.invite-table tbody tr:hover td,
 .memory-table tbody tr:hover td {
   background: var(--color-surface-raised);
 }
@@ -311,6 +316,7 @@ form > button[type='submit']:disabled {
 .audit-table caption,
 .usage-table caption,
 .users-table caption,
+.invite-table caption,
 .memory-table caption {
   text-align: left;
   color: var(--color-text-faint);
@@ -489,7 +495,8 @@ form > button[type='submit']:disabled {
 .document-table__actions button,
 .quota-table__actions button,
 .audit-table__actions button,
-.users-table__actions button {
+.users-table__actions button,
+.invite-table__actions button {
   min-height: 0;
   background: none;
   border: none;
@@ -501,7 +508,8 @@ form > button[type='submit']:disabled {
 .document-table__actions button:hover:not(:disabled),
 .quota-table__actions button:hover:not(:disabled),
 .audit-table__actions button:hover:not(:disabled),
-.users-table__actions button:hover:not(:disabled) {
+.users-table__actions button:hover:not(:disabled),
+.invite-table__actions button:hover:not(:disabled) {
   background: none;
   color: var(--color-primary);
   text-decoration: underline;
@@ -514,7 +522,8 @@ form > button[type='submit']:disabled {
 .document-table__expanded td,
 .quota-table__expanded td,
 .audit-table__expanded td,
-.users-table__expanded td {
+.users-table__expanded td,
+.invite-table__expanded td {
   background: var(--color-bg);
   padding: var(--space-4);
 }
@@ -963,10 +972,96 @@ form > button[type='submit']:disabled {
 .admin-controls__result,
 .admin-quotas__result,
 .admin-users__result,
+.invite-codes__result,
 .login__notice {
   margin: var(--space-3) 0;
   color: var(--color-primary);
   font-size: var(--text-sm);
+}
+
+.invite-codes__create {
+  display: grid;
+  grid-template-columns: minmax(140px, 180px) minmax(140px, 180px) minmax(120px, 160px);
+  gap: var(--space-5);
+  align-items: start;
+  padding: var(--space-5);
+  margin-top: var(--space-4);
+  border: var(--border-width) solid var(--color-border-strong);
+  border-radius: var(--radius);
+  background: var(--color-surface-raised);
+}
+
+.invite-codes__create-actions {
+  display: flex;
+  gap: var(--space-3);
+  grid-column: 1 / -1;
+}
+
+.invite-codes__created {
+  margin: var(--space-5) 0;
+  padding: var(--space-4) var(--space-5);
+  border: var(--border-width) solid var(--color-ok-border);
+  border-left: var(--border-width-accent) solid var(--color-ok-border);
+  border-radius: var(--radius);
+  background: var(--color-ok-bg);
+}
+
+.invite-codes__created-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4);
+  margin: var(--space-2) 0;
+}
+
+.invite-codes__created .mono {
+  color: var(--color-text);
+  font-size: var(--text-md);
+  overflow-wrap: anywhere;
+}
+
+.invite-table {
+  table-layout: fixed;
+}
+
+.invite-table th:nth-child(1),
+.invite-table td:nth-child(1) {
+  width: 18%;
+}
+
+.invite-table th:nth-child(2),
+.invite-table td:nth-child(2) {
+  width: 9%;
+}
+
+.invite-table th:nth-child(3),
+.invite-table td:nth-child(3) {
+  width: 9%;
+}
+
+.invite-table th:nth-child(4),
+.invite-table td:nth-child(4) {
+  width: 9%;
+}
+
+.invite-table th:nth-child(5),
+.invite-table td:nth-child(5) {
+  width: 14%;
+}
+
+.invite-table th:nth-child(6),
+.invite-table td:nth-child(6) {
+  width: 17%;
+}
+
+.invite-table th:nth-child(7),
+.invite-table td:nth-child(7) {
+  width: 14%;
+}
+
+.invite-table th:nth-child(8),
+.invite-table td:nth-child(8) {
+  width: 10%;
 }
 
 /* 二次确认的影响面与确认按钮同屏：分居两处就等于允许在没读到后果时按下总闸。 */

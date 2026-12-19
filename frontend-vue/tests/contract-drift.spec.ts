@@ -476,6 +476,11 @@ const MIRRORED_OBJECTS: { schema: string; file: string; iface: string }[] = [
   { schema: 'UserRolesUpdateRequest', file: TYPES.users, iface: 'UpdateUserRolesRequest' },
   { schema: 'UserStatusUpdateRequest', file: TYPES.users, iface: 'UpdateUserStatusRequest' },
   { schema: 'UserListData', file: TYPES.users, iface: 'UserListData' },
+  { schema: 'RegistrationModeData', file: TYPES.api, iface: 'RegistrationModeData' },
+  { schema: 'InviteCodeData', file: TYPES.users, iface: 'InviteCodeData' },
+  { schema: 'InviteCodeCreatedData', file: TYPES.users, iface: 'InviteCodeCreatedData' },
+  { schema: 'InviteCodeListData', file: TYPES.users, iface: 'InviteCodeListData' },
+  { schema: 'CreateInviteCodeRequest', file: TYPES.users, iface: 'CreateInviteCodeRequest' },
   // 契约 2.7.0 模型连接管理面：读侧形态 → 列表体 → 三个写请求 → 探测结论 → 预设项与清单体。
   { schema: 'ModelConnection', file: TYPES.modelConnections, iface: 'ModelConnection' },
   { schema: 'ModelConnectionListData', file: TYPES.modelConnections, iface: 'ModelConnectionListData' },
@@ -515,6 +520,10 @@ const ENVELOPE_SCHEMAS = [
   'ModelProbeEnvelope',
   'ModelPresetListEnvelope',
   'MemoryListEnvelope',
+  'RegistrationModeEnvelope',
+  'InviteCodeEnvelope',
+  'InviteCodeCreatedEnvelope',
+  'InviteCodeListEnvelope',
 ];
 
 /** 未镜像的契约 schema 必须在此显式列名并写原因；两边都没覆盖会让覆盖测试变红。 */
@@ -551,6 +560,8 @@ const NOT_MIRRORED: { schema: string; reason: string }[] = [
 const MIRRORED_ENUMS: { schema: string; file: string; type: string; listConst: string | null }[] = [
   { schema: 'UserRole', file: TYPES.api, type: 'UserRole', listConst: 'USER_ROLES' },
   { schema: 'UserStatus', file: TYPES.api, type: 'UserStatus', listConst: 'USER_STATUSES' },
+  { schema: 'RegistrationMode', file: TYPES.api, type: 'RegistrationMode', listConst: 'REGISTRATION_MODES' },
+  { schema: 'InviteCodeStatus', file: TYPES.users, type: 'InviteCodeStatus', listConst: 'INVITE_CODE_STATUSES' },
   { schema: 'DocumentStatus', file: TYPES.documents, type: 'DocumentStatus', listConst: 'DOCUMENT_STATUSES' },
   { schema: 'VectorConsistency', file: TYPES.documents, type: 'VectorConsistency', listConst: 'VECTOR_CONSISTENCIES' },
   { schema: 'BudgetStatus', file: TYPES.conversations, type: 'BudgetStatus', listConst: null },
@@ -627,6 +638,15 @@ const MIRRORED_CONSTRAINTS: { schema: string; field: string; keyword: string; fi
   { schema: 'ChangePasswordRequest', field: 'newPassword', keyword: 'minLength', file: TYPES.api, constName: 'PASSWORD_MIN_LENGTH' },
   { schema: 'ChangePasswordRequest', field: 'newPassword', keyword: 'maxLength', file: TYPES.api, constName: 'PASSWORD_MAX_LENGTH' },
   { schema: 'UserListData', field: 'items', keyword: 'maxItems', file: TYPES.users, constName: 'USER_LIST_LIMIT_MAX' },
+  { schema: 'RegisterRequest', field: 'inviteCode', keyword: 'maxLength', file: TYPES.api, constName: 'INVITE_CODE_MAX_LENGTH' },
+  { schema: 'InviteCodeCreatedData', field: 'code', keyword: 'maxLength', file: TYPES.api, constName: 'INVITE_CODE_MAX_LENGTH' },
+  { schema: 'CreateInviteCodeRequest', field: 'maxUses', keyword: 'minimum', file: TYPES.users, constName: 'INVITE_CODE_MAX_USES_MIN' },
+  { schema: 'CreateInviteCodeRequest', field: 'maxUses', keyword: 'maximum', file: TYPES.users, constName: 'INVITE_CODE_MAX_USES_MAX' },
+  { schema: 'InviteCodeData', field: 'maxUses', keyword: 'minimum', file: TYPES.users, constName: 'INVITE_CODE_MAX_USES_MIN' },
+  { schema: 'InviteCodeData', field: 'maxUses', keyword: 'maximum', file: TYPES.users, constName: 'INVITE_CODE_MAX_USES_MAX' },
+  { schema: 'InviteCodeCreatedData', field: 'maxUses', keyword: 'minimum', file: TYPES.users, constName: 'INVITE_CODE_MAX_USES_MIN' },
+  { schema: 'InviteCodeCreatedData', field: 'maxUses', keyword: 'maximum', file: TYPES.users, constName: 'INVITE_CODE_MAX_USES_MAX' },
+  { schema: 'InviteCodeListData', field: 'items', keyword: 'maxItems', file: TYPES.users, constName: 'INVITE_CODE_LIST_LIMIT_MAX' },
   // 长期记忆：文本上限与问答 question 同源；条数上限就是数据面每用户淘汰阈值。
   { schema: 'MemoryItem', field: 'text', keyword: 'maxLength', file: TYPES.memories, constName: 'MEMORY_TEXT_MAX_LENGTH' },
   { schema: 'MemoryListData', field: 'items', keyword: 'maxItems', file: TYPES.memories, constName: 'MEMORY_FACTS_MAX' },
@@ -833,8 +853,8 @@ describe('契约 ↔ 前端类型对账', () => {
 
     expect(unaccounted, `契约新增/改名的 schema 未经裁决：${unaccounted.join(', ')}`).toEqual([]);
     expect(stale, `前端镜像表里的 schema 在契约中已不存在：${stale.join(', ')}`).toEqual([]);
-    // 契约 v3.0.0 的 93 个 schema（移除提醒与通知面后）。契约一旦增删，这一条先红，逼着来做一次裁决。
-    expect(SCHEMA_NAMES).toHaveLength(93);
+    // 契约 v3.1.0 的 104 个 schema（3.0.0 的 93 个 + 邀请码注册 11 个）。契约一旦增删，这一条先红，逼着来做一次裁决。
+    expect(SCHEMA_NAMES).toHaveLength(104);
   });
 
   it('mirrors every object schema field-for-field', () => {
@@ -1113,6 +1133,10 @@ describe('契约 ↔ 前端类型对账', () => {
       // 契约 2.8.0 长期记忆管理面：读与删都按值幂等，不声明幂等键。
       listMemories: ['MemoryUserId'],
       deleteMemory: ['MemoryKey', 'MemoryUserId'],
+      // 契约 3.1.0 邀请码管理面：生成与吊销沿用管理面「按值幂等/单次签发」，不声明幂等键。
+      createInviteCode: [],
+      listInviteCodes: ['KeysetCursor', 'PageLimit'],
+      revokeInviteCode: ['InviteCodeId'],
     };
     for (const [operationId, names] of Object.entries(expectedParameters)) {
       const refs = operationParameterRefs(operationBody(operationId));
@@ -1189,8 +1213,8 @@ describe('契约 ↔ 前端类型对账', () => {
   });
 
   it('routes every error response through the single mirrored ProblemDetail', () => {
-    // 契约 v3.0.0 的 components.responses 计数（28 个），全部复用同一个 ProblemDetail。
-    expect(RESPONSE_BLOCKS).toHaveLength(28);
+    // 契约 v3.1.0 的 components.responses 计数（29 个），全部复用同一个 ProblemDetail。
+    expect(RESPONSE_BLOCKS).toHaveLength(29);
     const offContract = RESPONSE_BLOCKS.filter(
       (block) => !block.body.some((line) => line.trim() === "$ref: '#/components/schemas/ProblemDetail'"),
    ).map((block) => block.name);

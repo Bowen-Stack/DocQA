@@ -1,4 +1,5 @@
 import type { UserRole, UserStatus } from '../types/api';
+import type { InviteCodeStatus } from '../types/users';
 import type { DocumentStatus, VectorConsistency } from '../types/documents';
 import type { BudgetStatus, MessageRole } from '../types/conversations';
 import type { AuditSeverity, UsageStatus } from '../types/admin';
@@ -79,6 +80,14 @@ export const USER_ROLE_LABELS: Readonly<Record<UserRole, string>> = {
 export const USER_STATUS_LABELS: Readonly<Record<UserStatus, string>> = {
   ACTIVE: '正常',
   DISABLED: '已停用',
+};
+
+/** 契约 `InviteCodeStatus` 的展示文案：状态由服务端推导，界面不自行按时间判断。 */
+export const INVITE_STATUS_LABELS: Readonly<Record<InviteCodeStatus, string>> = {
+  ACTIVE: '可用',
+  REVOKED: '已吊销',
+  EXPIRED: '已过期',
+  EXHAUSTED: '已用完',
 };
 
 /**
@@ -162,6 +171,7 @@ export const EMPTY_STATE_TEXT = {
   usageNone: '所选窗口内没有执行记录。',
   modelConnectionsNone: '还没有模型连接：问答此时使用部署配置的模型，新建一条即可在界面里切换。',
   memoriesNone: '这个用户还没有长期记忆：记忆只由本人在问答里用「记住：…」显式写入。',
+  inviteCodesNone: '还没有邀请码：生成一个并发送给需要注册的用户。',
 } as const;
 
 export function formatBytes(bytes: number): string {
