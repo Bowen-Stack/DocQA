@@ -11,6 +11,11 @@ import psycopg
 # 生产镜像装上 `psycopg[pool]` 后由组装层一次性建池，注入读侧两路仓库与写侧 writer 共用。
 DEFAULT_MIN_SIZE = 1
 DEFAULT_MAX_SIZE = 8
+DEFAULT_STATEMENT_TIMEOUT_MS = 15000
+
+
+def _statement_timeout_option(statement_timeout_ms: int) -> str:
+    return f"-c statement_timeout={statement_timeout_ms}"
 
 
 def open_pool(
@@ -19,6 +24,7 @@ def open_pool(
     *,
     min_size: int = DEFAULT_MIN_SIZE,
     max_size: int = DEFAULT_MAX_SIZE,
+    statement_timeout_ms: int = DEFAULT_STATEMENT_TIMEOUT_MS,
 ) -> Any | None:
     """能建池就返回一个未打开的 AsyncConnectionPool，否则返回 None。
 
@@ -35,7 +41,10 @@ def open_pool(
         min_size=min_size,
         max_size=max_size,
         open=False,
-        kwargs={"connect_timeout": connect_timeout_s},
+        kwargs={
+            "connect_timeout": connect_timeout_s,
+            "options": _statement_timeout_option(statement_timeout_ms),
+        },
     )
 
 
@@ -46,9 +55,19 @@ class PgConnectionProvider:
     应用关闭时由持有者调用 `aclose()` 统一释放。
     """
 
-    def __init__(self, dsn: str, connect_timeout_s: int = 3, pool: Any | None = None) -> None:
+    def __init__(
+        self,
+        dsn: str,
+        connect_timeout_s: int = 3,
+        pool: Any | None = None,
+        *,
+        statement_timeout_ms: int = DEFAULT_STATEMENT_TIMEOUT_MS,
+    ) -> None:
+        if isinstance(statement_timeout_ms, bool) or statement_timeout_ms <= 0:
+            raise ValueError("statement_timeout_ms must be positive")
         self._dsn = dsn
         self._connect_timeout_s = connect_timeout_s
+        self._statement_timeout_ms = int(statement_timeout_ms)
         self._pool = pool
         self._open_lock = asyncio.Lock()
         self._opened = False
@@ -69,6 +88,7 @@ class PgConnectionProvider:
         connection = await psycopg.AsyncConnection.connect(
             self._dsn,
             connect_timeout=self._connect_timeout_s,
+            options=_statement_timeout_option(self._statement_timeout_ms),
         )
         try:
             yield connection
@@ -81,10 +101,20 @@ class PgConnectionProvider:
             self._opened = False
 
 
-def build_pg_provider(dsn: str, connect_timeout_s: int = 3) -> PgConnectionProvider:
+def build_pg_provider(
+    dsn: str,
+    connect_timeout_s: int = 3,
+    *,
+    statement_timeout_ms: int = DEFAULT_STATEMENT_TIMEOUT_MS,
+) -> PgConnectionProvider:
     """单一组装根入口：API 进程与 worker 进程各自只调一次，把同一个 provider 注入下游。
 
     `open_pool()` 此前全仓零调用点，导致每次问答都新建直连。这里把它真正接上；
     psycopg_pool 未安装时 `open_pool` 返回 None，自动退化为逐次直连（离线/CI 仍可用）。
     """
-    return PgConnectionProvider(dsn, connect_timeout_s, pool=open_pool(dsn, connect_timeout_s))
+    return PgConnectionProvider(
+        dsn,
+        connect_timeout_s,
+        pool=open_pool(dsn, connect_timeout_s, statement_timeout_ms=statement_timeout_ms),
+        statement_timeout_ms=statement_timeout_ms,
+    )

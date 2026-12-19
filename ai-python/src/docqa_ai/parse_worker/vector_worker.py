@@ -279,6 +279,7 @@ def main() -> int:
             settings.pg_table,
             dimensions=settings.embedding_dimensions,
             connect_timeout_s=settings.pg_connect_timeout_s,
+            statement_timeout_ms=settings.pg_statement_timeout_ms,
         ),
         publisher=publisher,
         idempotency=RedisIdempotencyStore(

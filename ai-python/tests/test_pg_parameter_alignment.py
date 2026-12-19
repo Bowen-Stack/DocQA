@@ -10,10 +10,12 @@ from __future__ import annotations
 
 import uuid
 
+import psycopg
 import pytest
 
 from docqa_ai.config import Settings
 from docqa_ai.protocol.models import DocumentScope
+from docqa_ai.rag.pg_connection import PgConnectionProvider
 from docqa_ai.rag.repository import PgVectorRepository, vector_literal
 
 TABLE = "chunk_embedding_1024"
@@ -123,3 +125,28 @@ async def test_hnsw_ef_search_is_set_on_the_query_session(ef_search: int) -> Non
     await repository.search(EMBEDDING, [scope], 10)
     assert provider.cursor.calls[0] == (f"SET hnsw.ef_search = {ef_search}", [])
     assert provider.cursor.calls[1][0].startswith("SELECT document_id")
+
+
+@pytest.mark.asyncio
+async def test_pg_connection_applies_configured_statement_timeout(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls: list[tuple[str, dict[str, object]]] = []
+
+    class _Connection:
+        async def close(self) -> None:
+            return None
+
+    async def fake_connect(dsn: str, **kwargs: object) -> _Connection:
+        calls.append((dsn, kwargs))
+        return _Connection()
+
+    monkeypatch.setattr(psycopg.AsyncConnection, "connect", staticmethod(fake_connect))
+    provider = PgConnectionProvider("postgresql://unused", 3, statement_timeout_ms=4321)
+    async with provider.connection():
+        pass
+    assert calls == [
+        (
+            "postgresql://unused",
+            {"connect_timeout": 3, "options": "-c statement_timeout=4321"},
+        )
+    ]
+    assert Settings(_env_file=None).pg_statement_timeout_ms == 15000
