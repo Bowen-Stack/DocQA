@@ -244,7 +244,7 @@ Copy-Item ops/env/local.env.example ops/env/local.env   # 按需填写口令
 | [git-workflow.md](00-infra/git-workflow.md) | 分支模型、提交规范、PR 检查项 |
 | [rollback-runbook.md](00-infra/rollback-runbook.md) | 版本回退、迁移兼容性与向量索引回退预案 |
 | [storage.md](02-design/storage.md) | 表结构、索引与向量存储 |
-| [openapi-java.yaml](02-design/openapi-java.yaml) | Java 对外接口契约（当前 2.6.0） |
+| [openapi-java.yaml](02-design/openapi-java.yaml) | Java 对外接口契约（当前 3.1.0） |
 | [cross-language-protocol.md](02-design/cross-language-protocol.md) | Java ↔ Python 治理协议 |
 | [saas-kernel-upgrade.md](02-design/saas-kernel-upgrade.md) | SaaS 内核升级方案与 P1-B 落地记录 |
 | [saas-tenant-decisions.md](02-design/saas-tenant-decisions.md) | 多租户遗留决策清单（D1～D6） |
@@ -252,7 +252,7 @@ Copy-Item ops/env/local.env.example ops/env/local.env   # 按需填写口令
 ### 版本号说明
 
 **产品版本**（当前 `2.2.2`，三端 `pom.xml` / `package.json` / `pyproject.toml` 与 Release tag `v2.2.2`）
-与 **OpenAPI 契约版本**（`docs/02-design/openapi-java.yaml` 当前 `2.6.0`）是**两条独立的编号线**：
+与 **OpenAPI 契约版本**（`docs/02-design/openapi-java.yaml` 当前 `3.1.0`）是**两条独立的编号线**：
 前者遵循语义化版本描述整个产品发布，后者只描述 Java 对外接口的契约演进，契约文件头部
 `2.0.0` 指的是它自己的一次历史身份模型改造，与产品版本号无关。改动接口时升契约版本，
 发版时升产品版本，两者不要求同步。
