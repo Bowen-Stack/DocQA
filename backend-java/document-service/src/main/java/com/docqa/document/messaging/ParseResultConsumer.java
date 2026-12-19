@@ -1,6 +1,8 @@
 package com.docqa.document.messaging;
 
 import com.docqa.common.metrics.BusinessMetrics;
+import com.docqa.common.trace.TracePropagation;
+import com.docqa.document.support.TraceScope;
 import com.docqa.document.config.RocketMqProperties;
 import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
@@ -67,11 +69,15 @@ public class ParseResultConsumer implements MessageListenerConcurrently {
             List<MessageExt> messages,
             ConsumeConcurrentlyContext context) {
         for (MessageExt message : messages) {
+            String traceId = TracePropagation.extractTraceId(
+                    message.getUserProperty(TracePropagation.TRACEPARENT_HEADER));
             try {
                 if (properties.getParseCompletedTopic().equals(message.getTopic())) {
-                    handler.handleCompleted(message.getMsgId(), message.getBody());
+                    TraceScope.run(traceId, () -> handler.handleCompleted(
+                            message.getTopic(), message.getMsgId(), message.getBody()));
                 } else if (properties.getParseFailedTopic().equals(message.getTopic())) {
-                    handler.handleFailed(message.getMsgId(), message.getBody());
+                    TraceScope.run(traceId, () -> handler.handleFailed(
+                            message.getTopic(), message.getMsgId(), message.getBody()));
                 } else {
                     LOGGER.warn("Ignoring unsupported RocketMQ topic: {}", message.getTopic());
                 }

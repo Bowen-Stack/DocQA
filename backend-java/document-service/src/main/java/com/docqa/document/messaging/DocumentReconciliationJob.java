@@ -84,8 +84,12 @@ public class DocumentReconciliationJob {
                     document.pendingIndexVersion(),
                     updated);
             // Python 可能已把 pending 版本的向量写进 PG，而 parse.completed 丢失。
-            // 只回滚 MySQL 会把这批向量永久留在数据面；回滚成功时补发一次带租户信封的版本删除。
-            if (updated > 0 && document.pendingIndexVersion() != null
+            // 只回滚 MySQL 会把这批向量永久留在数据面；回滚成功或文档已被并发删除时，
+            // 补发一次带租户信封的版本删除。
+            boolean deletedConcurrently = updated == 0 && documentRepository.findById(entry.tenantId(), document.id())
+                    .map(DocumentRow::deleted)
+                    .orElse(false);
+            if ((updated > 0 || deletedConcurrently) && document.pendingIndexVersion() != null
                     && !document.pendingIndexVersion().isBlank()) {
                 // 在 Redis 中标记该版本已删除，Python parse-worker 写入前会检查此标记。
                 // TTL 设为 1 小时——足够覆盖 parse-worker 的最大处理时长 + 重试窗口。
@@ -190,6 +194,20 @@ public class DocumentReconciliationJob {
             return;
         }
         int nextRetry = document.retryCount() + 1;
+        // 先推进状态与重试代数，再发消息：快速失败的回执可能先于发布返回，
+        // 若此时库里 retry_count 仍是旧值，parse.failed 会因代数不匹配被丢弃（DQ-R3-13）。
+        int updated = documentRepository.incrementRetryAndMarkParsing(
+                tenantId, document.id(), document.retryCount(), now);
+        if (updated == 0) {
+            DocumentRow current = documentRepository.findById(tenantId, document.id()).orElse(null);
+            if (current != null
+                    && current.retryCount() >= current.maxRetry()
+                    && (current.status() == DocumentStatus.PARSING
+                            || current.status() == DocumentStatus.FAILED)) {
+                documentRepository.markDead(tenantId, current.id(), "COM-INTERNAL-001", "解析超时，已达到最大重试次数。");
+            }
+            return;
+        }
         ParseRequestedEvent event = new ParseRequestedEvent(
                 UUID.randomUUID(),
                 TraceIdContext.currentOrCreate(),
@@ -207,20 +225,8 @@ public class DocumentReconciliationJob {
         try {
             documentEventPublisher.publishParseRequested(event);
         } catch (RuntimeException ex) {
+            // 状态已推进为 PARSING，下一轮对账会继续处理；不在这里回退代数，避免快速失败被误判。
             LOGGER.error("Unable to republish stale parse.requested: documentId={}", document.id(), ex);
-            return;
-        }
-
-        int updated = documentRepository.incrementRetryAndMarkParsing(
-                tenantId, document.id(), document.retryCount(), now);
-        if (updated == 0) {
-            DocumentRow current = documentRepository.findById(tenantId, document.id()).orElse(null);
-            if (current != null
-                    && current.retryCount() >= current.maxRetry()
-                    && (current.status() == DocumentStatus.PARSING
-                            || current.status() == DocumentStatus.FAILED)) {
-                documentRepository.markDead(tenantId, current.id(), "COM-INTERNAL-001", "解析超时，已达到最大重试次数。");
-            }
             return;
         }
         LOGGER.info(

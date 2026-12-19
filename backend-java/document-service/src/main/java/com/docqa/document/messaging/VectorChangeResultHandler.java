@@ -19,7 +19,7 @@ import org.springframework.stereotype.Service;
 public class VectorChangeResultHandler {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(VectorChangeResultHandler.class);
-    private static final String EVENT_NAME = "vector-change-completed";
+    public static final String DEFAULT_TOPIC = "vector-change-completed";
 
     private final DocumentRepository documentRepository;
     private final MqIdempotencyMarker idempotencyMarker;
@@ -41,7 +41,11 @@ public class VectorChangeResultHandler {
     }
 
     public void handle(String messageId, byte[] body) {
-        if (idempotencyMarker.alreadyProcessed(EVENT_NAME, messageId)) {
+        handle(DEFAULT_TOPIC, messageId, body);
+    }
+
+    public void handle(String topic, String messageId, byte[] body) {
+        if (idempotencyMarker.alreadyProcessed(topic, messageId)) {
             return;
         }
         VectorChangeCompletedEvent event;
@@ -49,11 +53,11 @@ public class VectorChangeResultHandler {
             event = objectMapper.readValue(body, VectorChangeCompletedEvent.class);
         } catch (IOException ex) {
             LOGGER.error("Invalid vector-change-completed payload: messageId={}", messageId, ex);
-            idempotencyMarker.markProcessed(EVENT_NAME, messageId);
+            idempotencyMarker.markProcessed(topic, messageId);
             return;
         }
         TraceScope.run(event.traceId(), () -> handleEvent(event));
-        idempotencyMarker.markProcessed(EVENT_NAME, messageId);
+        idempotencyMarker.markProcessed(topic, messageId);
     }
 
     private void handleEvent(VectorChangeCompletedEvent event) {

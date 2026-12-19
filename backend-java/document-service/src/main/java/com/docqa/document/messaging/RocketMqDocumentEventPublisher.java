@@ -2,6 +2,7 @@ package com.docqa.document.messaging;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.docqa.common.trace.TracePropagation;
 import com.docqa.document.config.RocketMqProperties;
 import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
@@ -62,14 +63,7 @@ public class RocketMqDocumentEventPublisher implements DocumentEventPublisher {
 
     private void send(String topic, Object payload, UUID documentId, String traceId, int delayLevel) {
         try {
-            Message message = new Message(
-                    topic,
-                    objectMapper.writeValueAsString(payload).getBytes(StandardCharsets.UTF_8));
-            message.setKeys(documentId.toString());
-            message.putUserProperty("traceId", traceId);
-            if (delayLevel > 0) {
-                message.setDelayTimeLevel(delayLevel);
-            }
+            Message message = toMessage(topic, payload, documentId, traceId, delayLevel);
             SendResult result = producer.send(message);
             if (result.getSendStatus() != SendStatus.SEND_OK) {
                 throw new DocumentEventPublishException(
@@ -83,5 +77,22 @@ public class RocketMqDocumentEventPublisher implements DocumentEventPublisher {
         } catch (Exception ex) {
             throw new DocumentEventPublishException("Unable to publish document event", ex);
         }
+    }
+
+    Message toMessage(String topic, Object payload, UUID documentId, String traceId, int delayLevel)
+            throws JsonProcessingException {
+        Message message = new Message(
+                topic,
+                objectMapper.writeValueAsString(payload).getBytes(StandardCharsets.UTF_8));
+        message.setKeys(documentId.toString());
+        message.putUserProperty("traceId", traceId);
+        String traceparent = TracePropagation.traceparent(traceId);
+        if (traceparent != null) {
+            message.putUserProperty(TracePropagation.TRACEPARENT_HEADER, traceparent);
+        }
+        if (delayLevel > 0) {
+            message.setDelayTimeLevel(delayLevel);
+        }
+        return message;
     }
 }

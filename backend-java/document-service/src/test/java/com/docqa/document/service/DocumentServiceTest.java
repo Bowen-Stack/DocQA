@@ -38,6 +38,7 @@ import com.docqa.document.messaging.VectorChangeRequestedEvent;
 import com.docqa.document.repository.ChunkRepository;
 import com.docqa.document.repository.DocumentRepository;
 import com.docqa.document.repository.DocumentTagRepository;
+import com.docqa.document.repository.VectorCleanupTaskRepository;
 import com.docqa.document.storage.ObjectStorage;
 import com.docqa.document.support.TagNormalizer;
 import com.docqa.document.transaction.TransactionRunner;
@@ -79,6 +80,8 @@ class DocumentServiceTest {
     @Mock
     private DocumentTagRepository tagRepository;
     @Mock
+    private VectorCleanupTaskRepository cleanupTasks;
+    @Mock
     private ObjectStorage objectStorage;
     @Mock
     private UploadSessionStore uploadSessionStore;
@@ -108,6 +111,7 @@ class DocumentServiceTest {
                 documentRepository,
                 chunkRepository,
                 tagRepository,
+                cleanupTasks,
                 objectStorage,
                 uploadSessionStore,
                 idempotencyStore,
@@ -508,6 +512,91 @@ class DocumentServiceTest {
     }
 
     @Test
+    void deleteDuringReindexAlsoQueuesCleanupForThePendingVersion() {
+        DocumentRow rebuilding = withPending(document(DocumentStatus.INDEXED), "v2");
+        when(idempotencyStore.find(USER_ID, IdempotencyOperation.DOCUMENT_DELETE, IDEMPOTENCY_KEY))
+                .thenReturn(Optional.empty());
+        when(documentRepository.findByIdAndUser(TENANT_ID, DOCUMENT_ID, USER_ID)).thenReturn(Optional.of(rebuilding));
+        when(documentRepository.softDelete(TENANT_ID, DOCUMENT_ID, USER_ID, NOW)).thenReturn(1);
+
+        documentService.delete(USER_ID, DOCUMENT_ID, IDEMPOTENCY_KEY);
+
+        verify(cleanupTasks).enqueue(TENANT_ID, DOCUMENT_ID, USER_ID, "v2", "DELETE_VERSION", NOW);
+        ArgumentCaptor<VectorChangeRequestedEvent> events =
+                ArgumentCaptor.forClass(VectorChangeRequestedEvent.class);
+        verify(documentEventPublisher, org.mockito.Mockito.times(2)).publishVectorChangeRequested(events.capture());
+        assertThat(events.getAllValues())
+                .anySatisfy(event -> {
+                    assertThat(event.operation()).isEqualTo("DELETE_VERSION");
+                    assertThat(event.indexVersion()).isEqualTo("v2");
+                    assertThat(event.tenantId()).isEqualTo(TENANT_ID);
+                })
+                .anySatisfy(event -> {
+                    assertThat(event.operation()).isEqualTo("DELETE_DOCUMENT");
+                    assertThat(event.indexVersion()).isNull();
+                });
+    }
+
+    @Test
+    void deletingAnUnfinishedUploadAbortsMultipartAndRemovesTheUploadSession() {
+        DocumentRow uploaded = document(DocumentStatus.UPLOADED);
+        UploadSession session = new UploadSession(
+                DOCUMENT_ID, USER_ID, OBJECT_KEY, "minio-upload-1",
+                PART_SIZE, 1, NOW.plus(Duration.ofMinutes(30)));
+        when(idempotencyStore.find(USER_ID, IdempotencyOperation.DOCUMENT_DELETE, IDEMPOTENCY_KEY))
+                .thenReturn(Optional.empty());
+        when(documentRepository.findByIdAndUser(TENANT_ID, DOCUMENT_ID, USER_ID)).thenReturn(Optional.of(uploaded));
+        when(documentRepository.softDelete(TENANT_ID, DOCUMENT_ID, USER_ID, NOW)).thenReturn(1);
+        when(uploadSessionStore.find(DOCUMENT_ID)).thenReturn(Optional.of(session));
+
+        documentService.delete(USER_ID, DOCUMENT_ID, IDEMPOTENCY_KEY);
+
+        verify(objectStorage).abortMultipartUpload(OBJECT_KEY, "minio-upload-1");
+        verify(uploadSessionStore).delete(DOCUMENT_ID);
+    }
+
+    @Test
+    void cancelUploadRemovesTheUnfinishedDocumentAndCleansStorageAndSession() {
+        DocumentRow uploaded = document(DocumentStatus.UPLOADED);
+        UploadSession session = new UploadSession(
+                DOCUMENT_ID, USER_ID, OBJECT_KEY, "minio-upload-1",
+                PART_SIZE, 1, NOW.plus(Duration.ofMinutes(30)));
+        when(idempotencyStore.find(USER_ID, IdempotencyOperation.UPLOAD_CANCEL, IDEMPOTENCY_KEY))
+                .thenReturn(Optional.empty());
+        when(documentRepository.findByIdAndUser(TENANT_ID, DOCUMENT_ID, USER_ID)).thenReturn(Optional.of(uploaded));
+        when(documentRepository.deleteByIdAndUser(TENANT_ID, DOCUMENT_ID, USER_ID)).thenReturn(1);
+        when(uploadSessionStore.find(DOCUMENT_ID)).thenReturn(Optional.of(session));
+
+        documentService.cancelUpload(USER_ID, DOCUMENT_ID, IDEMPOTENCY_KEY);
+
+        verify(documentRepository).deleteByIdAndUser(TENANT_ID, DOCUMENT_ID, USER_ID);
+        verify(objectStorage).abortMultipartUpload(OBJECT_KEY, "minio-upload-1");
+        verify(uploadSessionStore).delete(DOCUMENT_ID);
+        verify(idempotencyStore).save(
+                eq(USER_ID), eq(IdempotencyOperation.UPLOAD_CANCEL), eq(IDEMPOTENCY_KEY),
+                any(IdempotencyRecord.class));
+    }
+
+    @Test
+    void cancelUploadRejectsDocumentsThatAlreadyLeftTheUploadedState() {
+        for (DocumentStatus status : List.of(DocumentStatus.PARSING, DocumentStatus.INDEXED,
+                DocumentStatus.FAILED, DocumentStatus.DEAD)) {
+            reset(idempotencyStore, documentRepository, objectStorage, uploadSessionStore);
+            when(idempotencyStore.find(USER_ID, IdempotencyOperation.UPLOAD_CANCEL, IDEMPOTENCY_KEY))
+                    .thenReturn(Optional.empty());
+            when(documentRepository.findByIdAndUser(TENANT_ID, DOCUMENT_ID, USER_ID))
+                    .thenReturn(Optional.of(document(status)));
+
+            assertThatThrownBy(() -> documentService.cancelUpload(USER_ID, DOCUMENT_ID, IDEMPOTENCY_KEY))
+                    .isInstanceOf(BusinessException.class)
+                    .extracting("errorCode")
+                    .isEqualTo(ErrorCode.DOC_CONFLICT_001);
+            verify(documentRepository, never()).deleteByIdAndUser(eq(TENANT_ID), any(), any());
+            verify(objectStorage, never()).abortMultipartUpload(anyString(), anyString());
+        }
+    }
+
+    @Test
     void deleteStillCommitsWhenTheVectorPublishFails() {
         DocumentRow indexed = document(DocumentStatus.INDEXED);
         when(idempotencyStore.find(USER_ID, IdempotencyOperation.DOCUMENT_DELETE, IDEMPOTENCY_KEY))
@@ -743,6 +832,10 @@ class DocumentServiceTest {
                 .extracting("errorCode")
                 .isEqualTo(ErrorCode.COM_VALIDATION_001);
         assertThatThrownBy(() -> documentService.delete(USER_ID, DOCUMENT_ID, badKey))
+                .isInstanceOf(BusinessException.class)
+                .extracting("errorCode")
+                .isEqualTo(ErrorCode.COM_VALIDATION_001);
+        assertThatThrownBy(() -> documentService.cancelUpload(USER_ID, DOCUMENT_ID, badKey))
                 .isInstanceOf(BusinessException.class)
                 .extracting("errorCode")
                 .isEqualTo(ErrorCode.COM_VALIDATION_001);

@@ -100,6 +100,15 @@ public class DocumentController {
         return ResponseEntity.noContent().build();
     }
 
+    @DeleteMapping("/{documentId}/upload")
+    public ResponseEntity<Void> cancelUpload(
+            @RequestAttribute(JwtAuthenticationFilter.USER_ID_ATTRIBUTE) UUID userId,
+            @PathVariable UUID documentId,
+            @RequestHeader(IDEMPOTENCY_KEY_HEADER) String idempotencyKey) {
+        documentService.cancelUpload(userId, documentId, idempotencyKey);
+        return ResponseEntity.noContent().build();
+    }
+
     @PutMapping("/{documentId}/tags")
     public ApiResponse<DocumentStatusData> replaceDocumentTags(
             @RequestAttribute(JwtAuthenticationFilter.USER_ID_ATTRIBUTE) UUID userId,

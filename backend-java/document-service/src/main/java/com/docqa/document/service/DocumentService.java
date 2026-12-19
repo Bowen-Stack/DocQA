@@ -29,10 +29,12 @@ import com.docqa.document.dto.UploadInitRequest;
 import com.docqa.document.lock.DistributedLock;
 import com.docqa.document.messaging.DocumentEventPublisher;
 import com.docqa.document.messaging.ParseRequestedEvent;
+import com.docqa.document.messaging.VectorChangeOperation;
 import com.docqa.document.messaging.VectorChangeRequestedEvent;
 import com.docqa.document.repository.ChunkRepository;
 import com.docqa.document.repository.DocumentRepository;
 import com.docqa.document.repository.DocumentTagRepository;
+import com.docqa.document.repository.VectorCleanupTaskRepository;
 import com.docqa.document.storage.ObjectStorage;
 import com.docqa.document.storage.ObjectStorageException;
 import com.docqa.document.storage.UploadPart;
@@ -83,6 +85,7 @@ public class DocumentService {
     private final DocumentRepository documentRepository;
     private final ChunkRepository chunkRepository;
     private final DocumentTagRepository tagRepository;
+    private final VectorCleanupTaskRepository cleanupTasks;
     private final ObjectStorage objectStorage;
     private final UploadSessionStore uploadSessionStore;
     private final IdempotencyStore idempotencyStore;
@@ -98,6 +101,7 @@ public class DocumentService {
             DocumentRepository documentRepository,
             ChunkRepository chunkRepository,
             DocumentTagRepository tagRepository,
+            VectorCleanupTaskRepository cleanupTasks,
             ObjectStorage objectStorage,
             UploadSessionStore uploadSessionStore,
             IdempotencyStore idempotencyStore,
@@ -111,6 +115,7 @@ public class DocumentService {
         this.documentRepository = documentRepository;
         this.chunkRepository = chunkRepository;
         this.tagRepository = tagRepository;
+        this.cleanupTasks = cleanupTasks;
         this.objectStorage = objectStorage;
         this.uploadSessionStore = uploadSessionStore;
         this.idempotencyStore = idempotencyStore;
@@ -229,18 +234,81 @@ public class DocumentService {
                         "文档正在解析中，请等待解析结束后再删除。");
             }
             Instant now = clock.instant();
+            UUID tenantId = TenantContext.require();
+            String pendingVersion = document.pendingIndexVersion();
             transactionRunner.execute(() -> {
-                chunkRepository.deleteByDocument(TenantContext.require(), document.id());
-                if (documentRepository.softDelete(TenantContext.require(), document.id(), userId, now) == 0) {
+                chunkRepository.deleteByDocument(tenantId, document.id());
+                if (documentRepository.softDelete(tenantId, document.id(), userId, now) == 0) {
+                    throw lostDocument(documentId, userId);
+                }
+                // 重建进行中删除：对正在重建的版本也落清理任务，与软删同事务提交。
+                if (pendingVersion != null && !pendingVersion.isBlank()) {
+                    cleanupTasks.enqueue(
+                            tenantId,
+                            document.id(),
+                            userId,
+                            pendingVersion,
+                            VectorChangeOperation.DELETE_VERSION.name(),
+                            now);
+                }
+                return Boolean.TRUE;
+            });
+            if (pendingVersion != null && !pendingVersion.isBlank()) {
+                publishVectorChangeQuietly(VectorChangeRequestedEvent.deleteVersion(
+                        TraceIdContext.currentOrCreate(),
+                        document.id(),
+                        userId,
+                        tenantId,
+                        pendingVersion,
+                        now));
+            }
+            if (document.status() == DocumentStatus.UPLOADED) {
+                cleanupUploadSessionQuietly(document);
+            }
+            publishVectorChangeQuietly(VectorChangeRequestedEvent.deleteDocument(
+                    TraceIdContext.currentOrCreate(), document.id(), userId,
+                    tenantId, now));
+            return DELETED_MARKER;
+        });
+    }
+
+    /**
+     * 取消尚未完成的上传（status=UPLOADED）：中止对象存储中未完成的分片上传、删除 Redis
+     * 上传会话并移除文档行。已完成上传进入解析/索引阶段的文档不允许走此接口。
+     */
+    public void cancelUpload(UUID userId, UUID documentId, String idempotencyKey) {
+        validateIdempotencyKey(idempotencyKey);
+        String fingerprint = Fingerprints.sha256("cancel-upload\n" + documentId);
+        idempotent(userId, IdempotencyOperation.UPLOAD_CANCEL, idempotencyKey, fingerprint, String.class, () -> {
+            DocumentRow document = requireOwnedDocument(documentId, userId);
+            if (document.status() != DocumentStatus.UPLOADED) {
+                throw new BusinessException(
+                        ErrorCode.DOC_CONFLICT_001,
+                        "只有尚未完成上传的文档可以取消上传。");
+            }
+            UUID tenantId = TenantContext.require();
+            transactionRunner.execute(() -> {
+                if (documentRepository.deleteByIdAndUser(tenantId, document.id(), userId) == 0) {
                     throw lostDocument(documentId, userId);
                 }
                 return Boolean.TRUE;
             });
-            publishVectorChangeQuietly(VectorChangeRequestedEvent.deleteDocument(
-                    TraceIdContext.currentOrCreate(), document.id(), userId,
-                    TenantContext.require(), now));
+            cleanupUploadSessionQuietly(document);
             return DELETED_MARKER;
         });
+    }
+
+    private void cleanupUploadSessionQuietly(DocumentRow document) {
+        UploadSession session = null;
+        try {
+            session = uploadSessionStore.find(document.id()).orElse(null);
+        } catch (RuntimeException ex) {
+            LOGGER.warn("Unable to read upload session for cleanup: documentId={}", document.id(), ex);
+        }
+        if (session != null) {
+            abortQuietly(session.objectKey(), session.minioUploadId());
+        }
+        deleteSessionQuietly(document.id());
     }
 
     public DocumentCommandResult retryParse(UUID userId, UUID documentId, String idempotencyKey) {

@@ -1227,3 +1227,42 @@ LIMIT :lexical_limit;
 ---
 
 拦截的是什么问题：拦截“文档状态、提醒重复展开、审计被覆盖、Redis 状态被当成事实、向量维度漂移”这类存储层错误，确保跨语言链路的每个事实都有唯一存储位置和可验证的恢复路径。
+
+### 4.6 对象存储生命周期与未完成分片清理（DQ-R3-09）
+
+文档状态为 `UPLOADED` 时，MySQL 只有元数据，对象存储里是尚未合并的分片上传（multipart），
+Redis 中有 `upload:session:{documentId}`。正常路径下：
+
+- `POST /api/v1/documents/{uploadId}/complete` 合并分片后立即删除 Redis 上传会话。
+- `DELETE /api/v1/documents/{documentId}` 删除处于 `UPLOADED` 状态的文档时，会中止 MinIO 中
+  对应的未完成分片上传并删除 Redis 上传会话。
+- `DELETE /api/v1/documents/{documentId}/upload` 是取消上传的专用接口（仅 `UPLOADED` 状态），
+  删除上传会话与未完成分片后移除文档记录；已完成上传进入 `PARSING`/`INDEXED` 的文档返回 409。
+
+Redis 会话 TTL 为 45 分钟，但进程崩溃或客户端直接放弃上传时，MinIO 中的未完成分片不会因
+Redis 过期而消失。**对象存储必须配置生命周期规则**作为兜底（以 MinIO `mc ilm` 为例）：
+
+```json
+{
+  "Rules": [
+    {
+      "ID": "abort-incomplete-multipart-1d",
+      "Status": "Enabled",
+      "Filter": { "Prefix": "documents/" },
+      "AbortIncompleteMultipartUpload": { "DaysAfterInitiation": 1 }
+    }
+  ]
+}
+```
+
+```bash
+mc ilm rule add myminio/docqa-documents --id abort-incomplete-multipart-1d \
+  --prefix "documents/" --expire-abort-incomplete-multipart 1d
+# 查看规则
+mc ilm rule ls myminio/docqa-documents
+```
+
+建议同时为已软删除文档留下的原始对象保留至少 7 天（覆盖删除异步清理与人工恢复窗口），
+例如追加一条过期规则；该过期时间必须大于备份/合规保留策略的一半，不要在文档删除同步路径里
+直接删除仍在异步清理确认中的对象。标签关联、会话与消息的清理不属于对象存储生命周期，
+按业务保留期限单独治理。
