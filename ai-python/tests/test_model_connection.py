@@ -497,7 +497,7 @@ def model_http_server():
 
 async def test_sync_and_stream_never_resolve_or_connect_to_a_rebound_private_address(model_http_server):
     server, seen_hosts = model_http_server
-    approved = "93.184.216.34"
+    approved = "10.0.0.5"
     host = "models.example.test"
     port = server.server_address[1]
     resolutions = 0
@@ -509,7 +509,7 @@ async def test_sync_and_stream_never_resolve_or_connect_to_a_rebound_private_add
         # A second lookup would now be hostile. The pinned transport must never make it.
         return (approved,) if resolutions == 1 else ("127.0.0.1",)
 
-    target = await validate_url(f"http://{host}:{port}/v1", resolver=rebinding_resolver)
+    target = await validate_url(f"http://{host}:{port}/v1", allow_private=True, resolver=rebinding_resolver)
     backend = _LoopbackOnlyForApprovedAddress(approved)
     planner = OpenAIPlanner(
         target.url,

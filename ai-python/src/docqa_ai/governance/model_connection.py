@@ -20,7 +20,7 @@ import json
 import logging
 import time
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from uuid import UUID
 
 from cryptography.exceptions import InvalidTag
@@ -31,7 +31,7 @@ from redis.exceptions import RedisError
 from docqa_ai.governance.pinned_http import PinnedAsyncHTTPTransport
 from docqa_ai.logging_setup import log_event
 from docqa_ai.providers.planner import OfflinePlanner, OpenAIPlanner, Planner, PlannerUnavailable
-from docqa_ai.tools.web.urls import UrlRejected, validate_url
+from docqa_ai.tools.web.urls import TargetUrl, UrlRejected, validate_url
 
 LOGGER = logging.getLogger(__name__)
 
@@ -104,11 +104,19 @@ class ModelConnection:
 
 @dataclass(frozen=True)
 class ResolvedPlanner:
-    """一次请求实际使用的 planner 与其身份；审计与 PlanContext 都用它，不再读 settings。"""
+    """一次请求实际使用的 planner 与其身份；审计与 PlanContext 都用它，不再读 settings。
+
+    `base_url` / `api_key` / `target` 是该连接的非敏感连接信息（api_key 不参与 repr），
+    供同进程内其他 LLM 组件（agentic/langchain 图臂的 DashScopeChat）复用同一份已解析
+    连接；未设置时调用方回退到 env Settings。
+    """
 
     planner: Planner
     model: str
     provider: str
+    base_url: str = field(default="", repr=False)
+    api_key: str = field(default="", repr=False)
+    target: TargetUrl | None = field(default=None, repr=False)
 
 
 class RedisModelConnectionStore:
@@ -266,6 +274,9 @@ class PlannerResolver:
             ),
             model=connection.model,
             provider="openai",
+            base_url=target_url.url,
+            api_key=api_key,
+            target=target_url,
         )
 
     async def _sweep(self) -> None:
