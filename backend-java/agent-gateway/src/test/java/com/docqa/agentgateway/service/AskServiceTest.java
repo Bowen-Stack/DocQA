@@ -334,6 +334,114 @@ class AskServiceTest {
     }
 
     @Test
+    void failedIdempotencyRecordWithSameFingerprintIsClearedAndRetried() {
+        when(conversationLock.tryLock(eq(CONVERSATION_ID), anyString())).thenReturn(true);
+        when(idempotencyStore.find(USER_ID, CONVERSATION_ID, KEY))
+                .thenReturn(Optional.of(new IdempotencyRecord(
+                        IdempotencyStatus.FAILED,
+                        fingerprint(QUESTION, List.of(DOCUMENT_ID)),
+                        null,
+                        "AGT-UPSTREAM-001",
+                        NOW)));
+        when(idempotencyStore.tryStart(eq(USER_ID), eq(CONVERSATION_ID), eq(KEY), anyString(), any()))
+                .thenReturn(true);
+        when(pythonAgentClient.ask(any(), anyString())).thenReturn(response());
+        when(budgetStore.snapshot(anyString())).thenReturn(Optional.of(budget()));
+        when(responseValidator.validate(any(), anyString(), any(), any(), anyList(), any()))
+                .thenReturn(new ValidatedAnswer(List.of(CITATION), List.of(), "OK", false));
+
+        AskData result = service.ask(USER_ID, CONVERSATION_ID, KEY,
+                new AskRequest(QUESTION, List.of(DOCUMENT_ID), null));
+
+        assertThat(result.answer()).isEqualTo("答案");
+        verify(idempotencyStore).clear(USER_ID, CONVERSATION_ID, KEY);
+        verify(pythonAgentClient).ask(any(), anyString());
+        verify(idempotencyStore).complete(eq(USER_ID), eq(CONVERSATION_ID), eq(KEY), anyString(),
+                any(AskData.class), any());
+    }
+
+    @Test
+    void failedIdempotencyRecordWithDifferentFingerprintStillConflicts() {
+        when(idempotencyStore.find(USER_ID, CONVERSATION_ID, KEY))
+                .thenReturn(Optional.of(new IdempotencyRecord(
+                        IdempotencyStatus.FAILED,
+                        "different-fingerprint",
+                        null,
+                        "AGT-UPSTREAM-001",
+                        NOW)));
+
+        assertThatThrownBy(() -> service.ask(USER_ID, CONVERSATION_ID, KEY,
+                new AskRequest(QUESTION, List.of(DOCUMENT_ID), null)))
+                .isInstanceOf(BusinessException.class)
+                .extracting(ex -> ((BusinessException) ex).getErrorCode())
+                .isEqualTo(ErrorCode.AGT_CONFLICT_001);
+        verify(idempotencyStore, never()).clear(any(), any(), any());
+        verify(pythonAgentClient, never()).ask(any(), anyString());
+    }
+
+    @Test
+    void retryReusesTheExistingUserMessageWhenThePreviousAttemptFailedBeforeAnswering() {
+        stubUntilPython();
+        when(pythonAgentClient.ask(any(), anyString())).thenReturn(response());
+        when(budgetStore.snapshot(anyString())).thenReturn(Optional.of(budget()));
+        when(responseValidator.validate(any(), anyString(), any(), any(), anyList(), any()))
+                .thenReturn(new ValidatedAnswer(List.of(CITATION), List.of(), "OK", false));
+        UUID existingUserMessageId = UUID.fromString("00000000-0000-0000-0000-0000000000e1");
+        doAnswer(invocation -> {
+            if ("USER".equals(invocation.getArgument(3))) {
+                throw new DuplicateKeyException("uk_message_tenant_client_request");
+            }
+            return null;
+        }).when(messageRepository).insert(
+                any(), any(), any(), anyString(), anyString(), anyInt(), any(), any(), any(), any());
+        when(messageRepository.findAssistantByClientRequestId(TENANT_ID, CONVERSATION_ID, KEY))
+                .thenReturn(Optional.empty());
+        when(messageRepository.findUserByClientRequestId(TENANT_ID, CONVERSATION_ID, KEY))
+                .thenReturn(Optional.of(new StoredMessage(
+                        existingUserMessageId, "USER", QUESTION, NOW)));
+
+        AskData result = service.ask(USER_ID, CONVERSATION_ID, KEY,
+                new AskRequest(QUESTION, List.of(DOCUMENT_ID), null));
+
+        assertThat(result.answer()).isEqualTo("答案");
+        verify(pythonAgentClient).ask(any(), anyString());
+        verify(messageRepository).findUserByClientRequestId(TENANT_ID, CONVERSATION_ID, KEY);
+        ArgumentCaptor<AgentExecution> execution = ArgumentCaptor.forClass(AgentExecution.class);
+        verify(agentExecutionRepository).insert(any(), execution.capture());
+        assertThat(execution.getValue().requestMessageId()).isEqualTo(existingUserMessageId);
+    }
+
+    @Test
+    void failedPythonCallRefundsThePreReservedQuota() {
+        stubUntilPython();
+        when(pythonAgentClient.ask(any(), anyString()))
+                .thenThrow(new PythonCallException(ErrorCode.AGT_UPSTREAM_001, "unavailable", List.of(), false));
+
+        assertThatThrownBy(() -> service.ask(USER_ID, CONVERSATION_ID, KEY,
+                new AskRequest(QUESTION, List.of(DOCUMENT_ID), null)))
+                .isInstanceOf(BusinessException.class)
+                .extracting(ex -> ((BusinessException) ex).getErrorCode())
+                .isEqualTo(ErrorCode.AGT_UPSTREAM_001);
+
+        verify(quotaGuard).refund(USER_ID);
+    }
+
+    @Test
+    void afterPythonProducedAnAnswerTheQuotaIsNotRefundedEvenIfValidationFails() {
+        stubUntilPython();
+        when(pythonAgentClient.ask(any(), anyString())).thenReturn(response());
+        when(budgetStore.snapshot(anyString())).thenReturn(Optional.of(budget()));
+        when(responseValidator.validate(any(), anyString(), any(), any(), anyList(), any()))
+                .thenThrow(new BusinessException(ErrorCode.AGT_UPSTREAM_004, "bad protocol"));
+
+        assertThatThrownBy(() -> service.ask(USER_ID, CONVERSATION_ID, KEY,
+                new AskRequest(QUESTION, List.of(DOCUMENT_ID), null)))
+                .isInstanceOf(BusinessException.class);
+
+        verify(quotaGuard, never()).refund(any());
+    }
+
+    @Test
     void rejectsSameKeyWithDifferentRequest() {
         AskData original = new AskData(
                 CONVERSATION_ID, MESSAGE_ID, "答案", List.of(), 0.9, "OK",
@@ -641,6 +749,7 @@ class AskServiceTest {
                 eq(ErrorCode.COM_INTERNAL_001.code()), any());
         verify(agentStateStore).clear(anyString());
         verify(pythonAgentClient, never()).ask(any(), anyString());
+        verify(quotaGuard).refund(USER_ID);
     }
 
     @Test

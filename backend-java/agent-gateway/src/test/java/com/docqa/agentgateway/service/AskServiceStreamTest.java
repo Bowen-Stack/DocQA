@@ -290,6 +290,7 @@ class AskServiceStreamTest {
                 eq("AGT-UPSTREAM-001"), any());
         verify(conversationLock).unlock(eq(CONVERSATION_ID), anyString());
         verify(agentStateStore).clear(anyString());
+        verify(quotaGuard).refund(USER_ID);
     }
 
     @Test
@@ -316,6 +317,20 @@ class AskServiceStreamTest {
                 eq("AGT-UPSTREAM-001"), any());
         verify(conversationLock).unlock(eq(CONVERSATION_ID), anyString());
         verify(idempotencyStore, never()).complete(any(), any(), any(), anyString(), any(), any());
+        verify(quotaGuard).refund(USER_ID);
+    }
+
+    @Test
+    void failureAfterDeltaDoesNotRefundQuota() throws Exception {
+        stubFreshStream();
+        when(pythonAgentClient.openStream(any(), anyString())).thenReturn(Flux.just(
+                event("delta", "{\"text\":\"片段\"}"),
+                event("error", "{\"code\":\"AGT-UPSTREAM-001\",\"detail\":\"boom\"}")));
+
+        SseEmitter emitter = askStream();
+        attach(emitter);
+
+        verify(quotaGuard, never()).refund(any());
     }
 
     @Test
@@ -363,6 +378,7 @@ class AskServiceStreamTest {
                 eq("AGT-UPSTREAM-002"), any());
         verify(conversationLock).unlock(eq(CONVERSATION_ID), anyString());
         verify(agentStateStore).clear(anyString());
+        verify(quotaGuard, never()).refund(any());
     }
 
     @Test

@@ -127,6 +127,24 @@ class QuotaGuardTest {
         assertThatCode(() -> guard.recordTokens(USER_ID, 120L)).doesNotThrowAnyException();
     }
 
+    @Test
+    void refundsTheReservedQuestionForTheSameUtcDay() {
+        QuotaGuard guard = guardAt(NOW);
+
+        guard.refund(USER_ID);
+
+        verify(usageStore).refundQuestion(USER_ID, DAY);
+    }
+
+    @Test
+    void refundFailureIsLoggedWithoutMaskingTheOriginalError() {
+        doThrow(new IllegalStateException("redis down"))
+                .when(usageStore).refundQuestion(USER_ID, DAY);
+        QuotaGuard guard = guardAt(NOW);
+
+        assertThatCode(() -> guard.refund(USER_ID)).doesNotThrowAnyException();
+    }
+
     private QuotaGuard guardAt(Instant instant) {
         return new QuotaGuard(quotaRepository, usageStore, Clock.fixed(instant, ZoneOffset.UTC));
     }

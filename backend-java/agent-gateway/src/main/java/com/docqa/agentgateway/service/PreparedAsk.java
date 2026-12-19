@@ -28,7 +28,8 @@ public record PreparedAsk(
         boolean stream,
         Optional<AskData> replay,
         Optional<CachedAnswer> cached,
-        Boolean resumeApproved) {
+        Boolean resumeApproved,
+        QuotaCharge quotaCharge) {
 
     public boolean isFresh() {
         return replay.isEmpty() && cached.isEmpty();

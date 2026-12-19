@@ -12,4 +12,7 @@ public interface QuotaUsageStore {
     boolean tryConsume(UUID userId, LocalDate day, Long questionLimit, Long tokenLimit);
 
     void addTokens(UUID userId, LocalDate day, long tokens);
+
+    /** 原子退还 1 次问答计数；计数已为 0 时保持 0，绝不减成负数。 */
+    void refundQuestion(UUID userId, LocalDate day);
 }
