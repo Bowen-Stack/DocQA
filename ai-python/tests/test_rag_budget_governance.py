@@ -386,6 +386,62 @@ async def test_adapter_closes_on_normal_and_error_paths() -> None:
     assert closed == ["closed", "closed"]
 
 
+@pytest.mark.asyncio
+async def test_adapter_maps_evidence_positions_to_context_block_indexes() -> None:
+    """RAG 图按 1..N 编号证据，服务响应按 ContextBlock.index（0-based）查引用；适配层负责对齐。"""
+    from docqa_ai.agent.rag_graph import RagEvidence, RagResult
+    from docqa_ai.providers.planner import ContextBlock
+    from tests.conftest import DOCUMENT_ID
+
+    class _Graph:
+        async def run(self, question: str, **kw):
+            return RagResult(
+                question=question,
+                answer="ok",
+                citations=(1,),
+                refused=False,
+                sufficient=True,
+                top_score=0.9,
+                rounds=1,
+                sub_queries=(question,),
+                evidence=(
+                    RagEvidence(
+                        chunk_id="c-9",
+                        document_id=str(DOCUMENT_ID),
+                        chunk_index=9,
+                        content="alpha",
+                        score=0.9,
+                        rank=1,
+                    ),
+                ),
+                history=(),
+            )
+
+    block = ContextBlock(
+        index=3,
+        document_id=DOCUMENT_ID,
+        chunk_index=9,
+        content="alpha",
+        score=0.9,
+    )
+    inp = GraphInput(
+        question="q",
+        plan_context=PlanContext(
+            question="q",
+            history=(),
+            context_blocks=(block,),
+            observations=(),
+            allowed_tools=(),
+            round_number=1,
+            max_rounds=2,
+            max_output_tokens=100,
+            model="stub",
+        ),
+    )
+    out = await RAGGraphAdapter(_Graph()).run(inp)
+    assert out.citation_indexes == (3,)
+
+
 # ---------------------------------------------------------------- factory
 
 
