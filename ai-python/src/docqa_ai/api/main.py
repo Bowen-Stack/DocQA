@@ -84,6 +84,8 @@ from docqa_ai.protocol.models import (
     AgentAskResponse,
     FieldError,
 )
+from docqa_ai.rag.pg_connection import build_pg_provider
+from docqa_ai.rag.repository import verify_embedding_space
 from docqa_ai.tracing import TraceContextMiddleware, annotate_expected_trace, build_tracing
 
 LOGGER = logging.getLogger(__name__)
@@ -245,11 +247,25 @@ def create_app(
                 from docqa_ai.agent.rag_graph_factory import build_graph_factories
 
                 graph_factories = build_graph_factories(settings)
+            pg_provider = None
+            if settings.pg_dsn:
+                pg_provider = build_pg_provider(
+                    settings.pg_dsn,
+                    settings.pg_connect_timeout_s,
+                    statement_timeout_ms=settings.pg_statement_timeout_ms,
+                )
+                try:
+                    # 向量表里记录的模型与当前配置不一致时拒绝启动，避免新旧向量混在同一空间。
+                    await verify_embedding_space(pg_provider, settings.pg_table, settings.embedding_model)
+                except BaseException:
+                    await pg_provider.aclose()
+                    raise
             service, redis_client = build_default_service(
                 settings,
                 app.state.tracer,
                 app.state.metrics,
                 app.state.business_metrics,
+                pg_provider=pg_provider,
                 checkpointer=checkpointer,
                 memory=memory,
                 graph_factories=graph_factories,

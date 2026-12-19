@@ -238,13 +238,15 @@ class ParseWorker:
         if event.size_bytes > max_bytes:
             raise ParseJobError(TOO_LARGE, "文件不能超过 50MiB。", retryable=False)
         data = await self._read(event.object_key, max_bytes)
-        if len(data) != event.size_bytes or hashlib.md5(data, usedforsecurity=False).hexdigest() != event.md5:
+        digest = await asyncio.to_thread(lambda: hashlib.md5(data, usedforsecurity=False).hexdigest())
+        if len(data) != event.size_bytes or digest != event.md5:
             raise ParseJobError(INVALID_DOCUMENT, _CHECKSUM_FAILED, retryable=False)
 
-        # 解析是 CPU/IO 密集的同步调用，直接放在事件循环里会冻结信号与超时控制；
-        # 与上面的 _read 保持一致，交给线程池执行。
+        # 解析、切片与后续脱敏都是 CPU 密集的同步调用，直接放在事件循环里会冻结
+        # 信号与超时控制；统一交给线程池执行。
         document = await asyncio.to_thread(self._parser.parse, data, event.content_type, event.file_name)
-        text_chunks = chunk_document(
+        text_chunks = await asyncio.to_thread(
+            chunk_document,
             document.pages,
             chunk_size=self._settings.chunk_size_chars,
             overlap=self._settings.chunk_overlap_chars,
@@ -329,7 +331,7 @@ class ParseWorker:
         #  ②：掩码放在这个唯一的出口上，而不是调用点——「哪条路径忘了掩」正是需要结构上不可能发生的错误。
         # 查询侧同源同规则（`pii.masker.VERSION = pii-v2`，与 Java 一致），因此两侧的向量口径对称。
         # 落库的 content 与 content_hash 仍是原文：读侧掩码在召回之后（`rag/service.py`），本条只管离开本机的字节。
-        payload = [mask_text(text).masked for text in texts]
+        payload = await asyncio.to_thread(lambda: [mask_text(text).masked for text in texts])
         # 配置值表达「一次愿意提交多少行」，Provider 自报值表达「端点最多收多少行」，
         # 取二者较小值：实测真实端点 11 行即 400，而默认配置是 32。
         batch_size = min(self._settings.embedding_batch_size, self._embedder.max_batch_rows)
@@ -409,6 +411,7 @@ def main() -> int:
     from docqa_ai.parse_worker.storage import MinioObjectStorage
     from docqa_ai.parse_worker.vector_writer import PgVectorWriter
     from docqa_ai.rag.pg_connection import build_pg_provider
+    from docqa_ai.rag.repository import verify_embedding_space
     from docqa_ai.tracing import build_tracing
 
     settings = Settings()
@@ -425,7 +428,21 @@ def main() -> int:
 
     tracer, provider = build_tracing(settings)
     # 单一组装根：worker 进程只建一次连接池，writer 共用；关闭时统一释放。
-    pg_provider = build_pg_provider(settings.pg_dsn, settings.pg_connect_timeout_s)
+    pg_provider = build_pg_provider(
+        settings.pg_dsn,
+        settings.pg_connect_timeout_s,
+        statement_timeout_ms=settings.pg_statement_timeout_ms,
+    )
+    loop = asyncio.new_event_loop()
+    asyncio.set_event_loop(loop)
+    try:
+        loop.run_until_complete(verify_embedding_space(pg_provider, settings.pg_table, settings.embedding_model))
+    except Exception as exc:  # noqa: BLE001 - startup refusal must surface clearly
+        print(f"parse worker refused to start: {exc}", file=sys.stderr)
+        loop.run_until_complete(pg_provider.aclose())
+        loop.close()
+        provider.shutdown()
+        return 2
     LOGGER.info("Parse worker starting: %s", settings.redacted_summary())
     redis_client = Redis.from_url(
         settings.redis_url,
@@ -457,6 +474,7 @@ def main() -> int:
             dimensions=settings.embedding_dimensions,
             connect_timeout_s=settings.pg_connect_timeout_s,
             connection_provider=pg_provider,
+            statement_timeout_ms=settings.pg_statement_timeout_ms,
         ),
         publisher=publisher,
         idempotency=RedisIdempotencyStore(
@@ -470,8 +488,6 @@ def main() -> int:
 
     from docqa_ai.parse_worker.mq import ParseRequestedConsumer
 
-    loop = asyncio.new_event_loop()
-    asyncio.set_event_loop(loop)
     consumer = ParseRequestedConsumer(
         worker,
         namesrv=settings.rocketmq_namesrv,

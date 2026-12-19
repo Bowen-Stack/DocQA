@@ -554,3 +554,44 @@ def test_message_properties_support_both_client_shapes() -> None:
     assert _property(GetterMessage(), "traceparent") == "00-" + TRACE_ID + "-" + "1" * 16 + "-01"
     assert _property(type("Message", (), {"properties": {"traceparent": "value"}})(), "traceparent") == "value"
     assert _property(object(), "traceparent") is None
+
+
+async def test_cpu_work_runs_off_the_event_loop_thread(monkeypatch) -> None:
+    import threading
+    from types import SimpleNamespace
+
+    import docqa_ai.parse_worker.worker as worker_module
+
+    main_thread = threading.get_ident()
+    md5_threads: list[int] = []
+    chunk_threads: list[int] = []
+    mask_threads: list[int] = []
+    real_md5 = __import__("hashlib").md5
+    real_chunk = worker_module.chunk_document
+    real_mask = worker_module.mask_text
+
+    def recording_md5(*args, **kwargs):
+        md5_threads.append(threading.get_ident())
+        return real_md5(*args, **kwargs)
+
+    def recording_chunk(*args, **kwargs):
+        chunk_threads.append(threading.get_ident())
+        return real_chunk(*args, **kwargs)
+
+    def recording_mask(*args, **kwargs):
+        mask_threads.append(threading.get_ident())
+        return real_mask(*args, **kwargs)
+
+    monkeypatch.setattr(
+        worker_module,
+        "hashlib",
+        SimpleNamespace(md5=recording_md5, sha256=__import__("hashlib").sha256),
+    )
+    monkeypatch.setattr(worker_module, "chunk_document", recording_chunk)
+    monkeypatch.setattr(worker_module, "mask_text", recording_mask)
+
+    worker = make_worker()
+    assert await worker.handle("msg-thread", body()) is HandleOutcome.PROCESSED
+    assert md5_threads and all(thread != main_thread for thread in md5_threads)
+    assert chunk_threads and all(thread != main_thread for thread in chunk_threads)
+    assert mask_threads and all(thread != main_thread for thread in mask_threads)
