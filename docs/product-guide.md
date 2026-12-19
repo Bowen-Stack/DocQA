@@ -123,7 +123,7 @@ Python 数据面 `ai-api` 的端口**不得对公网或不可信网络可达**�
 6. 五个 Java 服务共享同一个 MySQL schema（`agent-gateway` 直接读写 `conversation` / `message` /
    `agent_execution` / `document` / `audit_event` 表），这是有意的「单体库多服务」取舍；
    表结构演进必须同时核对全部引用方（V9 / V10 的复合键改造即按此执行），不要假设服务间有库级隔离。
-7. `ai-python` 默认图（`DOCQA_AI_AGENT_GRAPH=baseline`）仍是 `plan → tool / END` 两节点循环，另有 opt-in 的
+7. `ai-python` 默认图（`DOCQA_AI_AGENT_GRAPH_MODE=baseline`）仍是 `plan → tool / END` 两节点循环，另有 opt-in 的
    `agentic` / `langchain` 闭环图臂；代价是需要持续跟踪 `langgraph` / `langchain-core` / `langsmith` 的安全基线，
    这是已知依赖取舍，不是架构缺口。
 

@@ -8,9 +8,11 @@ from urllib.parse import urljoin, urlsplit
 
 import httpx
 
+from docqa_ai.governance.pinned_http import PinnedAsyncHTTPTransport
 from docqa_ai.tools.web.robots import MAX_ROBOTS_BYTES, RobotsPolicy, robots_allowed
 from docqa_ai.tools.web.urls import (
     Resolver,
+    TargetUrl,
     UrlRejected,
     is_forbidden_address,
     validate_url,
@@ -118,11 +120,22 @@ class BoundedHttpClient:
         self._clock = clock
         self._on_cache_hit = on_cache_hit
         self._robots: dict[str, _RobotsEntry] = {}
-        self._client = httpx.AsyncClient(
-            timeout=httpx.Timeout(timeout_s),
-            follow_redirects=False,
-            transport=transport,
-            headers={"User-Agent": user_agent, "Accept-Language": "zh-CN,zh;q=0.9,en;q=0.8"},
+        self._transport = transport
+        self._default_headers = {
+            "User-Agent": user_agent,
+            "Accept-Language": "zh-CN,zh;q=0.9,en;q=0.8",
+        }
+        # 注入 transport（测试替身）时沿用共享 client；生产路径每次请求都按已校验
+        # 地址构造 pinned transport，避免连接时二次 DNS 解析造成地址重绑定窗口。
+        self._client = (
+            httpx.AsyncClient(
+                timeout=httpx.Timeout(timeout_s),
+                follow_redirects=False,
+                transport=transport,
+                headers=self._default_headers,
+            )
+            if transport is not None
+            else None
         )
 
     async def get(
@@ -172,7 +185,8 @@ class BoundedHttpClient:
         )
 
     async def aclose(self) -> None:
-        await self._client.aclose()
+        if self._client is not None:
+            await self._client.aclose()
 
     async def _request(
         self,
@@ -206,7 +220,58 @@ class BoundedHttpClient:
             if not robots_allowed(policy, path):
                 raise FetchRejected("robots.txt disallows this path")
 
-        request = self._client.build_request(
+        if self._client is not None:
+            return await self._send(
+                self._client,
+                method,
+                target,
+                params=params,
+                content=content,
+                headers=headers,
+                check_robots=check_robots,
+                allow_private=allow_private,
+                allowed_hosts=allowed_hosts,
+                timeout_s=timeout_s,
+                redirects_left=redirects_left,
+            )
+        # 生产路径：基于本次预检通过的地址集合构造 pinned transport，连接阶段不再解析 DNS；
+        # 重定向的下一跳会重新进入 _request 做校验并构造新的 pinned transport。
+        async with httpx.AsyncClient(
+            timeout=httpx.Timeout(timeout_s),
+            follow_redirects=False,
+            transport=PinnedAsyncHTTPTransport(target),
+            headers=self._default_headers,
+        ) as client:
+            return await self._send(
+                client,
+                method,
+                target,
+                params=params,
+                content=content,
+                headers=headers,
+                check_robots=check_robots,
+                allow_private=allow_private,
+                allowed_hosts=allowed_hosts,
+                timeout_s=timeout_s,
+                redirects_left=redirects_left,
+            )
+
+    async def _send(
+        self,
+        client: httpx.AsyncClient,
+        method: str,
+        target: TargetUrl,
+        *,
+        params: dict[str, object] | None,
+        content: object | None,
+        headers: dict[str, str] | None,
+        check_robots: bool,
+        allow_private: bool,
+        allowed_hosts: Sequence[str],
+        timeout_s: float,
+        redirects_left: int,
+    ) -> HttpResponse:
+        request = client.build_request(
             method,
             target.url,
             params=params,
@@ -215,15 +280,15 @@ class BoundedHttpClient:
         )
         request.extensions["timeout"] = httpx.Timeout(timeout_s).as_dict()
         try:
-            response = await self._client.send(request, stream=True, follow_redirects=False)
+            response = await client.send(request, stream=True, follow_redirects=False)
         except httpx.TimeoutException as exc:
             raise FetchTimeout("request timed out") from exc
         except httpx.HTTPError as exc:
             raise FetchUnavailable("request failed") from exc
 
         try:
-            # S7b3-M2：预检解析与真正连接是两次解析，这里用实际连上的对端地址
-            # 再判一次，封住 DNS rebinding 的 TOCTOU 窗口（每一跳都过这里）。
+            # S7b3-M2：对注入的自定义传输保留连接后二次校验；生产 pinned transport
+            # 已保证只能连到预检地址，这里仍作为纵深防御保留。
             if not allow_private:
                 peer = _connected_peer(response)
                 if peer is not None and is_forbidden_address(peer):

@@ -65,6 +65,18 @@ def is_forbidden_address(raw: str) -> bool:
     )
 
 
+def is_local_or_private_address(raw: str) -> bool:
+    """Return true for loopback / private addresses (the only hosts allowed plain HTTP)."""
+
+    try:
+        address = ipaddress.ip_address(raw)
+    except ValueError:
+        return False
+    if isinstance(address, ipaddress.IPv6Address) and address.ipv4_mapped is not None:
+        address = address.ipv4_mapped
+    return address.is_loopback or address.is_private
+
+
 def _host_allowed(host: str, allowed_hosts: Sequence[str]) -> bool:
     if not allowed_hosts:
         return True
@@ -125,6 +137,8 @@ async def validate_url(
         raise UrlRejected("URL host does not resolve") from None
     if not allow_private and any(is_forbidden_address(address) for address in addresses):
         raise UrlRejected("URL resolves to a private or reserved address")
+    if scheme == "http" and not all(is_local_or_private_address(address) for address in addresses):
+        raise UrlRejected("plain HTTP is only allowed for loopback or private addresses; use https for public hosts")
 
     netloc_host = f"[{host}]" if ":" in host else host
     netloc = netloc_host if parts.port is None else f"{netloc_host}:{port}"

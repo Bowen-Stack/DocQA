@@ -155,3 +155,33 @@ async def test_graph_port_io_shape_is_stable() -> None:
     assert inp.question == "q" and inp.thread_id == "t1"
     out = GraphOutput(answer="a", citation_indexes=(1,), tool_executions=())
     assert out.answer == "a" and out.refused is False and out.tool_executions == ()
+
+
+def test_agent_graph_mode_official_env_var(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("DOCQA_AI_AGENT_GRAPH_MODE", raising=False)
+    monkeypatch.delenv("DOCQA_AI_AGENT_GRAPH", raising=False)
+    monkeypatch.setenv("DOCQA_AI_AGENT_GRAPH_MODE", "agentic")
+    monkeypatch.setenv("DOCQA_AI_LLM_PROVIDER", "openai")
+    monkeypatch.setenv("DOCQA_AI_LLM_BASE_URL", "https://llm.example.test/v1")
+    monkeypatch.setenv("DOCQA_AI_LLM_API_KEY", "test-key")
+    monkeypatch.setenv("DOCQA_AI_EXPERIMENT_BUDGET", "100")
+    monkeypatch.setenv("DOCQA_AI_EXPERIMENT_TOKEN_BUDGET", "1000")
+    assert Settings(_env_file=None).agent_graph_mode == "agentic"
+
+
+def test_agent_graph_mode_legacy_env_alias(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("DOCQA_AI_AGENT_GRAPH_MODE", raising=False)
+    monkeypatch.setenv("DOCQA_AI_AGENT_GRAPH", "langchain")
+    monkeypatch.setenv("DOCQA_AI_LLM_PROVIDER", "openai")
+    monkeypatch.setenv("DOCQA_AI_LLM_BASE_URL", "https://llm.example.test/v1")
+    monkeypatch.setenv("DOCQA_AI_LLM_API_KEY", "test-key")
+    monkeypatch.setenv("DOCQA_AI_EXPERIMENT_BUDGET", "100")
+    monkeypatch.setenv("DOCQA_AI_EXPERIMENT_TOKEN_BUDGET", "1000")
+    assert Settings(_env_file=None).agent_graph_mode == "langchain"
+
+
+def test_agent_graph_mode_official_env_var_wins_over_legacy_alias(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("DOCQA_AI_AGENT_GRAPH_MODE", "baseline")
+    monkeypatch.setenv("DOCQA_AI_AGENT_GRAPH", "agentic")
+    monkeypatch.setenv("DOCQA_AI_LLM_PROVIDER", "offline")
+    assert Settings(_env_file=None).agent_graph_mode == "baseline"

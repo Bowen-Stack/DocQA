@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import ipaddress
 import json
 import re
 from dataclasses import dataclass
@@ -61,8 +62,20 @@ def _is_loopback(host: str) -> bool:
     return host in _LOOPBACK_HOSTS or host.startswith("127.")
 
 
+def _is_local_or_private_host(host: str) -> bool:
+    if _is_loopback(host):
+        return True
+    try:
+        address = ipaddress.ip_address(host)
+    except ValueError:
+        return False
+    if isinstance(address, ipaddress.IPv6Address) and address.ipv4_mapped is not None:
+        address = address.ipv4_mapped
+    return address.is_loopback or address.is_private
+
+
 def _validate_url(url: str) -> str:
-    """仅 http/https、禁止内嵌凭据、非 loopback 禁止明文。"""
+    """仅 http/https、禁止内嵌凭据、公网主机禁止明文 HTTP（仅本机/私网地址可用）。"""
 
     try:
         parsed = httpx.URL(url)
@@ -74,8 +87,8 @@ def _validate_url(url: str) -> str:
         raise ValueError("mcp url must include a host")
     if parsed.userinfo:
         raise ValueError("mcp url must not embed credentials")
-    if parsed.scheme == "http" and not _is_loopback(parsed.host):
-        raise ValueError("mcp url must use https unless the host is loopback")
+    if parsed.scheme == "http" and not _is_local_or_private_host(parsed.host):
+        raise ValueError("mcp url must use https unless the host is loopback or a private address")
     return str(parsed)
 
 

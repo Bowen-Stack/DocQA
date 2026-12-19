@@ -9,7 +9,7 @@ from dataclasses import dataclass, field
 from typing import Any, Protocol
 
 from docqa_ai.parse_worker.models import require_tenant_id
-from docqa_ai.rag.pg_connection import PgConnectionProvider
+from docqa_ai.rag.pg_connection import DEFAULT_STATEMENT_TIMEOUT_MS, PgConnectionProvider
 from docqa_ai.rag.repository import vector_literal
 
 VECTOR_NAMESPACE = uuid.UUID("c9810eb7-698d-511a-b56f-d9430325bda9")
@@ -73,6 +73,7 @@ class PgVectorWriter:
         dimensions: int = 1024,
         connect_timeout_s: int = 3,
         connection_provider: PgConnectionProvider | None = None,
+        statement_timeout_ms: int = DEFAULT_STATEMENT_TIMEOUT_MS,
     ) -> None:
         if not _TABLE_NAME.fullmatch(table):
             raise ValueError("invalid vector table name")
@@ -80,7 +81,11 @@ class PgVectorWriter:
         self._table = table
         self._dimensions = dimensions
         self._connect_timeout_s = connect_timeout_s
-        self._connections = connection_provider or PgConnectionProvider(dsn, connect_timeout_s)
+        self._connections = connection_provider or PgConnectionProvider(
+            dsn,
+            connect_timeout_s,
+            statement_timeout_ms=statement_timeout_ms,
+        )
 
     async def replace(
         self,

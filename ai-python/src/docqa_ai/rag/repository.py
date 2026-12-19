@@ -10,7 +10,7 @@ from typing import Any, Protocol
 import psycopg
 
 from docqa_ai.protocol.models import DocumentScope
-from docqa_ai.rag.pg_connection import PgConnectionProvider
+from docqa_ai.rag.pg_connection import DEFAULT_STATEMENT_TIMEOUT_MS, PgConnectionProvider
 
 _TABLE_NAME = re.compile(r"^[a-z][a-z0-9_]{0,63}$")
 
@@ -21,6 +21,50 @@ class VectorStoreError(Exception):
 
 class VectorStoreUnavailable(VectorStoreError):
     pass
+
+
+class EmbeddingSpaceMismatch(RuntimeError):
+    """Stored vectors were produced by a different embedding model than configured."""
+
+
+async def verify_embedding_space(
+    connections: PgConnectionProvider,
+    table: str,
+    expected_model: str,
+) -> tuple[str, ...]:
+    """启动期只读检查向量表里已记录的 embedding_model 是否与当前配置一致。
+
+    旧记录与新模型向量不可比，混写会静默污染排序；发现任何一个不一致的模型都拒绝启动。
+    仅执行一条有界 SELECT，不写库。
+    """
+
+    if not _TABLE_NAME.fullmatch(table):
+        raise ValueError("invalid vector table name")
+    if not expected_model:
+        raise ValueError("expected embedding model must not be empty")
+    sql = (
+        f"SELECT metadata->>'embedding_model' AS model "
+        f"FROM {table} "
+        "WHERE metadata->>'embedding_model' IS NOT NULL "
+        "AND metadata->>'embedding_model' <> %s "
+        "LIMIT 5"
+    )
+    try:
+        async with connections.connection() as connection:
+            async with connection.cursor() as cursor:
+                await cursor.execute(sql, (expected_model,))
+                rows = await cursor.fetchall()
+    except (psycopg.Error, OSError, TimeoutError) as exc:
+        raise RuntimeError("unable to verify stored embedding model in vector table") from exc
+    found = tuple(sorted({str(row[0]) for row in rows if row and row[0] is not None}))
+    if found:
+        raise EmbeddingSpaceMismatch(
+            f"vector table {table!r} contains vectors built with embedding_model={found!r}, "
+            f"but the configured model is {expected_model!r}. Refusing to start with mixed "
+            "embedding spaces; create a new vector space (point DOCQA_AI_PG_TABLE at a new table) "
+            "and rebuild the index with the configured model (新建向量空间并重建索引)."
+        )
+    return found
 
 
 @dataclass(frozen=True)
@@ -85,6 +129,7 @@ class PgVectorRepository:
         *,
         connection_provider: PgConnectionProvider | None = None,
         hnsw_ef_search: int = 80,
+        statement_timeout_ms: int = DEFAULT_STATEMENT_TIMEOUT_MS,
     ) -> None:
         self._dsn = dsn
         if not _TABLE_NAME.fullmatch(table):
@@ -95,7 +140,11 @@ class PgVectorRepository:
         if isinstance(hnsw_ef_search, bool) or not 1 <= hnsw_ef_search <= 10000:
             raise ValueError("hnsw_ef_search must be between 1 and 10000")
         self._hnsw_ef_search = hnsw_ef_search
-        self._connections = connection_provider or PgConnectionProvider(dsn, connect_timeout_s)
+        self._connections = connection_provider or PgConnectionProvider(
+            dsn,
+            connect_timeout_s,
+            statement_timeout_ms=statement_timeout_ms,
+        )
 
     async def search(
         self,

@@ -107,7 +107,7 @@ async def test_replace_deletes_scope_then_inserts_parameterized_rows(monkeypatch
     )
 
     assert rows_written == 2
-    assert calls == [("postgresql://db/test", {"connect_timeout": 3})]
+    assert calls == [("postgresql://db/test", {"connect_timeout": 3, "options": "-c statement_timeout=15000"})]
     assert connection.closed is True
     statements = connection.statements
     assert statements[0][0].startswith("DELETE FROM chunk_embedding_1024")

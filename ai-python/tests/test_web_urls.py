@@ -33,8 +33,18 @@ async def test_accepts_public_https_and_strips_fragment() -> None:
 
 
 async def test_origin_keeps_non_default_port() -> None:
-    target = await validate_url("http://example.com:8080/x", resolver=resolver_public)
-    assert target.origin == "http://example.com:8080"
+    target = await validate_url("https://example.com:8080/x", resolver=resolver_public)
+    assert target.origin == "https://example.com:8080"
+
+
+async def test_public_hosts_must_not_use_plain_http() -> None:
+    with pytest.raises(UrlRejected, match="plain HTTP"):
+        await validate_url("http://example.com/x", resolver=resolver_public)
+
+
+async def test_private_or_loopback_hosts_may_use_plain_http_with_opt_in() -> None:
+    target = await validate_url("http://10.1.2.3:8080/x", allow_private=True, resolver=resolver_private)
+    assert target.origin == "http://10.1.2.3:8080"
 
 
 @pytest.mark.parametrize(

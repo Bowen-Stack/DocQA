@@ -40,6 +40,9 @@ from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.graph import END, START, StateGraph
 from langgraph.types import Command, interrupt
 
+from docqa_ai.agent.errors import DeadlineExceeded
+from docqa_ai.governance.budget import Deadline
+
 # 证据充分阈值：沿用已留档的观察工作点（gates_v2 扫描），本轮不重新调。
 SUPPORT_THRESHOLD = 0.72
 MAX_ROUNDS = 2
@@ -209,6 +212,7 @@ class AgenticRagGraph:
         top_k: int = EVIDENCE_TOP_K,
         on_insufficient: InsufficientPolicy = "answer",
         checkpointer: BaseCheckpointSaver | None = None,
+        deadline: Deadline | None = None,
     ) -> None:
         if max_rounds < 1:
             raise ValueError("max_rounds 至少为 1")
@@ -226,7 +230,14 @@ class AgenticRagGraph:
         self._top_k = top_k
         self._on_insufficient = on_insufficient
         self._checkpointer = checkpointer
+        self._deadline = deadline
         self._graph: Any = self._build()
+
+    def _check_deadline(self, node: str) -> None:
+        """节点入口统一检查请求剩余时间：到期后连检索/模型调用都不再发起。"""
+
+        if self._deadline is not None and self._deadline.expired():
+            raise DeadlineExceeded(f"deadline expired before {node}")
 
     # ------------------------------------------------------------------ 构建
 
@@ -264,6 +275,7 @@ class AgenticRagGraph:
     # ------------------------------------------------------------------ 节点
 
     async def _understand(self, state: AgenticRagState) -> AgenticRagState:
+        self._check_deadline("understand")
         question = str(state.get("question", ""))
         analysis = await self._analyzer.analyze(question)
         if analysis.needs_decomposition and analysis.sub_queries:
@@ -301,6 +313,7 @@ class AgenticRagGraph:
         }
 
     async def _retrieve(self, state: AgenticRagState) -> AgenticRagState:
+        self._check_deadline("retrieve")
         round_number = int(state.get("round_number", 0)) + 1
         pending = list(state.get("pending_queries", []))
         candidates: dict[str, dict[str, Any]] = {
@@ -357,6 +370,7 @@ class AgenticRagGraph:
         }
 
     async def _evaluate(self, state: AgenticRagState) -> AgenticRagState:
+        self._check_deadline("evaluate")
         candidates = sorted(state.get("candidates", []), key=_candidate_key)
         active = list(state.get("active_queries", []))
         # 与 baseline 的 top_score 同口径：本轮全部返回块的融合分最大值（不是重排后的第一块分数）。
@@ -407,6 +421,7 @@ class AgenticRagGraph:
         }
 
     async def _refine(self, state: AgenticRagState) -> AgenticRagState:
+        self._check_deadline("refine")
         assert self._rewriter is not None  # 路由保证：没有改写器时不会走到 refine
         attempted = list(state.get("sub_queries", []))
         missing = list(state.get("missing", []))
@@ -441,6 +456,7 @@ class AgenticRagGraph:
         }
 
     async def _review(self, state: AgenticRagState) -> AgenticRagState:
+        self._check_deadline("review")
         candidates = state.get("candidates", [])
         payload = {
             "type": "evidence_review",
@@ -464,6 +480,7 @@ class AgenticRagGraph:
         return {"review_decision": "approve" if approved else "reject", "history": history}
 
     async def _answer(self, state: AgenticRagState) -> AgenticRagState:
+        self._check_deadline("answer")
         by_id = {str(item["chunk_id"]): item for item in state.get("candidates", [])}
         evidence = [by_id[chunk_id] for chunk_id in state.get("evidence_ids", []) if chunk_id in by_id]
         chunks = [str(item.get("content", "")) for item in evidence]
@@ -487,6 +504,7 @@ class AgenticRagGraph:
         }
 
     async def _refuse(self, state: AgenticRagState) -> AgenticRagState:
+        self._check_deadline("refuse")
         reason = INSUFFICIENT_ANSWER if state.get("candidates") else NO_EVIDENCE_ANSWER
         return {"answer": reason, "citations": [], "dropped_citations": 0, "refused": True}
 
@@ -518,6 +536,7 @@ class AgenticRagGraph:
         resume: bool = False,
         resume_value: dict[str, Any] | None = None,
     ) -> RagResult:
+        self._check_deadline("graph")
         config = {"configurable": {"thread_id": thread_id}} if thread_id is not None else None
         if resume:
             payload: Any = Command(resume=resume_value) if resume_value is not None else None

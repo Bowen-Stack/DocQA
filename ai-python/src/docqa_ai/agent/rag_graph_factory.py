@@ -32,6 +32,7 @@ from docqa_ai.agent.rag_graph import AgenticRagGraph, RagEvidence
 from docqa_ai.agent.rag_llm import DashScopeChat, LLMAnswerer, LLMQueryAnalyzer, LLMQueryRewriter
 from docqa_ai.config import Settings
 from docqa_ai.governance.budget import BudgetStore
+from docqa_ai.governance.pinned_http import PinnedAsyncHTTPTransport
 
 
 class ProductionRagRetriever:
@@ -42,13 +43,31 @@ class ProductionRagRetriever:
     chunk_id，不改排序、阈值与 top_k。
     """
 
-    def __init__(self, retrieval: Any, scopes: Sequence[Any], *, deadline: Any = None) -> None:
+    def __init__(
+        self,
+        retrieval: Any,
+        scopes: Sequence[Any],
+        *,
+        deadline: Any = None,
+        tenant_id: object | None = None,
+    ) -> None:
         self._retrieval = retrieval
         self._scopes = tuple(scopes)
         self._deadline = deadline
+        self._tenant_id = tenant_id
 
     async def retrieve(self, query: str) -> Sequence[RagEvidence]:
-        result = await self._retrieval.retrieve(query, self._scopes, deadline=self._deadline)
+        # 严格模式（生产装配 require_tenant_id=True）下缺租户标识会直接 503，
+        # 因此必须把请求里的 tenantId 原样传给检索服务；兼容不接收该参数的测试替身。
+        if self._tenant_id is not None:
+            result = await self._retrieval.retrieve(
+                query,
+                self._scopes,
+                deadline=self._deadline,
+                tenant_id=self._tenant_id,
+            )
+        else:
+            result = await self._retrieval.retrieve(query, self._scopes, deadline=self._deadline)
         evidences: list[RagEvidence] = []
         for position, chunk in enumerate(result.chunks, start=1):
             chunk_id = str(getattr(chunk, "chunk_id", "")) or (
@@ -85,22 +104,60 @@ class BudgetedCallGovernor:
     async def authorize(self, reserved: int) -> bool:
         if self._experiment is not None and not await self._experiment.authorize_call(reserved):
             return False
-        if not await self._budget.reserve_tokens(self._trace_id, reserved):
+        try:
+            reserved_ok = await self._budget.reserve_tokens(self._trace_id, reserved)
+        except BaseException:
+            if self._experiment is not None:
+                await self._experiment.release_call(reserved)
+            raise
+        if not reserved_ok:
             if self._experiment is not None:
                 await self._experiment.release_call(reserved)
             return False
         return True
 
     async def settle(self, reserved: int, actual: int) -> bool:
-        settlement = await self._budget.settle_tokens(self._trace_id, reserved, actual)
-        if self._experiment is not None:
-            await self._experiment.settle_call(reserved, actual)
+        try:
+            settlement = await self._budget.settle_tokens(self._trace_id, reserved, actual)
+        finally:
+            # 即使每请求预算结算失败，全局账本也必须按同一次终态结算，不留预占。
+            if self._experiment is not None:
+                await self._experiment.settle_call(reserved, actual)
         return bool(settlement.overrun)
 
     async def release(self, reserved: int) -> None:
-        await self._budget.settle_tokens(self._trace_id, reserved, 0)
-        if self._experiment is not None:
-            await self._experiment.release_call(reserved)
+        try:
+            await self._budget.settle_tokens(self._trace_id, reserved, 0)
+        finally:
+            if self._experiment is not None:
+                await self._experiment.release_call(reserved)
+
+
+def _resolved_endpoint(
+    settings: Settings,
+    prepared: Any,
+) -> tuple[str, str, str, Any]:
+    """按请求解析出的模型连接优先，缺失时才回退到 env Settings（与 baseline 图臂一致）。"""
+
+    resolved = getattr(prepared, "resolved", None)
+    if resolved is not None:
+        planner = getattr(resolved, "planner", None)
+        base_url = getattr(resolved, "base_url", "") or getattr(planner, "_base_url", "")
+        api_key = getattr(resolved, "api_key", "") or getattr(planner, "_api_key", "")
+        model = getattr(resolved, "model", "") or getattr(planner, "model", "") or settings.llm_model
+        if base_url:
+            return (
+                str(base_url),
+                str(api_key),
+                str(model),
+                getattr(resolved, "target", None),
+            )
+    return (
+        settings.llm_base_url,
+        settings.llm_api_key.get_secret_value(),
+        settings.llm_model,
+        None,
+    )
 
 
 def _build_chat(
@@ -109,16 +166,22 @@ def _build_chat(
     budget: BudgetStore,
     experiment: Any,
     trace_id: str,
+    prepared: Any,
+    deadline: Any,
 ) -> DashScopeChat:
-    api_key = settings.llm_api_key.get_secret_value()
-    client = httpx.AsyncClient(timeout=settings.llm_timeout_ms / 1000.0)
+    base_url, api_key, model, target = _resolved_endpoint(settings, prepared)
+    timeout_s = settings.llm_timeout_ms / 1000.0
+    transport = PinnedAsyncHTTPTransport(target) if target is not None else None
+    client = httpx.AsyncClient(timeout=timeout_s, transport=transport)
     governor = BudgetedCallGovernor(budget, experiment, trace_id)
     return DashScopeChat(
         client,
         api_key=api_key,
-        base_url=settings.llm_base_url,
-        model=settings.llm_model,
+        base_url=base_url,
+        model=model,
         governor=governor,
+        timeout_s=timeout_s,
+        deadline=deadline,
     )
 
 
@@ -139,18 +202,32 @@ def build_agentic_factory(settings: Settings) -> Callable[..., GraphPort]:
         experiment=None,
         **kw,
     ):
-        chat = _build_chat(settings, budget=budget, experiment=experiment, trace_id=request.trace_id)
-        rag_retriever = ProductionRagRetriever(retrieval, request.document_scopes, deadline=deadline)
+        chat = _build_chat(
+            settings,
+            budget=budget,
+            experiment=experiment,
+            trace_id=request.trace_id,
+            prepared=prepared,
+            deadline=deadline,
+        )
+        rag_retriever = ProductionRagRetriever(
+            retrieval,
+            request.document_scopes,
+            deadline=deadline,
+            tenant_id=getattr(request, "tenant_id", None),
+        )
+        requested_rounds = int(getattr(request, "max_rounds", settings.agent_graph_max_rounds))
         graph = AgenticRagGraph(
             retriever=rag_retriever,
             analyzer=LLMQueryAnalyzer(chat),
             rewriter=LLMQueryRewriter(chat),
             answerer=LLMAnswerer(chat, tag="loop_answer"),
-            max_rounds=settings.agent_graph_max_rounds,
+            max_rounds=max(1, min(settings.agent_graph_max_rounds, requested_rounds)),
             support_threshold=settings.agent_graph_support_threshold,
             top_k=settings.agent_graph_top_k,
             on_insufficient="answer",
             checkpointer=checkpointer,
+            deadline=deadline,
         )
         return RAGGraphAdapter(graph, usage_source=chat, aclose=chat.aclose)
 
@@ -174,21 +251,35 @@ def build_langchain_factory(settings: Settings) -> Callable[..., GraphPort]:
         experiment=None,
         **kw,
     ):
-        chat = _build_chat(settings, budget=budget, experiment=experiment, trace_id=request.trace_id)
+        chat = _build_chat(
+            settings,
+            budget=budget,
+            experiment=experiment,
+            trace_id=request.trace_id,
+            prepared=prepared,
+            deadline=deadline,
+        )
         # 图内 retriever 必须与 agentic 臂同协议（RagEvidence），保证两臂检索口径一致；
         # LangChain 组件层的体现落在 analyzer/rewriter/answerer 的 prompt 与 parser，
         # 以及生产检索的 BaseRetriever 适配（langchain_components.ProductionRetriever，独立可用）。
-        lc_retriever = ProductionRagRetriever(retrieval, request.document_scopes, deadline=deadline)
+        lc_retriever = ProductionRagRetriever(
+            retrieval,
+            request.document_scopes,
+            deadline=deadline,
+            tenant_id=getattr(request, "tenant_id", None),
+        )
+        requested_rounds = int(getattr(request, "max_rounds", settings.agent_graph_max_rounds))
         graph = build_langchain_rag_graph(
             retriever=lc_retriever,
             analyzer=LCQueryAnalyzer(chat),
             rewriter=LCQueryRewriter(chat),
             answerer=LCAnswerer(chat, tag="langchain_answer"),
-            max_rounds=settings.agent_graph_max_rounds,
+            max_rounds=max(1, min(settings.agent_graph_max_rounds, requested_rounds)),
             support_threshold=settings.agent_graph_support_threshold,
             top_k=settings.agent_graph_top_k,
             on_insufficient="answer",
             checkpointer=checkpointer,
+            deadline=deadline,
         )
         return RAGGraphAdapter(graph, usage_source=chat, aclose=chat.aclose)
 

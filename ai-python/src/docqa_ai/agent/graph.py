@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import inspect
 import logging
@@ -244,13 +245,40 @@ class AgentGraph:
         if self._experiment is not None and not await self._experiment.authorize_call(reserved):
             # 全局额度先于每轮预算判定，拒绝即零字节离开本机；反过来要先为没发生的调用回补账本。
             return self._budget_stop(state, round_number)
-        if not await self._budget.reserve_tokens(self._trace_id, reserved):
+        try:
+            reserved_ok = await self._budget.reserve_tokens(self._trace_id, reserved)
+        except BaseException:
+            if self._experiment is not None:
+                await self._experiment.release_call(reserved)
+            raise
+        if not reserved_ok:
             if self._experiment is not None:
                 # 这次外呼没有发生，调用数与预订一起退回；只退 token 会白吃一份额度。
                 await self._experiment.release_call(reserved)
             return self._budget_stop(state, round_number)
         self._rounds_used = max(self._rounds_used, round_number)
         llm_started_at = time.perf_counter()
+        settled = False
+
+        async def settle_call(actual: int):
+            """两个账本恰好结算一次：成功、失败、异常、取消都走这里。
+
+            外呼已经做了预占，任何终态都必须把全局实验额度的 token 预订退回；
+            失败且用量未知时按 0 结算（调用计数保留，表示这次外呼确实尝试过）。
+            """
+
+            nonlocal settled
+            if settled:
+                return None
+            settled = True
+            try:
+                result = await self._budget.settle_tokens(self._trace_id, reserved, actual)
+            finally:
+                # 每请求预算结算失败也不能让全局账本继续挂着预占。
+                if self._experiment is not None:
+                    await self._experiment.settle_call(reserved, actual)
+            return result
+
         try:
             with self._tracer.start_as_current_span("llm.call") as span:
                 span.set_attribute("llm.model", context.model)
@@ -270,20 +298,22 @@ class AgentGraph:
                 span.set_attribute("token.out", output.token_out)
             self._record_llm(context.model, "success", None, llm_started_at, output)
         except PlannerOutputInvalid as exc:
-            await self._budget.settle_tokens(self._trace_id, reserved, 0)
+            await settle_call(0)
             raise PlannerProtocolError("planner output violated the schema") from exc
         except PlannerTimeout:
             self._record_llm(context.model, "timeout", None, llm_started_at)
-            await self._budget.settle_tokens(self._trace_id, reserved, 0)
+            await settle_call(0)
+            raise
+        except asyncio.CancelledError:
+            # 客户端断开导致的取消：结算后原样抛出，不吞掉取消信号。
+            await settle_call(0)
             raise
         except Exception:
             self._record_llm(context.model, "error", None, llm_started_at)
-            await self._budget.settle_tokens(self._trace_id, reserved, 0)
+            await settle_call(0)
             raise
         actual = max(0, output.token_in) + max(0, output.token_out)
-        settlement = await self._budget.settle_tokens(self._trace_id, reserved, actual)
-        if self._experiment is not None:
-            await self._experiment.settle_call(reserved, actual)
+        settlement = await settle_call(actual)
         updates: AgentState = {
             "round_number": round_number,
             "token_in": int(state.get("token_in", 0)) + max(0, output.token_in),

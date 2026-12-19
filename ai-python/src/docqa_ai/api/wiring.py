@@ -74,7 +74,11 @@ def build_repositories(
 
     if not settings.pg_dsn:
         return UnavailableVectorRepository(), UnavailableLexicalRepository()
-    provider = pg_provider or build_pg_provider(settings.pg_dsn, settings.pg_connect_timeout_s)
+    provider = pg_provider or build_pg_provider(
+        settings.pg_dsn,
+        settings.pg_connect_timeout_s,
+        statement_timeout_ms=settings.pg_statement_timeout_ms,
+    )
     return (
         PgVectorRepository(
             settings.pg_dsn,
@@ -83,12 +87,14 @@ def build_repositories(
             settings.embedding_dimensions,
             connection_provider=provider,
             hnsw_ef_search=settings.pg_hnsw_ef_search,
+            statement_timeout_ms=settings.pg_statement_timeout_ms,
         ),
         PgLexicalRepository(
             settings.pg_dsn,
             settings.pg_table,
             settings.pg_connect_timeout_s,
             connection_provider=provider,
+            statement_timeout_ms=settings.pg_statement_timeout_ms,
         ),
     )
 
@@ -261,7 +267,13 @@ def build_default_service(
         )
     # 单一组装根：进程内只建一次连接池，读侧两路仓库与 AgentAskService 的关闭钩子共用它。
     pg_provider = pg_provider or (
-        build_pg_provider(settings.pg_dsn, settings.pg_connect_timeout_s) if settings.pg_dsn else None
+        build_pg_provider(
+            settings.pg_dsn,
+            settings.pg_connect_timeout_s,
+            statement_timeout_ms=settings.pg_statement_timeout_ms,
+        )
+        if settings.pg_dsn
+        else None
     )
     repository, lexical_repository = build_repositories(settings, pg_provider)
     retrieval = RetrievalService(
@@ -313,7 +325,13 @@ def build_default_service(
                 settings.cred_master_key.get_secret_value(),
                 settings.cred_previous_key_entries,
             ),
-            ResolvedPlanner(planner=planner, model=planner.model, provider=settings.llm_provider),
+            ResolvedPlanner(
+                planner=planner,
+                model=planner.model,
+                provider=settings.llm_provider,
+                base_url=settings.llm_base_url,
+                api_key=settings.llm_api_key.get_secret_value(),
+            ),
             allowed_hosts=settings.llm_allowed_host_entries,
             allow_private=settings.llm_allow_private,
             tool_protocol=settings.tool_protocol,

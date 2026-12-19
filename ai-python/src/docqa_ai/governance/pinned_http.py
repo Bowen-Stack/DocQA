@@ -39,7 +39,7 @@ class PinnedNetworkBackend(httpcore.AsyncNetworkBackend):
         socket_options: Iterable[Any] | None = None,
     ) -> httpcore.AsyncNetworkStream:
         if host.rstrip(".").lower() != self._host or port != self._port:
-            raise httpcore.ConnectError("request origin does not match the validated model endpoint")
+            raise httpcore.ConnectError("request origin does not match the validated endpoint")
         last_error: httpcore.HTTPError | None = None
         for address in self._addresses:
             try:
@@ -54,7 +54,7 @@ class PinnedNetworkBackend(httpcore.AsyncNetworkBackend):
                 )
             except (httpcore.ConnectError, httpcore.ConnectTimeout) as exc:
                 last_error = exc
-        raise httpcore.ConnectError("no validated model endpoint address is reachable") from last_error
+        raise httpcore.ConnectError("no validated endpoint address is reachable") from last_error
 
     async def connect_unix_socket(self, path: str, **kwargs: Any) -> httpcore.AsyncNetworkStream:
         raise httpcore.ConnectError("Unix sockets are not valid model endpoint targets")
@@ -106,9 +106,9 @@ class PinnedAsyncHTTPTransport(httpx.AsyncBaseTransport):
     def _check_origin(self, url: httpx.URL) -> None:
         port = url.port or (443 if url.scheme == "https" else 80)
         if url.scheme != self._target.scheme or (url.host or "").rstrip(".").lower() != self._target.host:
-            raise httpx.ConnectError("request origin does not match the validated model endpoint")
+            raise httpx.ConnectError("request origin does not match the validated endpoint")
         if port != self._target.port:
-            raise httpx.ConnectError("request port does not match the validated model endpoint")
+            raise httpx.ConnectError("request port does not match the validated endpoint")
 
     async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
         self._check_origin(request.url)

@@ -1,0 +1,217 @@
+# Prometheus recording + alerting rules for DocQA.
+# Metric names match the real exporters:
+#   Java (backend-java/common/.../metrics/BusinessMetrics.java)
+#   Python (ai-python/src/docqa_ai/business_metrics.py)
+# Validate with: promtool check rules scripts/drill_slo_alerts.rules.yml
+groups:
+  - name: docqa.drill.recording
+    interval: 30s
+    rules:
+      - record: job:docqa_qa_error_rate:ratio_rate5m
+        expr: |
+          sum(rate(docqa_qa_requests_total{status="FAILED"}[5m]))
+          /
+          clamp_min(sum(rate(docqa_qa_requests_total[5m])), 1e-9)
+
+      - record: job:docqa_qa_p99:seconds
+        expr: |
+          histogram_quantile(0.99, sum(rate(docqa_qa_latency_seconds_bucket[5m])) by (le))
+
+      - record: job:docqa_python_error_rate:ratio_rate5m
+        expr: |
+          sum(rate(docqa_python_requests_total{status="FAILED"}[5m]))
+          /
+          clamp_min(sum(rate(docqa_python_requests_total[5m])), 1e-9)
+
+      - record: job:docqa_llm_error_rate:ratio_rate5m
+        expr: |
+          sum(rate(docqa_llm_calls_total{status!="success"}[5m]))
+          /
+          clamp_min(sum(rate(docqa_llm_calls_total[5m])), 1e-9)
+
+      - record: job:docqa_rag_retrieval_error_rate:ratio_rate5m
+        expr: |
+          sum(rate(docqa_rag_retrieval_latency_seconds_count{result="ERROR"}[5m]))
+          /
+          clamp_min(sum(rate(docqa_rag_retrieval_latency_seconds_count[5m])), 1e-9)
+
+      - record: job:docqa_parse_failure_rate:ratio_rate5m
+        expr: |
+          sum(rate(docqa_document_parse_failures_total[5m]))
+          /
+          clamp_min(sum(rate(docqa_document_parse_duration_seconds_count[5m])), 1e-9)
+
+  - name: docqa.drill.alerts
+    rules:
+      - alert: DocQAQaHighErrorRate
+        expr: job:docqa_qa_error_rate:ratio_rate5m > 0.005
+        for: 5m
+        labels:
+          severity: critical
+          team: docqa
+        annotations:
+          summary: "问答失败率超过 SLO（5xx/失败请求占比 > 0.5%）"
+          description: "当前失败率 {{ $value | humanizePercentage }}，统计源 docqa_qa_requests_total{status=\"FAILED\"}。检查 Python 上游、PG 与 Redis。"
+          runbook: "scripts/drill_canary_rollback_runbook.md 第 3 节"
+
+      - alert: DocQAQaErrorBudgetBurn
+        expr: job:docqa_qa_error_rate:ratio_rate5m > 0.02
+        for: 5m
+        labels:
+          severity: warning
+          team: docqa
+        annotations:
+          summary: "错误预算快速消耗，停止灰度晋级"
+          description: "当前失败率 {{ $value | humanizePercentage }}，按 runbook 第 2 节停止放量并评估回滚。"
+          runbook: "scripts/drill_canary_rollback_runbook.md 第 2 节"
+
+      - alert: DocQAQaLatencyP99
+        expr: job:docqa_qa_p99:seconds > 3.0
+        for: 10m
+        labels:
+          severity: warning
+          team: docqa
+        annotations:
+          summary: "/agent/ask p99 超过 3s"
+          description: "当前 {{ $value }}s，统计源 docqa_qa_latency_seconds。结合检索耗时与 PG 状态一起看。"
+          runbook: "scripts/drill_canary_rollback_runbook.md 第 3 节"
+
+      - alert: DocQAPythonUpstreamHighErrorRate
+        expr: job:docqa_python_error_rate:ratio_rate5m > 0.01
+        for: 5m
+        labels:
+          severity: warning
+          team: docqa
+        annotations:
+          summary: "网关调用 Python 数据面错误率 > 1%"
+          description: "统计源 docqa_python_requests_total{status=\"FAILED\"}。若同时出现大量超时，检查 docqa_python_request_timeout_total。"
+
+      - alert: DocQAPythonRequestTimeout
+        expr: increase(docqa_python_request_timeout_total[5m]) > 0
+        for: 1m
+        labels:
+          severity: warning
+          team: docqa
+        annotations:
+          summary: "网关调用 Python 数据面出现超时"
+          description: "按 endpoint 查看 docqa_python_request_timeout_total，确认 Python 侧 deadline 与上游耗时。"
+
+      - alert: DocQALlmHighErrorRate
+        expr: job:docqa_llm_error_rate:ratio_rate5m > 0.05
+        for: 5m
+        labels:
+          severity: warning
+          team: docqa
+        annotations:
+          summary: "LLM 调用失败率 > 5%"
+          description: "统计源 docqa_llm_calls_total（status=error/timeout 与 status=success 之和为分母）。"
+
+      - alert: DocQALlmTimeout
+        expr: increase(docqa_llm_calls_total{status="timeout"}[5m]) > 0
+        for: 1m
+        labels:
+          severity: warning
+          team: docqa
+        annotations:
+          summary: "出现 LLM 调用超时"
+          description: "统计源 docqa_llm_calls_total{status=\"timeout\"}；检查模型端点与请求 deadline。"
+
+      - alert: DocQARagRetrievalError
+        expr: job:docqa_rag_retrieval_error_rate:ratio_rate5m > 0.01
+        for: 5m
+        labels:
+          severity: critical
+          team: docqa
+        annotations:
+          summary: "RAG 检索错误率 > 1%"
+          description: "统计源 docqa_rag_retrieval_latency_seconds_count{result=\"ERROR\"}。向量通道超时按检索不可用 fail-closed。"
+
+      - alert: DocQAVectorSearchError
+        expr: increase(docqa_vector_search_latency_seconds_count{result="ERROR"}[5m]) > 0
+        for: 1m
+        labels:
+          severity: critical
+          team: docqa
+        annotations:
+          summary: "PGVector 查询出现错误或超时"
+          description: "统计源 docqa_vector_search_latency_seconds_count{result=\"ERROR\"}；检查 PG 可用性与 statement_timeout。"
+
+      - alert: DocQADocumentParseFailures
+        expr: increase(docqa_document_parse_failures_total[5m]) > 0
+        for: 5m
+        labels:
+          severity: warning
+          team: docqa
+        annotations:
+          summary: "文档解析出现失败"
+          description: "按 error_code/retryable 查看 docqa_document_parse_failures_total；同时参考 docqa_document_parse_duration_seconds_count{status=\"FAILED\"}。"
+
+      - alert: DocQAMqConsumerLag
+        expr: docqa_mq_consumer_lag_messages > 1000
+        for: 10m
+        labels:
+          severity: warning
+          team: docqa
+        annotations:
+          summary: "MQ 消费者积压不回落（> 1000）"
+          description: "统计源 docqa_mq_consumer_lag_messages；检查消费重试、DLQ 与待清理版本对账。"
+
+      - alert: DocQAMqConsumerLagProbeFailed
+        expr: docqa_mq_consumer_lag_probe_success == 0
+        for: 5m
+        labels:
+          severity: warning
+          team: docqa
+        annotations:
+          summary: "MQ 堆积探针采集失败，lag 读数可能陈旧"
+          description: "统计源 docqa_mq_consumer_lag_probe_success；此时 docqa_mq_consumer_lag_messages 为上一次读数。"
+
+      - alert: DocQAMqDlqIncrease
+        expr: increase(docqa_mq_dlq_total[5m]) > 0
+        for: 1m
+        labels:
+          severity: warning
+          team: docqa
+        annotations:
+          summary: "有消息进入死信队列"
+          description: "统计源 docqa_mq_dlq_total；按 topic/error_code 定位重试耗尽的消息。"
+
+      - alert: DocQACircuitBreakerOpen
+        expr: max by (name) (docqa_circuit_breaker_state{state="OPEN"}) == 1
+        for: 1m
+        labels:
+          severity: critical
+          team: docqa
+        annotations:
+          summary: "后端熔断器处于 OPEN 状态"
+          description: "统计源 docqa_circuit_breaker_state{state=\"OPEN\"}；确认上游恢复后再观察 HALF_OPEN 探测。"
+
+      - alert: DocQAAuditOutboxBacklog
+        expr: docqa_audit_outbox_pending > 1000
+        for: 10m
+        labels:
+          severity: warning
+          team: docqa
+        annotations:
+          summary: "审计 outbox 待投递积压 > 1000"
+          description: "统计源 docqa_audit_outbox_pending；检查审计消费者与 MQ 连通性。"
+
+      - alert: DocQAAuditOutboxOldestAge
+        expr: docqa_audit_outbox_oldest_age_seconds > 300
+        for: 5m
+        labels:
+          severity: warning
+          team: docqa
+        annotations:
+          summary: "最老待投递审计事件超过 5 分钟"
+          description: "统计源 docqa_audit_outbox_oldest_age_seconds。"
+
+      - alert: DocQAPiiBlockedSpike
+        expr: increase(docqa_pii_blocked_total[5m]) > 10
+        for: 5m
+        labels:
+          severity: info
+          team: docqa
+        annotations:
+          summary: "PII 阻断次数出现突增"
+          description: "统计源 docqa_pii_blocked_total（按 stage/category）；确认是业务输入还是脱敏回归。"
