@@ -131,7 +131,7 @@ async def test_redirect_to_private_host_is_rejected() -> None:
     client = make_client(handler)
     try:
         with pytest.raises(ToolError, match="rejected"):
-            await WebFetchTool(client).run("http://example.com/start", tool_context())
+            await WebFetchTool(client).run("https://example.com/start", tool_context())
     finally:
         await client.aclose()
 
@@ -353,3 +353,40 @@ async def test_operator_allow_private_endpoints_skip_the_peer_check() -> None:
     finally:
         await client.aclose()
     assert response.status == 200
+
+
+async def test_production_client_uses_a_fresh_pinned_transport_per_hop(monkeypatch: pytest.MonkeyPatch) -> None:
+    import docqa_ai.tools.web.client as web_client
+    from docqa_ai.tools.web.client import BoundedHttpClient
+
+    created: list[tuple[str, tuple[str, ...]]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/robots.txt":
+            return httpx.Response(404, text="none")
+        if request.url.path == "/start":
+            return httpx.Response(302, headers={"location": "https://other.example/page"})
+        return html_response(PAGE)
+
+    class FakePinned(httpx.AsyncBaseTransport):
+        def __init__(self, target: object) -> None:
+            created.append((target.host, target.addresses))  # type: ignore[attr-defined]
+            self._inner = httpx.MockTransport(handler)
+
+        async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+            return await self._inner.handle_async_request(request)
+
+    async def resolver(host: str, port: int) -> tuple[str, ...]:
+        return ("93.184.216.34",) if host == "example.com" else ("93.184.216.35",)
+
+    monkeypatch.setattr(web_client, "PinnedAsyncHTTPTransport", FakePinned)
+    client = BoundedHttpClient(timeout_s=2.0, resolver=resolver)
+    try:
+        result = await WebFetchTool(client).run("https://example.com/start", tool_context())
+    finally:
+        await client.aclose()
+    assert "条件概率" in result.observation
+    assert ("example.com", ("93.184.216.34",)) in created
+    assert ("other.example", ("93.184.216.35",)) in created
+    # 每一跳都单独构造 pinned transport：robots.txt、首跳、重定向目标各自固定地址。
+    assert len(created) >= 3

@@ -259,7 +259,12 @@ async def test_insecure_urls_are_rejected(url: str) -> None:
 
 
 async def test_https_loopback_and_plain_http_loopback_are_allowed() -> None:
-    for url in ("https://mcp.example.com/mcp", "http://127.0.0.1:8080/mcp", "http://localhost/mcp"):
+    for url in (
+        "https://mcp.example.com/mcp",
+        "http://127.0.0.1:8080/mcp",
+        "http://localhost/mcp",
+        "http://10.0.0.8:8080/mcp",
+    ):
         mcp = McpHttpClient(url, transport=httpx.MockTransport(lambda request: httpx.Response(200)))
         await mcp.aclose()
 

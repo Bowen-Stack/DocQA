@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import concurrent.futures
 import io
+import json
 import logging
 import os
 import re
@@ -29,6 +30,8 @@ LOGGER = logging.getLogger(__name__)
 
 _MAX_STDERR_CHARS = 8192
 _MAX_REQUIRED_ARGUMENTS = 20
+_MAX_DESCRIPTION = 200
+_MAX_SCHEMA_CHARS = 8192
 _MAX_ARGS = 32
 _MAX_ARG_CHARS = 4096
 _TOOL_NAME = re.compile(r"^[a-z0-9_]{1,32}$")
@@ -170,15 +173,25 @@ def _map_tools(result: object) -> tuple[McpToolDefinition, ...]:
             description = ""
         schema = _field(item, "input_schema", "inputSchema")
         required: tuple[str, ...] = ()
+        input_schema: dict[str, object] | None = None
         if isinstance(schema, dict):
             raw_required = schema.get("required")
             if isinstance(raw_required, list):
                 required = tuple(value for value in raw_required if isinstance(value, str))[:_MAX_REQUIRED_ARGUMENTS]
+            try:
+                size = len(json.dumps(schema, ensure_ascii=False))
+            except (TypeError, ValueError):
+                size = _MAX_SCHEMA_CHARS + 1
+            # 与 HTTP 客户端同一口径：第三方 schema 是不可信输入，只接受有界大小、
+            # 可序列化的 object schema，供 McpTool 在调用前做 JSON Schema 校验。
+            if size <= _MAX_SCHEMA_CHARS and schema.get("type", "object") == "object":
+                input_schema = schema
         definitions.append(
             McpToolDefinition(
                 name=name,
-                description=description,
+                description=description[:_MAX_DESCRIPTION],
                 required_arguments=required,
+                input_schema=input_schema,
             )
         )
     return tuple(definitions)
