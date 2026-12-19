@@ -22,6 +22,10 @@ import java.time.Duration;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
 
@@ -30,13 +34,20 @@ import org.springframework.stereotype.Service;
 public class MinioObjectStorage implements ObjectStorage {
 
     private static final int BUFFER_SIZE = 8192;
+    /**
+     * 删除调用的硬上限。MinIO 不可达时同步 SDK 可能长时间重试（实测删除接口被拖到 70s+，
+     * 超过前端 20s 超时）；这里改为异步调用 + 超时，失败立即抛出，由持久化任务继续重试。
+     */
+    private static final long REMOVE_TIMEOUT_SECONDS = 5L;
 
     private final MinioClient client;
+    private final MinioAsyncClient asyncClient;
     private final MultipartMinioClient multipartClient;
     private final MinioProperties properties;
 
     public MinioObjectStorage(MinioClient client, MinioAsyncClient asyncClient, MinioProperties properties) {
         this.client = client;
+        this.asyncClient = asyncClient;
         this.multipartClient = new MultipartMinioClient(asyncClient);
         this.properties = properties;
     }
@@ -169,12 +180,24 @@ public class MinioObjectStorage implements ObjectStorage {
 
     @Override
     public void remove(String objectKey) {
+        CompletableFuture<Void> removal = null;
         try {
-            client.removeObject(
+            removal = asyncClient.removeObject(
                     RemoveObjectArgs.builder()
                             .bucket(properties.getBucket())
                             .object(objectKey)
                             .build());
+            removal.get(REMOVE_TIMEOUT_SECONDS, TimeUnit.SECONDS);
+        } catch (TimeoutException ex) {
+            if (removal != null) {
+                removal.cancel(true);
+            }
+            throw new ObjectStorageException("MINIO_UNAVAILABLE", "Timed out removing object", false, ex);
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            throw new ObjectStorageException("MINIO_UNAVAILABLE", "Interrupted removing object", false, ex);
+        } catch (ExecutionException ex) {
+            throw new ObjectStorageException("MINIO_UNAVAILABLE", "Unable to remove object", false, ex);
         } catch (Exception ex) {
             throw new ObjectStorageException("MINIO_UNAVAILABLE", "Unable to remove object", false, ex);
         }
