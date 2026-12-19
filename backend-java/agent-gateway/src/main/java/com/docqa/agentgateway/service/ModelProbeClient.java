@@ -53,7 +53,7 @@ public class ModelProbeClient {
     private final ModelConnectionProperties properties;
     private final ObjectMapper objectMapper;
     private final WebClient client;
-    private final WebClient.Builder clientBuilder;
+    private final WebClient.Builder pinnedClientTemplate;
 
     public ModelProbeClient(
             LlmEgressPolicy egressPolicy,
@@ -63,9 +63,10 @@ public class ModelProbeClient {
         this.egressPolicy = egressPolicy;
         this.properties = properties;
         this.objectMapper = objectMapper;
-        this.clientBuilder = builder.codecs(configurer ->
+        // 克隆后固定为不可变模板：每次 pinned 探测再克隆，绝不修改共享 Builder（DQ-R3-19）。
+        this.pinnedClientTemplate = builder.clone().codecs(configurer ->
                 configurer.defaultCodecs().maxInMemorySize(properties.getProbeMaxBytes()));
-        this.client = clientBuilder
+        this.client = pinnedClientTemplate.clone()
                 .clientConnector(new ReactorClientHttpConnector(defaultHttpClient()))
                 .build();
     }
@@ -81,6 +82,18 @@ public class ModelProbeClient {
      * 重新解析域名（那样校验后域名可改指内网）。resolver 把该 host 永远解析到 pinnedIp。
      */
     private WebClient pinnedClient(String pinnedIp) {
+        HttpClient httpClient = defaultHttpClient().resolver(pinnedResolver(pinnedIp));
+        return pinnedClientTemplate.clone()
+                .clientConnector(new ReactorClientHttpConnector(httpClient))
+                .build();
+    }
+
+    /**
+     * 固定 IP 解析器：doIsResolved 必须返回 false，让 Netty 真正调用 doResolve 把主机名
+     * 替换成校验期固定的 IP。返回 true 会让 Netty 把带原始主机名的地址当成已解析结果直接
+     * 建连，最终以 UnresolvedAddressException / 「端点连接不上」失败（DQ-N2 的根因）。
+     */
+    static AddressResolverGroup<InetSocketAddress> pinnedResolver(String pinnedIp) {
         // pinnedIp 来自 InetAddress.getHostAddress()，一定是字面量 IP。
         // 用 getByAddress(字节数组) 构造，避免任何再次触发 DNS 的调用。
         byte[] raw = io.netty.util.NetUtil.createByteArrayFromIpAddressString(pinnedIp);
@@ -93,13 +106,13 @@ public class ModelProbeClient {
         } catch (java.net.UnknownHostException ex) {
             throw new IllegalStateException("invalid pinned IP: " + pinnedIp, ex);
         }
-        AddressResolverGroup<InetSocketAddress> resolver = new AddressResolverGroup<>() {
+        return new AddressResolverGroup<>() {
             @Override
             protected AddressResolver<InetSocketAddress> newResolver(EventExecutor executor) {
                 return new AbstractAddressResolver<InetSocketAddress>(executor) {
                     @Override
                     protected boolean doIsResolved(InetSocketAddress target) {
-                        return true;
+                        return false;
                     }
 
                     @Override
@@ -116,8 +129,6 @@ public class ModelProbeClient {
                 };
             }
         };
-        HttpClient httpClient = defaultHttpClient().resolver(resolver);
-        return clientBuilder.clientConnector(new ReactorClientHttpConnector(httpClient)).build();
     }
 
     /** apiKey 为 null 或空表示这条连接还没录入凭据；本地无 Key 端点由调用方决定是否允许跳过探测。 */

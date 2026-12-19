@@ -102,6 +102,41 @@ class LlmEgressPolicyTest {
     }
 
     @Test
+    void rejectsPlainHttpForPublicAddressesEvenWhenPrivateIsAllowed() {
+        properties.setAllowPrivate(true);
+
+        assertThatThrownBy(() -> policy().validate("http://93.184.216.34/v1"))
+                .isInstanceOf(LlmEgressPolicy.EgressRejected.class)
+                .hasMessageContaining("plain HTTP is only allowed");
+        // 公网 HTTPS 仍然可用
+        assertThat(policy().validate("https://93.184.216.34/v1").baseUrl())
+                .isEqualTo("https://93.184.216.34/v1");
+    }
+
+    @Test
+    void rejectsPlainHttpForPublicAddressesByDefault() {
+        assertThatThrownBy(() -> policy().validate("http://93.184.216.34/v1"))
+                .isInstanceOf(LlmEgressPolicy.EgressRejected.class)
+                .hasMessageContaining("plain HTTP is only allowed");
+    }
+
+    @Test
+    void allowsPlainHttpOnlyForLoopbackOrPrivateAddresses() {
+        properties.setAllowPrivate(true);
+
+        assertThat(policy().validate("http://127.0.0.1:11434/v1").baseUrl())
+                .isEqualTo("http://127.0.0.1:11434/v1");
+        assertThat(policy().validate("http://10.1.2.3:8080/v1").baseUrl())
+                .isEqualTo("http://10.1.2.3:8080/v1");
+        assertThat(policy().validate("http://192.168.1.20/v1").baseUrl())
+                .isEqualTo("http://192.168.1.20/v1");
+        assertThat(policy().validate("http://[::1]:11434/v1").baseUrl())
+                .isEqualTo("http://[::1]:11434/v1");
+        assertThat(policy().validate("http://[fd00::1]/v1").baseUrl())
+                .isEqualTo("http://[fd00::1]/v1");
+    }
+
+    @Test
     void allowlistMatchesHostAndSubdomainsOnly() {
         properties.setAllowPrivate(true);
         properties.setAllowedHosts(List.of("example.com"));

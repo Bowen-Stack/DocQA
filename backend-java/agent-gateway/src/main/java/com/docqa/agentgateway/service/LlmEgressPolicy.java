@@ -59,6 +59,9 @@ public class LlmEgressPolicy {
             throw new EgressRejected("URL has no usable host");
         }
         host = host.toLowerCase(Locale.ROOT);
+        if (host.startsWith("[") && host.endsWith("]")) {
+            host = host.substring(1, host.length() - 1);
+        }
         while (host.endsWith(".")) {
             host = host.substring(0, host.length() - 1);
         }
@@ -80,9 +83,15 @@ public class LlmEgressPolicy {
         }
         // DNS rebinding 防护：校验期解析一次 DNS 并固定结果，出网时用这个 IP 直连，
         // 避免「校验时公网 IP、连接时改指内网」的 DNS rebinding（TOCTOU）。
+        // 明文 HTTP 只允许本机或私网地址：公网地址必须走 HTTPS，避免密钥与问答内容明文传输。
         String pinnedIp = null;
         if (!properties.isAllowPrivate()) {
             pinnedIp = resolveAndValidate(host);
+            if (scheme.equals("http")) {
+                throw new EgressRejected("plain HTTP is only allowed for loopback or private addresses; use HTTPS");
+            }
+        } else if (scheme.equals("http")) {
+            requirePrivateHttpTarget(host);
         }
         String path = uri.getRawPath() == null || uri.getRawPath().isEmpty() ? "/" : uri.getRawPath();
         String netloc = host.contains(":") ? "[" + host + "]" : host;
@@ -105,6 +114,35 @@ public class LlmEgressPolicy {
             if (host.equals(suffix) || host.endsWith("." + suffix)) {
                 return true;
             }
+        }
+        return false;
+    }
+
+    private static void requirePrivateHttpTarget(String host) {
+        InetAddress[] addresses;
+        try {
+            addresses = InetAddress.getAllByName(host);
+        } catch (UnknownHostException ex) {
+            throw new EgressRejected("URL host does not resolve");
+        }
+        if (addresses.length == 0) {
+            throw new EgressRejected("URL host does not resolve");
+        }
+        for (InetAddress address : addresses) {
+            if (!isLoopbackOrPrivate(address)) {
+                throw new EgressRejected(
+                        "plain HTTP is only allowed for loopback or private addresses; use HTTPS");
+            }
+        }
+    }
+
+    private static boolean isLoopbackOrPrivate(InetAddress address) {
+        if (address.isLoopbackAddress() || address.isSiteLocalAddress()) {
+            return true;
+        }
+        if (address instanceof Inet6Address) {
+            byte[] bytes = address.getAddress();
+            return (bytes[0] & 0xfe) == 0xfc;
         }
         return false;
     }
