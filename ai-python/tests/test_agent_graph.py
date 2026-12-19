@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import asyncio
+
 import pytest
 
 from docqa_ai.agent.errors import DeadlineExceeded, PiiLeakError, PlannerProtocolError
@@ -301,8 +303,8 @@ async def test_round_budget_refusal_releases_the_experiment_reservation() -> Non
     assert snapshot.tokens_used == 0
 
 
-async def test_planner_failure_keeps_the_experiment_reservation() -> None:
-    """失败的外呼可能已经花钱：每轮预算回补到 0，全局账本却保留预订（② 的「只预订不回补」）。"""
+async def test_planner_failure_settles_the_experiment_reservation_at_zero() -> None:
+    """失败的外呼没有已知用量：按 0 结算，调用数留下而 token 预占必须退回。"""
 
     planner = ScriptedPlanner(PlannerOutputInvalid("bad"))
     experiment = InMemoryExperimentBudgetStore(10, 100_000)
@@ -310,7 +312,48 @@ async def test_planner_failure_keeps_the_experiment_reservation() -> None:
         await graph(planner, experiment=experiment).run(context())
     snapshot = await experiment.snapshot()
     assert snapshot.calls_used == 1
-    assert snapshot.tokens_used > 0
+    assert snapshot.tokens_used == 0
+
+
+async def test_planner_exception_settles_the_experiment_reservation() -> None:
+    """模型异常（非协议错误）也不能把全局额度的 token 预占留在账本里。"""
+
+    class FailingPlanner(ScriptedPlanner):
+        async def plan(self, plan_context: PlanContext, timeout_s: float) -> PlannerOutput:
+            self.calls.append(plan_context)
+            raise RuntimeError("provider down")
+
+    planner = FailingPlanner()
+    experiment = InMemoryExperimentBudgetStore(10, 100_000)
+    with pytest.raises(RuntimeError, match="provider down"):
+        await graph(planner, experiment=experiment).run(context())
+    snapshot = await experiment.snapshot()
+    assert snapshot.calls_used == 1
+    assert snapshot.tokens_used == 0
+
+
+async def test_planner_cancellation_settles_the_experiment_reservation_and_reraises() -> None:
+    """取消异常必须结算后原样抛出，调用计数和 token 预占都不能残留。"""
+
+    started = asyncio.Event()
+
+    class HangingPlanner(ScriptedPlanner):
+        async def plan(self, plan_context: PlanContext, timeout_s: float) -> PlannerOutput:
+            self.calls.append(plan_context)
+            started.set()
+            await asyncio.sleep(10)
+            return PlannerOutput(kind="final", answer="must not finish")
+
+    planner = HangingPlanner()
+    experiment = InMemoryExperimentBudgetStore(10, 100_000)
+    task = asyncio.create_task(graph(planner, experiment=experiment).run(context()))
+    await started.wait()
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    snapshot = await experiment.snapshot()
+    assert snapshot.calls_used == 1
+    assert snapshot.tokens_used == 0
 
 
 def test_prompt_advertises_tool_specs_and_escapes_untrusted_text() -> None:
