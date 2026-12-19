@@ -76,6 +76,32 @@ LOGGER = logging.getLogger(__name__)
 
 _MEMORY_ACK = "已记住这条信息，后续问答会把它作为参考；它不会改变工具与引用规则。"
 _MEMORY_EMPTY = "记忆内容为空，未写入。请在「记住：」之后补充要记忆的事实。"
+# 取消后等待图任务收口的超时：图任务被取消后仍应向调用方归还检查点锁与响应体。
+_STREAM_CANCEL_TIMEOUT_S = 1.0
+
+
+def _consume_task_result(task: asyncio.Task[object]) -> None:
+    """取走后台任务终态，避免取消/失败路径产生 "exception was never retrieved" 噪音。"""
+
+    with contextlib.suppress(asyncio.CancelledError, Exception):
+        task.result()
+
+
+async def _cancel_graph_task(task: asyncio.Task[object] | None) -> None:
+    """取消流式图任务并带超时等待收口；超时也不阻塞锁释放。"""
+
+    if task is None:
+        return
+    task.cancel()
+    done, _ = await asyncio.wait({task}, timeout=_STREAM_CANCEL_TIMEOUT_S)
+    if task in done:
+        _consume_task_result(task)
+        return
+    LOGGER.warning(
+        "Agent stream graph task did not stop within %.2fs after cancellation",
+        _STREAM_CANCEL_TIMEOUT_S,
+    )
+    task.add_done_callback(_consume_task_result)
 
 
 @dataclass(frozen=True)
@@ -543,6 +569,8 @@ class AgentAskService:
                 planner=self._planner,
                 model=getattr(self._planner, "model", self._settings.llm_model),
                 provider=self._settings.llm_provider,
+                base_url=self._settings.llm_base_url,
+                api_key=self._settings.llm_api_key.get_secret_value(),
             )
         return await self._planner_resolver.resolve(request.tenant_id)
 
@@ -774,6 +802,7 @@ class AgentAskService:
                 port = self._build_graph(request, deadline, prepared, answer_sink=sink)
 
                 async def runner() -> GraphOutput:
+                    cancelled = False
                     try:
                         with self._tracer.start_as_current_span("agent.graph") as span:
                             span.set_attribute("tenant.id", str(request.tenant_id))
@@ -791,10 +820,22 @@ class AgentAskService:
                             )
                             span.set_attribute("agent.budget_exhausted", result.budget_exhausted)
                             return result
+                    except asyncio.CancelledError:
+                        cancelled = True
+                        raise
                     finally:
-                        # 生产者结束信号也走背压；被取消时 CancelledError 由任务自身收口。
-                        with contextlib.suppress(asyncio.CancelledError):
-                            await put("end", None)
+                        if cancelled:
+                            # 消费者已离开：绝不能在可能已满的队列上阻塞写入，否则
+                            # CancelledError 无法收口，检查点锁和指标记录永远执行不到。
+                            try:
+                                queue.put_nowait(("end", None))
+                                depth.observe_depth(queue.qsize())
+                            except asyncio.QueueFull:
+                                pass
+                        else:
+                            # 正常结束/上游失败仍需投递结束信号；消费者还在，背压会自行解除。
+                            with contextlib.suppress(asyncio.CancelledError):
+                                await put("end", None)
 
                 graph_task = asyncio.create_task(runner())
                 while True:
@@ -823,18 +864,13 @@ class AgentAskService:
             )
             yield AskStreamEvent(kind="done", response=response)
         except asyncio.CancelledError:
-            if graph_task is not None:
-                graph_task.cancel()
-                # C-8：取消后必须 await 收口，否则取消点抛出的异常会变成
-                # "exception was never retrieved" 噪音，且幽灵任务继续占用事件循环。
-                with contextlib.suppress(asyncio.CancelledError, Exception):
-                    await graph_task
+            # C-8：取消后带超时 await 收口，否则取消点抛出的异常会变成
+            # "exception was never retrieved" 噪音，且幽灵任务继续占用事件循环；
+            # 超时上限保证 finally 里的检查点锁释放一定会执行。
+            await _cancel_graph_task(graph_task)
             raise
         except GeneratorExit:
-            if graph_task is not None:
-                graph_task.cancel()
-                with contextlib.suppress(asyncio.CancelledError, Exception):
-                    await graph_task
+            await _cancel_graph_task(graph_task)
             raise
         except AgentError:
             raise

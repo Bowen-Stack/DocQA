@@ -409,3 +409,35 @@ def test_checkpoint_dsn_falls_back_to_pg_dsn_and_summary_holds_no_dsn() -> None:
     assert summary["checkpoint_dsn_configured"] is True
     assert "postgresql://" not in str(summary)
     assert make_settings().redacted_summary()["checkpoint_enabled"] is False
+
+
+class _ManyDeltasPlanner:
+    async def plan(self, plan_context: PlanContext, timeout_s: float) -> PlannerOutput:
+        raise AssertionError("streaming graph must not call plan()")
+
+    async def astream(self, plan_context: PlanContext, timeout_s: float) -> AsyncIterator[PlannerStreamEvent]:
+        for _ in range(200):
+            yield PlannerStreamEvent(kind="delta", text="段")
+        yield PlannerStreamEvent(
+            kind="final",
+            output=PlannerOutput(kind="final", answer="段" * 200, token_in=1, token_out=1),
+        )
+
+
+async def test_stream_disconnect_with_full_queue_releases_checkpoint_lock() -> None:
+    import asyncio
+
+    redis = FakeRedis(decode_responses=True)
+    saver = InMemorySaver()
+    service = make_service(_ManyDeltasPlanner(), saver=saver, redis=redis)
+    gen = service.ask_stream(make_request())
+    first = await gen.__anext__()
+    assert first.kind == "delta"
+    assert await redis.exists(LOCK_KEY) == 1
+    before = len(asyncio.all_tasks())
+    # 队列已满、生产者阻塞在 put 上；关闭生成器必须快速收口并释放检查点锁。
+    await asyncio.wait_for(gen.aclose(), timeout=1.5)
+    await asyncio.sleep(0)
+    assert await redis.keys("agent:ckpt:*") == []
+    assert len(asyncio.all_tasks()) <= before
+    await redis.aclose()
