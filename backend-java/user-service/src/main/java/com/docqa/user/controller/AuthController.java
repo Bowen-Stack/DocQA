@@ -6,6 +6,7 @@ import com.docqa.user.dto.CurrentUserData;
 import com.docqa.user.dto.LoginRequest;
 import com.docqa.user.dto.LoginResponse;
 import com.docqa.user.dto.RegisterRequest;
+import com.docqa.user.dto.RegistrationModeData;
 import com.docqa.user.service.AccessTokenAuthenticator;
 import com.docqa.user.service.AuthService;
 import com.docqa.user.service.IssuedSession;
@@ -52,6 +53,11 @@ public class AuthController {
             @Valid @RequestBody LoginRequest request,
             HttpServletRequest httpRequest) {
         return sessionResponse(authService.login(request, clientIpResolver.resolve(httpRequest)), HttpStatus.OK);
+    }
+
+    @GetMapping("/registration-mode")
+    public ApiResponse<RegistrationModeData> registrationMode() {
+        return ApiResponse.ok(new RegistrationModeData(authService.registrationMode()));
     }
 
     @PostMapping("/register")

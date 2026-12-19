@@ -10,7 +10,7 @@
 
 本期设计 **9 张核心业务表**：`document`、`chunk`、`document_tag`、`document_tag_link`、`conversation`、`message`、`reminder`、`audit_event`、`agent_execution`。审计 outbox 复用 `agent_execution.audit_outbox`，解析 outbox 由 `document` 状态与对账重投实现，均不新增表。`document_tag` 与 `document_tag_link`（见 §2.14–§2.15）属文档域补全新增，只服务标签过滤与展示，不引入新的服务边界，仍由 `document-service` 独占读写。
 
-身份控制面另有 **3 张表**：`app_user`、`app_user_role`、`refresh_token`（见 §2.11–§2.13）。它们与业务表同库不同域，只有 `user-service` 读写；`password_hash` 与 `token_hash` 属于凭据材料，只允许作为摘要存在，任何 API 响应、日志和错误详情都不得外发。口令摘要用 BCrypt（成本因子 12），刷新令牌用不透明随机串并在库中只存 SHA-256 摘要。生产化时应把身份域拆到独立的 user schema 或外部 IdP，不能把用户凭据长期塞进文档业务库。
+身份控制面另有 **4 张表**：`app_user`、`app_user_role`、`refresh_token`（见 §2.11–§2.13）与 `invite_code`（见 §2.20）。它们与业务表同库不同域，只有 `user-service` 读写；`password_hash` 与 `token_hash` 属于凭据材料，只允许作为摘要存在，任何 API 响应、日志和错误详情都不得外发。口令摘要用 BCrypt（成本因子 12），刷新令牌用不透明随机串并在库中只存 SHA-256 摘要。生产化时应把身份域拆到独立的 user schema 或外部 IdP，不能把用户凭据长期塞进文档业务库。
 
 所有时间字段存 UTC，数据库会话统一 `time_zone = '+00:00'`。主键使用应用生成的 UUIDv7（`CHAR(36)`），便于分库前保持可排序和可幂等；数据库不做跨服务外键，只有同一服务内的强拥有关系使用外键。
 
@@ -992,6 +992,65 @@ CREATE TABLE model_connection (
 - **解密失败必须硬失败**。未知 keyId（旧主密钥已从 keyring 移除）或 AAD 不匹配时拒绝执行并报错，绝不静默退回离线抽取式：静默降级正是本次要消除的行为。
 - **轮换不自动重封装**。旧主密钥留在 `DOCQA_CRED_MASTER_KEY_PREVIOUS` 直到每条连接重新授权；未重新授权的连接仍用旧 keyId 解密，新写入一律用当前主密钥。
 - 本表允许 UPDATE 与 DELETE（与 §2.10 的追加写表不同），因为连接本身就是可修改、可删除的运营配置；删除连接即删除密文，不留副本。
+
+### 2.20 invite_code（邀请码注册凭证）
+
+DDL 的事实来源是 V16 迁移；下面的片段与迁移逐字一致（契约测试 `MigrationV16ContractTest` 对账），改表必须先改迁移，再同步本节。
+
+```sql
+CREATE TABLE invite_code (
+  id           CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  tenant_id    CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  code_hash    CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  code_prefix  CHAR(12) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  role         VARCHAR(16) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  max_uses     INT UNSIGNED NOT NULL,
+  used_count   INT UNSIGNED NOT NULL DEFAULT 0,
+  expires_at   DATETIME(3) NOT NULL,
+  created_by   CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  revoked      BOOLEAN NOT NULL DEFAULT FALSE,
+  revoked_at   DATETIME(3) NULL,
+  revoked_by   CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NULL,
+  created_at   DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  updated_at   DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3)
+                 ON UPDATE CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_invite_code_hash (code_hash),
+  KEY idx_invite_code_tenant_created (tenant_id, created_at, id),
+  CONSTRAINT fk_invite_code_tenant FOREIGN KEY (tenant_id)
+    REFERENCES tenant (id) ON DELETE CASCADE,
+  CONSTRAINT chk_invite_code_role CHECK (role IN ('USER', 'ADMIN')),
+  CONSTRAINT chk_invite_code_uses CHECK (
+    max_uses >= 1 AND max_uses <= 1000 AND used_count <= max_uses
+  ),
+  CONSTRAINT chk_invite_code_revoked CHECK (
+    (revoked = 0 AND revoked_at IS NULL AND revoked_by IS NULL)
+    OR (revoked = 1 AND revoked_at IS NOT NULL AND revoked_by IS NOT NULL)
+  )
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  COMMENT='邀请码注册凭证；只存 SHA-256 摘要与展示前缀，明文只在生成响应中出现一次';
+```
+
+| 字段 | 说明 |
+|---|---|
+| `id` | 邀请码主键，UUID；管理面按它吊销，响应与审计都不含明文邀请码 |
+| `tenant_id` | 所属租户；注册时账号直接归属该租户，且该租户仍须通过租户准入白名单与状态检查 |
+| `code_hash` | 明文邀请码的 SHA-256 摘要（64 位十六进制），全局唯一；明文只在生成响应中出现一次 |
+| `code_prefix` | 展示前缀（`INV-` 加 8 位随机字符）；列表只返回 `code_prefix + "********"`，不能反推完整邀请码 |
+| `role` | 注册成功后授予的角色：`USER` / `ADMIN`；`ADMIN` 邀请同时授予基础角色 `USER` |
+| `max_uses` | 最大使用次数（1–1000），由 CHECK 约束兜底 |
+| `used_count` | 已成功使用次数；注册时通过条件 UPDATE 原子递增，不能超过 `max_uses` |
+| `expires_at` | 过期时刻；注册消费要求 `expires_at > now` |
+| `created_by` | 生成邀请码的管理员 `userId`；不建外键，审计事实以 `audit_event.user_id` 为准 |
+| `revoked` / `revoked_at` / `revoked_by` | 吊销标记与操作留痕；三列由 CHECK 约束强制同生同死 |
+| `created_at` | 生成时间；管理列表按 `(created_at DESC, id DESC)` keyset 分页 |
+
+设计要点：
+
+- **明文不落库**。邀请码是准入凭证，摘要即查表键；列表接口只回显打码前缀，审计 payload 只记录 `inviteCodeId` 与角色。
+- **原子消费**。`UPDATE … SET used_count = used_count + 1 WHERE tenant_id = ? AND code_hash = ? AND revoked = FALSE AND expires_at > ? AND used_count < max_uses` 在 InnoDB 行锁下保证并发抢最后一个名额只有一个事务成功。
+- **与建号同一事务**。名额扣减、写 `app_user` / `app_user_role`、写 `INVITE_CODE_USED` 审计在同一数据库事务内；建号失败（如用户名冲突）时名额随事务回滚。
+- **不设默认租户**。本表建立在 V10 租户地基之后，没有存量行需要归属；`tenant_id` 不设默认值，避免掩盖运行期漏传租户。
 
 ## 3. Redis Key 设计
 

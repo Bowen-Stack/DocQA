@@ -20,6 +20,7 @@ import com.docqa.common.web.GlobalExceptionHandler;
 import com.docqa.common.web.TraceIdFilter;
 import com.docqa.user.config.AuthProperties;
 import com.docqa.user.config.JwtProperties;
+import com.docqa.user.config.RegistrationProperties;
 import com.docqa.user.domain.AppUserRow;
 import com.docqa.user.domain.RefreshTokenStatus;
 import com.docqa.user.domain.TenantRecord;
@@ -35,6 +36,7 @@ import com.docqa.user.repository.UserRepository;
 import com.docqa.user.service.AccessTokenAuthenticator;
 import com.docqa.user.service.AuthService;
 import com.docqa.user.service.IdempotencyGuard;
+import com.docqa.user.service.InviteRegistrationService;
 import com.docqa.user.service.JwtService;
 import com.docqa.user.service.LoginRateLimiter;
 import com.docqa.user.service.MutableClock;
@@ -85,6 +87,8 @@ class AuthControllerTest {
             .findAndRegisterModules();
 
     private AuthProperties authProperties;
+    private RegistrationProperties registrationProperties;
+    private InviteRegistrationService inviteRegistrationService;
     private UserRepository userRepository;
     private RoleRepository roleRepository;
     private JwtService jwtService;
@@ -130,6 +134,8 @@ class AuthControllerTest {
         authProperties.setLoginFailureWindow(Duration.ofSeconds(60));
         authProperties.setRefreshTtl(Duration.ofDays(14));
         authProperties.setCookieSecure(false);
+        registrationProperties = new RegistrationProperties();
+        inviteRegistrationService = mock(InviteRegistrationService.class);
 
         JwtProperties jwtProperties = new JwtProperties();
         jwtProperties.setIssuer("test-issuer");
@@ -158,6 +164,8 @@ class AuthControllerTest {
                 passwordEncoder,
                 authProperties,
                 new TenantResolver(tenantRepository, authProperties),
+                registrationProperties,
+                inviteRegistrationService,
                 clock);
 
         mockMvc = MockMvcBuilders
@@ -413,6 +421,91 @@ class AuthControllerTest {
                                 + "\"tenantSlug\":\"ghost\"}"))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.code").value("USR-AUTH-001"));
+    }
+
+    @Test
+    void registrationModeEndpointIsPublicAndReturnsEffectiveMode() throws Exception {
+        mockMvc.perform(get("/api/v1/auth/registration-mode"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.mode").value("open"));
+
+        registrationProperties.setMode("invite");
+        mockMvc.perform(get("/api/v1/auth/registration-mode"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.mode").value("invite"));
+
+        registrationProperties.setMode(null);
+        authProperties.setSelfRegistrationEnabled(false);
+        mockMvc.perform(get("/api/v1/auth/registration-mode"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.mode").value("closed"));
+    }
+
+    @Test
+    void closedModeRejectsRegistrationWithTheLegacyMessage() throws Exception {
+        authProperties.setSelfRegistrationEnabled(true);
+        registrationProperties.setMode("closed");
+
+        mockMvc.perform(post("/api/v1/auth/register")
+                        .header("Idempotency-Key", IDEMPOTENCY_KEY)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(registerJson("new.user", "correct-horse-9")))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("USR-FORBIDDEN-001"))
+                .andExpect(jsonPath("$.detail").value("自助注册已关闭，请联系管理员建号。"));
+    }
+
+    @Test
+    void inviteModeMapsMissingInviteCodeToInviteError() throws Exception {
+        registrationProperties.setMode("invite");
+
+        mockMvc.perform(post("/api/v1/auth/register")
+                        .header("Idempotency-Key", IDEMPOTENCY_KEY)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(registerJson("new.user", "correct-horse-9")))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.code").value("USR-INVITE-001"))
+                .andExpect(jsonPath("$.detail").value("邀请码无效或已失效，请向管理员索取新的邀请码。"));
+    }
+
+    @Test
+    void inviteModeRegistersWithValidInviteCode() throws Exception {
+        registrationProperties.setMode("invite");
+        UUID inviteId = UUID.randomUUID();
+        when(inviteRegistrationService.resolveTenantId("INV-valid-code"))
+                .thenReturn(TenantContext.DEFAULT_TENANT_ID);
+        when(inviteRegistrationService.register(
+                "INV-valid-code", "new.user", "correct-horse-9", TenantContext.DEFAULT_TENANT_ID))
+                .thenReturn(new com.docqa.user.domain.InviteGrant(
+                        TenantContext.DEFAULT_TENANT_ID, USER_ID, UserRole.USER, inviteId));
+
+        MvcResult result = mockMvc.perform(post("/api/v1/auth/register")
+                        .header("Idempotency-Key", IDEMPOTENCY_KEY)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"username\":\"new.user\",\"password\":\"correct-horse-9\","
+                                + "\"inviteCode\":\"INV-valid-code\"}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.accessToken").isNotEmpty())
+                .andReturn();
+
+        assertThat(jwtService.verify(accessTokenOf(result)).userId()).isEqualTo(USER_ID);
+    }
+
+    @Test
+    void inviteModeMapsUnknownInviteCodeToInviteError() throws Exception {
+        registrationProperties.setMode("invite");
+        when(inviteRegistrationService.resolveTenantId("INV-bad"))
+                .thenThrow(new com.docqa.common.error.BusinessException(
+                        com.docqa.common.error.ErrorCode.USR_INVITE_001));
+
+        mockMvc.perform(post("/api/v1/auth/register")
+                        .header("Idempotency-Key", IDEMPOTENCY_KEY)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"username\":\"new.user\",\"password\":\"correct-horse-9\","
+                                + "\"inviteCode\":\"INV-bad\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("USR-INVITE-001"));
     }
 
     @Test

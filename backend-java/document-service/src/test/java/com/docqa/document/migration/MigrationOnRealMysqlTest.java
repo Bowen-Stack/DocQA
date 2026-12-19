@@ -169,17 +169,17 @@ class MigrationOnRealMysqlTest {
     }
 
     @Test
-    @DisplayName("V1→V15 在真库上全量执行，账本无失败记录")
+    @DisplayName("V1→V16 在真库上全量执行，账本无失败记录")
     void appliesAllMigrationsOnRealMysql() throws SQLException {
         assertThat(appliedMigrations)
-                .as("V1–V15 共 15 份脚本，执行数不等于 15 说明 Flyway 跳过了或重复执行了某些脚本")
-                .isEqualTo(15);
+                .as("V1–V16 共 16 份脚本，执行数不等于 16 说明 Flyway 跳过了或重复执行了某些脚本")
+                .isEqualTo(16);
         assertThat(queryAsRoot("SELECT version FROM flyway_schema_history WHERE success = 0"))
                 .as("账本里出现 success=0 就是半迁移态，必须人工介入，绝不能被测试放过")
                 .isEmpty();
         assertThat(queryAsRoot("SELECT version FROM flyway_schema_history "
                 + "WHERE type = 'SQL' ORDER BY installed_rank"))
-                .containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15");
+                .containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16");
     }
 
     @Test
@@ -191,7 +191,7 @@ class MigrationOnRealMysqlTest {
         // 给默认值反而会掩盖运行期漏传 tenantId（见 modelConnectionConstraintsOnRealMysql）。
         assertThat(queryAsRoot("SELECT table_name FROM information_schema.columns "
                 + "WHERE table_schema = '" + DATABASE + "' AND column_name = 'tenant_id' "
-                + "AND table_name NOT IN ('vector_cleanup_task', 'model_connection') "
+                + "AND table_name NOT IN ('vector_cleanup_task', 'model_connection', 'invite_code') "
                 + "ORDER BY table_name"))
                 .containsExactlyInAnyOrderElementsOf(TENANT_TABLES);
 
@@ -329,6 +329,38 @@ class MigrationOnRealMysqlTest {
                 .as("V1–V9 的 7 个单列外键必须全部升级；漏一个就意味着一张表的 tenant_id 可以被写错")
                 .containsExactlyInAnyOrderElementsOf(COMPOSITE_FOREIGN_KEYS);
         assertThat(foreignKeys).doesNotContainAnyElementsOf(LEGACY_FOREIGN_KEYS);
+    }
+
+    @Test
+    @DisplayName("V16 邀请码表：tenant_id 显式写入，角色与使用次数 CHECK 约束在真库生效")
+    void inviteCodeConstraintsOnRealMysql() throws SQLException {
+        String tenantColumn = "WHERE table_schema = '" + DATABASE + "' AND table_name = 'invite_code' "
+                + "AND column_name = 'tenant_id'";
+        assertThat(single(queryAsRoot("SELECT column_default FROM information_schema.columns " + tenantColumn)))
+                .isNull();
+        assertThat(single(queryAsRoot("SELECT is_nullable FROM information_schema.columns " + tenantColumn)))
+                .isEqualTo("NO");
+
+        String id = "00000000-0000-0000-0000-000000001601";
+        String hash = "a".repeat(64);
+        executeAs(APP_USER, APP_PASSWORD,
+                "INSERT IGNORE INTO tenant (id, slug, name, tier, isolation, status, owner_user_id) VALUES ('"
+                        + DEFAULT_TENANT + "', 'default', 'Default Workspace', 'ENTERPRISE', 'SHARED', 'ACTIVE', NULL)");
+        executeAs(APP_USER, APP_PASSWORD,
+                "INSERT INTO invite_code (id, tenant_id, code_hash, code_prefix, role, max_uses, used_count, "
+                        + "expires_at, created_by) VALUES ('" + id + "', '" + DEFAULT_TENANT + "', '" + hash
+                        + "', 'INV-abcdefgh', 'USER', 1, 0, '2030-01-01 00:00:00', '"
+                        + "00000000-0000-0000-0000-000000000001')");
+        assertThatThrownBy(() -> executeAs(APP_USER, APP_PASSWORD,
+                "UPDATE invite_code SET used_count = 2 WHERE id = '" + id + "'"))
+                .hasMessageContaining("chk_invite_code_uses");
+        assertThatThrownBy(() -> executeAs(APP_USER, APP_PASSWORD,
+                "UPDATE invite_code SET role = 'ROOT' WHERE id = '" + id + "'"))
+                .hasMessageContaining("chk_invite_code_role");
+        assertThatThrownBy(() -> executeAs(APP_USER, APP_PASSWORD,
+                "UPDATE invite_code SET revoked = TRUE WHERE id = '" + id + "'"))
+                .hasMessageContaining("chk_invite_code_revoked");
+        executeAs(APP_USER, APP_PASSWORD, "DELETE FROM invite_code WHERE id = '" + id + "'");
     }
 
     @Test
@@ -555,7 +587,7 @@ class MigrationOnRealMysqlTest {
     private static void createAppAccount() throws SQLException {
         List<String> statements = new ArrayList<>();
         statements.add("CREATE USER '" + APP_USER + "'@'%' IDENTIFIED BY '" + APP_PASSWORD + "'");
-        for (String table : List.of("app_user", "app_user_role", "document", "chunk", "model_connection")) {
+        for (String table : List.of("app_user", "app_user_role", "document", "chunk", "model_connection", "invite_code")) {
             statements.add("GRANT SELECT, INSERT, UPDATE, DELETE ON `" + DATABASE + "`.`" + table
                     + "` TO '" + APP_USER + "'@'%'");
         }
