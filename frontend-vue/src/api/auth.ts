@@ -1,13 +1,20 @@
 import type { ChangePasswordRequest } from '../types/users';
-import type { CurrentUserData, LoginData } from '../types/api';
+import type { CurrentUserData, LoginData, RegisterRequest, RegistrationModeData } from '../types/api';
 import { get, post, postNoContent } from './http';
 
 export function login(username: string, password: string): Promise<LoginData> {
   return post<LoginData>('/auth/login', { username, password });
 }
 
-export function register(username: string, password: string): Promise<LoginData> {
-  return post<LoginData>('/auth/register', { username, password });
+export function fetchRegistrationMode(): Promise<RegistrationModeData> {
+  return get<RegistrationModeData>('/auth/registration-mode');
+}
+
+export function register(username: string, password: string, inviteCode?: string): Promise<LoginData> {
+  const body: RegisterRequest = inviteCode === undefined
+    ? { username, password }
+    : { username, password, inviteCode };
+  return post<LoginData>('/auth/register', body);
 }
 
 /** 刷新令牌只存在于 HttpOnly Cookie，前端不读取、也不参与构造请求体。 */

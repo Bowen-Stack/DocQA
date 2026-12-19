@@ -26,6 +26,8 @@ async function mountLoginWith(search: string) {
   await router.isReady();
   const replace = vi.spyOn(router, 'replace');
   const wrapper = mount(LoginView, { global: { plugins: [router] } });
+  await vi.waitFor(() => expect(wrapper.find('[data-registration-ready="true"]').exists()).toBe(true));
+  await flushPromises();
   return { wrapper, replace };
 }
 
@@ -195,6 +197,95 @@ describe('LoginView', () => {
     await vi.waitFor(() => expect(replace).toHaveBeenCalledWith('/'));
     await vi.waitFor(() => expect(useAuthStore().token).toBe(DEMO_TOKEN));
     expect(wrapper.find('[data-testid="login-notice"]').exists()).toBe(false);
+  });
+
+  it('hides the register entry when the server reports closed mode', async () => {
+    server.use(
+      mswHttp.get('/api/v1/auth/registration-mode', () => HttpResponse.json(envelope({ mode: 'closed' }))),
+    );
+    const { wrapper } = await mountLogin();
+
+    expect(wrapper.findAll('button.link').map((button) => button.text())).not.toContain('注册');
+    expect(wrapper.find('form').text()).not.toContain('还没有账号');
+  });
+
+  it('hides the register entry when the public config endpoint fails', async () => {
+    server.use(
+      mswHttp.get('/api/v1/auth/registration-mode', () =>
+        HttpResponse.json(problem({ status: 503, detail: '配置暂不可用。' }), { status: 503 }),
+      ),
+    );
+    const { wrapper } = await mountLogin();
+
+    expect(wrapper.findAll('button.link').map((button) => button.text())).not.toContain('注册');
+  });
+
+  it('requires an invite code in invite mode and submits it with the register request', async () => {
+    server.use(
+      mswHttp.get('/api/v1/auth/registration-mode', () => HttpResponse.json(envelope({ mode: 'invite' }))),
+      refreshHandler(),
+    );
+    let captured: Record<string, unknown> | null = null;
+    server.use(
+      mswHttp.post('/api/v1/auth/register', async ({ request }) => {
+        captured = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json(
+          envelope({ accessToken: DEMO_TOKEN, tokenType: 'Bearer', expiresIn: 900 }),
+          { status: 201 },
+        );
+      }),
+    );
+    const { wrapper, replace } = await mountLogin('/documents');
+    await switchToRegister(wrapper);
+
+    const inviteInput = wrapper.find('input[name="inviteCode"]');
+    expect(inviteInput.exists()).toBe(true);
+    expect(inviteInput.attributes('required')).toBeDefined();
+    expect(inviteInput.attributes('maxlength')).toBe('64');
+
+    await wrapper.find('input[name="username"]').setValue('invited.user');
+    await wrapper.find('input[name="password"]').setValue('goodpass123');
+    expect(wrapper.find('button[type="submit"]').attributes('disabled')).toBeDefined();
+
+    await inviteInput.setValue('  INV-valid-code  ');
+    expect(wrapper.find('button[type="submit"]').attributes('disabled')).toBeUndefined();
+    await wrapper.find('form').trigger('submit');
+    await flushPromises();
+
+    await vi.waitFor(() => expect(replace).toHaveBeenCalledWith('/documents'));
+    expect(captured).toEqual({
+      username: 'invited.user',
+      password: 'goodpass123',
+      inviteCode: 'INV-valid-code',
+    });
+  });
+
+  it('shows the backend invitation error detail in invite mode', async () => {
+    server.use(
+      mswHttp.get('/api/v1/auth/registration-mode', () => HttpResponse.json(envelope({ mode: 'invite' }))),
+      mswHttp.post('/api/v1/auth/register', () =>
+        HttpResponse.json(
+          problem({
+            status: 400,
+            code: 'USR-INVITE-001',
+            detail: '邀请码无效或已失效，请向管理员索取新的邀请码。',
+            instance: '/api/v1/auth/register',
+          }),
+          { status: 400, headers: { 'Content-Type': 'application/problem+json' } },
+        ),
+      ),
+    );
+    const { wrapper } = await mountLogin();
+    await switchToRegister(wrapper);
+    await wrapper.find('input[name="username"]').setValue('invited.user');
+    await wrapper.find('input[name="password"]').setValue('goodpass123');
+    await wrapper.find('input[name="inviteCode"]').setValue('INV-bad');
+    await wrapper.find('form').trigger('submit');
+    await flushPromises();
+
+    await vi.waitFor(() => expect(wrapper.find('[role="alert"]').exists()).toBe(true));
+    expect(wrapper.find('[role="alert"]').text()).toContain('邀请码无效或已失效，请向管理员索取新的邀请码。');
+    expect(useAuthStore().token).toBeNull();
   });
 
   it('trims the username on sign-in just like registration', async () => {
