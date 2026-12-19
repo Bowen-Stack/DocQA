@@ -51,6 +51,20 @@ class RocketMqAuditConsumerTest {
         org.mockito.Mockito.verify(handler).handle(any(), eq(TRACE_ID));
     }
 
+    @Test
+    void restoresTraceIdFromTraceparentBeforeTheLegacyProperty() {
+        String traceparentTraceId = "0af7651916cd43dd8448eb211c80319c";
+        MessageExt message = message();
+        when(message.getUserProperty("traceparent"))
+                .thenReturn("00-" + traceparentTraceId + "-b7ad6b7169203331-01");
+        when(handler.handle(any(), eq(traceparentTraceId))).thenReturn(ConsumeResult.ACK);
+
+        ConsumeConcurrentlyStatus status = consumer.consumeMessage(List.of(message), null);
+
+        assertThat(status).isEqualTo(ConsumeConcurrentlyStatus.CONSUME_SUCCESS);
+        org.mockito.Mockito.verify(handler).handle(any(), eq(traceparentTraceId));
+    }
+
     private MessageExt message() {
         MessageExt message = mock(MessageExt.class);
         when(message.getBody()).thenReturn(new byte[] {1});

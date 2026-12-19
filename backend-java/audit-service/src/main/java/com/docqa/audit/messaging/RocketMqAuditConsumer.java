@@ -1,6 +1,7 @@
 package com.docqa.audit.messaging;
 
 import com.docqa.audit.config.RocketMqProperties;
+import com.docqa.common.trace.TracePropagation;
 import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
 import java.util.List;
@@ -53,7 +54,12 @@ public class RocketMqAuditConsumer implements MessageListenerConcurrently {
             List<MessageExt> messages,
             ConsumeConcurrentlyContext context) {
         for (MessageExt message : messages) {
-            ConsumeResult result = handler.handle(message.getBody(), message.getUserProperty("traceId"));
+            String traceId = TracePropagation.extractTraceId(
+                    message.getUserProperty(TracePropagation.TRACEPARENT_HEADER));
+            if (traceId == null) {
+                traceId = message.getUserProperty("traceId");
+            }
+            ConsumeResult result = handler.handle(message.getBody(), traceId);
             if (result == ConsumeResult.RETRY) {
                 return ConsumeConcurrentlyStatus.RECONSUME_LATER;
             }
