@@ -104,6 +104,36 @@ class JwtAuthenticationFilterTest {
     }
 
     @Test
+    void rejectsInviteCodeAdminEndpointsForRegularUser() throws Exception {
+        when(jwtAuthenticator.authenticateIdentity("Bearer token")).thenReturn(identity("USER"));
+        MockHttpServletRequest request =
+                new MockHttpServletRequest("POST", "/api/v1/admin/invite-codes");
+        request.addHeader(HttpHeaders.AUTHORIZATION, "Bearer token");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        MockFilterChain chain = new MockFilterChain();
+
+        filter.doFilter(request, response, chain);
+
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
+        assertThat(response.getContentAsString()).contains("USR-FORBIDDEN-001");
+        assertThat(chain.getRequest()).isNull();
+    }
+
+    @Test
+    void allowsInviteCodeAdminEndpointsForTenantAdministrator() throws Exception {
+        when(jwtAuthenticator.authenticateIdentity("Bearer token")).thenReturn(identity("ADMIN"));
+        MockHttpServletRequest request =
+                new MockHttpServletRequest("POST", "/api/v1/admin/invite-codes");
+        request.addHeader(HttpHeaders.AUTHORIZATION, "Bearer token");
+        MockFilterChain chain = new MockFilterChain();
+
+        filter.doFilter(request, new MockHttpServletResponse(), chain);
+
+        assertThat(chain.getRequest()).isNotNull();
+        assertThat(request.getAttribute(JwtAuthenticationFilter.USER_ID_ATTRIBUTE)).isEqualTo(USER_ID);
+    }
+
+    @Test
     void rejectsGlobalControlsForTenantAdministrator() throws Exception {
         when(jwtAuthenticator.authenticateIdentity("Bearer token")).thenReturn(identity("ADMIN"));
         for (String method : new String[] {"GET", "PUT"}) {
