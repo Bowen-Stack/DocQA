@@ -79,7 +79,7 @@ public class JdbcRefreshTokenRepository implements RefreshTokenRepository {
         return jdbcTemplate.update("""
                         UPDATE refresh_token
                         SET status = 'REVOKED', updated_at = ?
-                        WHERE tenant_id = ? AND family_id = ? AND status = 'ACTIVE'
+                        WHERE tenant_id = ? AND family_id = ? AND status <> 'REVOKED'
                         """,
                 Timestamp.from(now), tenantId.toString(), familyId.toString());
     }

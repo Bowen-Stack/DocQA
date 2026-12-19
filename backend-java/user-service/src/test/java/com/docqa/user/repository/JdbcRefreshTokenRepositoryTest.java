@@ -102,7 +102,7 @@ class JdbcRefreshTokenRepositoryTest {
     }
 
     @Test
-    void revokeFamilyOnlyTouchesActiveRows() {
+    void revokeFamilyMarksEveryNonRevokedRowInTheFamily() {
         repository.revokeFamily(TenantContext.DEFAULT_TENANT_ID, FAMILY_ID, NOW);
 
         ArgumentCaptor<String> sqlCaptor = ArgumentCaptor.forClass(String.class);
@@ -110,7 +110,7 @@ class JdbcRefreshTokenRepositoryTest {
                 eq(TenantContext.DEFAULT_TENANT_ID.toString()), eq(FAMILY_ID.toString()));
         assertThat(sqlCaptor.getValue())
                 .contains("SET status = 'REVOKED'")
-                .contains("WHERE tenant_id = ? AND family_id = ? AND status = 'ACTIVE'");
+                .contains("WHERE tenant_id = ? AND family_id = ? AND status <> 'REVOKED'");
     }
 
     @Test

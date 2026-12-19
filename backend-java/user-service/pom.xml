@@ -86,6 +86,25 @@
             <version>${archunit.version}</version>
             <scope>test</scope>
         </dependency>
+        <!-- 刷新令牌轮换/复用的真库事务测试（DQ-R3-01）：内存仓储绕过事务，发现不了回滚问题。 -->
+        <dependency>
+            <groupId>org.testcontainers</groupId>
+            <artifactId>testcontainers</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <!-- Testcontainers 1.21.4 传递依赖 1.24.0；与 document-service / minio 已使用的 1.28.0 对齐，
+             只进测试类路径，避免离线门禁因旧版本未缓存而解析失败。 -->
+        <dependency>
+            <groupId>org.apache.commons</groupId>
+            <artifactId>commons-compress</artifactId>
+            <version>1.28.0</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.testcontainers</groupId>
+            <artifactId>mysql</artifactId>
+            <scope>test</scope>
+        </dependency>
     </dependencies>
 
     <build>
