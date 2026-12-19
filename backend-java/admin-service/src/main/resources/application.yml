@@ -34,6 +34,12 @@ management:
     health:
       probes:
         enabled: true
+      # 与其他服务保持一致：liveness 只看进程自身；readiness 纳入 db/redis，下游不可用时摘流
+      group:
+        liveness:
+          include: livenessState,ping
+        readiness:
+          include: readinessState,db,redis
 
 docqa:
   jwt:
