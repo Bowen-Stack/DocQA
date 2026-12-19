@@ -21,6 +21,7 @@ import com.docqa.agentgateway.domain.AgentExecution;
 import com.docqa.agentgateway.dto.AskData;
 import com.docqa.agentgateway.dto.AskRequest;
 import com.docqa.agentgateway.dto.AuthorizedDocument;
+import com.docqa.agentgateway.dto.ContentWarningData;
 import com.docqa.agentgateway.dto.PythonAskRequest;
 import com.docqa.agentgateway.dto.PythonAskResponse;
 import com.docqa.agentgateway.repository.AgentExecutionRepository;
@@ -213,6 +214,31 @@ class AskServiceStreamTest {
         verify(pythonAgentClient).openStream(captor.capture(), anyString());
         assertThat(captor.getValue().protocolVersion()).isEqualTo("1.1");
         assertThat(captor.getValue().tenantId()).isEqualTo(TENANT_ID);
+    }
+
+    @Test
+    void streamDonePayloadCarriesValidatedContentWarnings() throws Exception {
+        stubFreshStream();
+        when(pythonAgentClient.openStream(any(), anyString())).thenReturn(Flux.just(
+                event("delta", "{\"text\":\"片段\"}"),
+                event("done", "{\"anything\":true}")));
+        when(pythonAgentClient.parseStreamPayload(anyString())).thenReturn(response());
+        when(budgetStore.snapshot(anyString())).thenReturn(Optional.of(budget()));
+        ContentWarningData warning =
+                new ContentWarningData("STRONG", List.of(1), List.of("fixed_output"), "提示");
+        when(responseValidator.validate(any(), anyString(), any(), any(), anyList(), any()))
+                .thenReturn(new ValidatedAnswer(
+                        List.of(new com.docqa.agentgateway.dto.Citation(DOCUMENT_ID, 0, 0.9, "片段")),
+                        List.of(), "OK", false, List.of(warning)));
+
+        SseEmitter emitter = askStream();
+        CapturingHandler handler = attach(emitter);
+
+        assertThat(handler.completed).isTrue();
+        assertThat(handler.joinedSends())
+                .contains("event:done")
+                .contains("\"contentWarnings\":[{\"level\":\"STRONG\"")
+                .contains("\"citationIndexes\":[1]");
     }
 
     @Test
