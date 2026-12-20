@@ -162,3 +162,10 @@ export interface ModelPreset {
 export interface ModelPresetListData {
   items: ModelPreset[];
 }
+
+/** 契约 `CredentialRotationData`：主密钥轮换后重加密本租户凭据的计数。 */
+export interface CredentialRotationData {
+  scanned: number;
+  reencrypted: number;
+  alreadyCurrent: number;
+}

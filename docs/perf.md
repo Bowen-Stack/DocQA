@@ -38,12 +38,12 @@ PG 查询、embedding 网络往返与 rerank 调用。
 
 | 项 | 数值 | 口径 |
 |---|---|---|
-| Python 用例 | 1306 条（1290 passed / 16 skipped） | `env -u DASHSCOPE_API_KEY .venv/Scripts/python.exe -m pytest tests -q -o addopts="" -p no:cacheprovider`，退出码 0；跳过的是离线环境缺真 PG / Redis 的契约用例 |
-| Python 覆盖率 | 86.62%（行 + 分支） | 同上一次运行；`--cov-fail-under=75` 门禁 |
-| Python 静态检查 | ruff check + ruff format --check 均通过 | `.venv/Scripts/python.exe -m ruff check src tests`、`ruff format --check src tests` |
+| Python 用例 | 1340 条（1324 passed / 16 skipped） | `env -u DASHSCOPE_API_KEY .venv/Scripts/python.exe -m pytest tests -q -o addopts="" -p no:cacheprovider`，退出码 0；跳过的是离线环境缺真 PG / Redis 的契约用例 |
+| Python 覆盖率 | 86.70%（行 + 分支） | 同上一次运行；`--cov-fail-under=75` 门禁 |
+| Python 静态检查 | ruff check + ruff format --check 均通过（203 files） | `.venv/Scripts/python.exe -m ruff check src tests`、`ruff format --check src tests` |
 | Python 分模块门禁 | `ops/check_module_coverage.py` 按目录设分支覆盖率下限 | CI 在带 pgvector / Redis service container 的 runner 上运行 |
 | Java 用例 | 1152 passed | 上一轮记录；本轮未改 Java（Java 侧另有并行修复任务），`mvn -o test` 排除需 Docker 的真库用例 |
-| 前端单测 / 类型 / 规范 / 构建 | 54 files / 642 tests passed；typecheck、lint（0 error）、build 通过 | `npm run typecheck && npm run lint && npm run test && npm run build` |
+| 前端单测 / 类型 / 规范 / 构建 | 57 files / 652 tests passed；typecheck、lint（0 error）、build 通过 | `npm run typecheck && npm run lint && npm run test && npm run build` |
 | 前端 E2E | 2 passed（上一轮记录，本轮未重跑） | `npx playwright test`（Chromium）；Playwright 的全部 API 均为网络层 mock，不代表真实后端全链 E2E |
 
 CI 当前有 7 个 workflow 文件：`ci`、`config-guard`、`eval-nightly`、`release`、`sbom`、`security`、`version-policy`；其中 `ci.yml` 内是 Java / Python / Node 三个 job，不要把 job 数与 workflow 数混为一谈。

@@ -19,6 +19,8 @@ export interface ProblemDetail {
   code: string;
   traceId: string;
   errors?: FieldError[];
+  /** 数据面透传的上游模型错误类别；普通错误缺省或为 null。 */
+  upstreamErrorKind?: string | null;
 }
 
 export interface LoginRequest {

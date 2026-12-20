@@ -1,4 +1,4 @@
-import type { MemoryListData } from '../types/memories';
+import type { MemoryListData, UserMemoryListData } from '../types/memories';
 import { deleteNoContent, get } from './http';
 
 /**
@@ -21,4 +21,14 @@ export function listMemories(userId: string): Promise<MemoryListData> {
 /** 删除一条记忆，立即生效：下一次问答不再注入它；不存在或跨租户的 key 回 404。 */
 export function deleteMemory(userId: string, memoryKey: string): Promise<void> {
   return deleteNoContent(`${BASE}/${encodeURIComponent(memoryKey)}?userId=${encodeURIComponent(userId)}`);
+}
+
+/** 当前用户查看自己的长期记忆（契约 3.2.0 `listOwnMemories`）。 */
+export function listOwnMemories(): Promise<UserMemoryListData> {
+  return get<UserMemoryListData>('/memories');
+}
+
+/** 当前用户删除自己的一条记忆（契约 3.2.0 `deleteOwnMemory`）。 */
+export function deleteOwnMemory(memoryKey: string): Promise<void> {
+  return deleteNoContent(`/memories/${encodeURIComponent(memoryKey)}`);
 }

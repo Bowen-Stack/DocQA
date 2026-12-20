@@ -22,3 +22,15 @@ export interface MemoryItem {
 export interface MemoryListData {
   items: MemoryItem[];
 }
+
+/** 契约 `UserMemoryItem`（用户查看自己的记忆，GET /memories）。 */
+export interface UserMemoryItem {
+  key: string;
+  text: string;
+  createdAt: string | null;
+}
+
+/** 契约 `UserMemoryListData`。 */
+export interface UserMemoryListData {
+  items: UserMemoryItem[];
+}

@@ -1,6 +1,7 @@
 import type {
   AuthorizeModelConnectionRequest,
   CreateModelConnectionRequest,
+  CredentialRotationData,
   ModelConnection,
   ModelConnectionListData,
   ModelPresetListData,
@@ -76,4 +77,10 @@ export function updateModelConnectionActivation(
 /** 删除连接即删除其密文，不留副本；删掉的若是生效连接，数据面回退到 env 配置的 provider。 */
 export function deleteModelConnection(connectionId: string): Promise<void> {
   return deleteNoContent(`${BASE}/${encodeURIComponent(connectionId)}`);
+}
+
+
+/** 主密钥轮换后重新加密本租户凭据；只返回计数，不含任何密钥材料。 */
+export function reencryptModelConnectionCredentials(): Promise<CredentialRotationData> {
+  return post<CredentialRotationData>(`${BASE}/reencrypt`);
 }

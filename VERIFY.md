@@ -11,17 +11,17 @@ docs/02-design/performance-baseline.md 引用同一组数字。
 
 | 范围 | 命令 | 结果 |
 |---|---|---|
-| Python 全量测试 | `cd ai-python && env -u DASHSCOPE_API_KEY .venv/Scripts/python.exe -m pytest tests -q -o addopts="" -p no:cacheprovider` | **1290 passed, 16 skipped**（共 1306 条，约 27s；跳过的是离线环境缺真 PG / Redis 的契约用例） |
-| Python 覆盖率 | `env -u DASHSCOPE_API_KEY .venv/Scripts/python.exe -m pytest tests -q` | **86.62%**（行 + 分支，门槛 75%） |
-| Python 静态检查 | `.venv/Scripts/python.exe -m ruff check src tests && .venv/Scripts/python.exe -m ruff format --check src tests` | All checks passed；201 files already formatted |
+| Python 全量测试 | `cd ai-python && env -u DASHSCOPE_API_KEY .venv/Scripts/python.exe -m pytest tests -q -o addopts="" -p no:cacheprovider` | **1324 passed, 16 skipped**（共 1340 条，约 22s；跳过的是离线环境缺真 PG / Redis 的契约用例） |
+| Python 覆盖率 | `env -u DASHSCOPE_API_KEY .venv/Scripts/python.exe -m pytest tests -q` | **86.70%**（行 + 分支，门槛 75%） |
+| Python 静态检查 | `.venv/Scripts/python.exe -m ruff check src tests && .venv/Scripts/python.exe -m ruff format --check src tests` | All checks passed；203 files already formatted |
 | 离线评测 + 基线门禁 | `python -m docqa_ai.eval --suite all --check-baseline` | 通过（exit 0）：retrieval 21 题 R@1 0.7857 / R@5 1.0 / MRR 0.8889；agent 9/9；injection 4/4 |
 | 真模型检索评测（历史记录，本轮未重跑） | `python -m docqa_ai.eval.live --gate`（真 PG + text-embedding-v3 + gte-rerank-v2） | gate 通过；48 正例 + 8 负例：R@1 0.8229 / R@5 0.9792 / MRR 0.9340 / nDCG@5 0.9352，p50 399.7ms |
 | 56 题闭环回归（历史记录，本轮未重跑） | `python -m docqa_ai.eval.closed_loop --no-seed`（+ qwen-plus） | baseline：false_refusal 0/48，R@5 0.9792，full@5 46/48；闭环：false_refusal 0/48，full@5 47/48（multi_hop 5→6）；`decision keep=True, regressions=[]` |
 | 三臂对照（历史记录，本轮未重跑） | `python -m docqa_ai.eval.three_arm_eval` | R@5 0.9792 / 0.9896 / 0.9896；full@5 46 / 47 / 47；multi_hop full@5 5 / 6 / 6；false_refusal 0 / 0 / 0；`keep_langchain=True, regressions=[]` |
 | 夜间真模型评测（21 题小样本，历史记录） | `.github/workflows/eval-nightly.yml`（`eval --suite retrieval` + `eval.judge`） | R@1 0.929 / MRR 0.976 / faithfulness 均分 1.0；与 56 题集用途不同，见 §3 |
 | Java 全量测试（本轮未改 Java，沿用上次记录） | `cd backend-java && mvn -o test` | BUILD SUCCESS，1152 tests，0 failures / 0 errors / 0 skipped（2m21s；Java 侧另有并行修复任务） |
-| 前端类型 / 规范 / 单测 / 构建 | `cd frontend-vue && npm run typecheck && npm run lint && npm run test && npm run build` | 全部通过：**54 files / 642 tests passed**；lint 0 error；构建成功 |
-| 契约检查 | `node scripts/check_contract_single_source.py --registry scripts/contract_constraints.json` + 前端 `tests/contract-drift.spec.ts` | 通过（schemas=106，constraints=472，0 drift） |
+| 前端类型 / 规范 / 单测 / 构建 | `cd frontend-vue && npm run typecheck && npm run lint && npm run test && npm run build` | 全部通过：**57 files / 652 tests passed**；lint 0 error；构建成功 |
+| 契约检查 | `node scripts/check_contract_single_source.py --registry scripts/contract_constraints.json` + 前端 `tests/contract-drift.spec.ts` | 通过（schemas=125，constraints=555，0 drift） |
 | Docker Compose 全栈（上次记录，本轮未重跑） | `scripts/start-dev.ps1 -Containers -NoBuild` | 15 容器；应用层 9 容器全部 healthy，exit 0，约 2 分钟；workers 日志 `Worker consumer started` |
 
 **评测记录路径说明**：真模型评测的原始记录（`config.json` / `report.json` / `per_question.jsonl`）
@@ -50,6 +50,7 @@ docs/02-design/performance-baseline.md 引用同一组数字。
   并更新 `scripts/drill_slo_alerts.rules.yml` 的告警规则；用例见 `tests/test_business_metrics.py`。
 - **离线评测**：`--suite all` 新增 `injection` 套件（4 个第三轮提示注入场景，含 STRONG/WARN 告警级别），
   基线 `eval/baselines/injection.json` 为新增文件，已有 `agent.json` / `retrieval.json` 未改动。
+- **Java 网关对接补充**：引用增加可选 `pageNo` / `location`（由检索 metadata 的 `page_no` 与位置描述映射）；同步与流式响应增加 `rerankTokens`；模型调用失败区分 `AUTH_FAILED` / `INSUFFICIENT_QUOTA` / `RATE_LIMITED` / `MODEL_NOT_FOUND`，以 `AGT-MODEL-001..003` 与 ProblemDetail `upstreamErrorKind` 透传给网关（用户可见文案固定脱敏，不回显上游响应）；独立审批模式下仅需网关透传 `resumeApproved` 布尔值即可续跑。前端新增「审批」「重建」「用户数据」页面并在独立审批被拒时显示等待审批提示。
 - **前端与契约**：契约 3.2.0 新增删除会话/单条消息/注销账号接口、引用页码/位置与回答模型字段、
   模型探测失败细分枚举；前端补齐删除入口、拖放上传、解析阶段说明/取消/重试、默认全选已就绪文档、
   引用定位、HTTPS 策略、全局错误提示与焦点管理；契约镜像与新增组件测试全部通过。
@@ -69,8 +70,8 @@ docs/02-design/performance-baseline.md 引用同一组数字。
 
 ```powershell
 cd ai-python
-.venv\Scripts\python.exe -m pytest tests -q -o addopts="" -p no:cacheprovider   # 1290 passed, 16 skipped
-.venv\Scripts\python.exe -m pytest tests -q                                     # 覆盖率 86.62%（门槛 75%）
+.venv\Scripts\python.exe -m pytest tests -q -o addopts="" -p no:cacheprovider   # 1324 passed, 16 skipped
+.venv\Scripts\python.exe -m pytest tests -q                                     # 覆盖率 86.70%（门槛 75%）
 .venv\Scripts\python.exe -m docqa_ai.eval --suite all --check-baseline
 .venv\Scripts\python.exe -m ruff check src tests
 .venv\Scripts\python.exe -m ruff format --check src tests
@@ -78,7 +79,7 @@ cd ai-python
 cd ..\frontend-vue
 npm run typecheck
 npm run lint
-npm run test        # 642 passed
+npm run test        # 652 passed
 npm run build
 ```
 

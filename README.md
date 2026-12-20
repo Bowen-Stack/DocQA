@@ -32,9 +32,9 @@
 | 指标 | 数值 | 口径 |
 |---|---|---|
 | 检索两路并行 | 串行 61.8 ms → 并行 31.2 ms（p95 32.2 ms） | 两通道各 20 ms 桩延迟，30 次采样，`ai-python/benchmarks/bench_retrieval_parallel.py` |
-| Python 测试 / 覆盖率 | 1290 passed / 16 skipped（共 1306 条）；覆盖率 86.62% | 离线跑；需真 PG / Redis 的用例由 CI service container 跑；门槛 75% |
+| Python 测试 / 覆盖率 | 1324 passed / 16 skipped（共 1340 条）；覆盖率 86.70% | 离线跑；需真 PG / Redis 的用例由 CI service container 跑；门槛 75% |
 | Java 测试 | 1152 passed（上次记录；本轮未改 Java，Java 侧另有并行任务） | 离线跑，排除需 Docker 的真库迁移用例；模块门禁 0.50 |
-| 前端测试 | 54 files / 642 tests passed；typecheck / lint / build 通过 | `npm run typecheck && npm run lint && npm run test && npm run build` |
+| 前端测试 | 57 files / 652 tests passed；typecheck / lint / build 通过 | `npm run typecheck && npm run lint && npm run test && npm run build` |
 | 离线确定性基线 | retrieval 21 题 R@1 0.7857 / R@5 1.0 / MRR 0.8889；agent 9/9；injection 4/4 | `python -m docqa_ai.eval --suite all --check-baseline`（无网络无密钥） |
 | 引用溯源与拒答 | 8/8 无答案题拒答、0 误拒答、citation_support_rate 0.9787 | 56 题人工核验集真实模型 run（2026-12-18 记录，DashScope，原始产物未入库） |
 | 检索质量（同集） | R@1 0.8229、R@5 0.9792、MRR 0.9340、nDCG@5 0.9352 | 56 题 v2.1，2026-12-18 记录；执行口径见 `docs/02-design/eval-protocol.md` |
@@ -260,10 +260,10 @@ Docker 多阶段 + GHCR / GitHub Actions 三端门禁 + 真库契约测试。
 
 ```powershell
 cd ai-python
-.venv\Scripts\python.exe -m pytest tests -q -o addopts="" -p no:cacheprovider   # 预期：1290 passed, 16 skipped
+.venv\Scripts\python.exe -m pytest tests -q -o addopts="" -p no:cacheprovider   # 预期：1324 passed, 16 skipped
 ```
 
-带覆盖率跑全量：`.venv\Scripts\python.exe -m pytest tests -q`（门槛 75%，当前实测 86.62%）。
+带覆盖率跑全量：`.venv\Scripts\python.exe -m pytest tests -q`（门槛 75%，当前实测 86.70%）。
 离线评测：`python -m docqa_ai.eval --suite all --check-baseline`；真模型 56 题集回归需要配置 provider
 后运行 `python -m docqa_ai.eval.live` 等命令（见 [VERIFY.md](VERIFY.md)）。
 

@@ -4,6 +4,8 @@ import type { DocumentStatus, VectorConsistency } from '../types/documents';
 import type { BudgetStatus, ContentWarningCategory, MessageRole } from '../types/conversations';
 import type { AuditSeverity, UsageStatus } from '../types/admin';
 import type { UploadPhase } from '../stores/uploads';
+import type { ToolApprovalStatus } from '../types/approvals';
+import type { ReindexJobStatus } from '../types/reindex';
 
 export const STATUS_LABELS: Readonly<Record<DocumentStatus, string>> = {
   UPLOADED: '已上传',
@@ -215,3 +217,22 @@ export function formatRatio(value: number): string {
 export function formatPercent(value: number): string {
   return `${(value * 100).toFixed(1)}%`;
 }
+
+
+/** 契约 `ToolApprovalData.status` 的展示文案。 */
+export const APPROVAL_STATUS_LABELS: Readonly<Record<ToolApprovalStatus, string>> = {
+  PENDING: '待审批',
+  APPROVED: '已批准',
+  DENIED: '已拒绝',
+  CONSUMED: '已续跑消费',
+  EXPIRED: '已过期',
+};
+
+/** 契约 `ReindexJobData.status` 的展示文案。 */
+export const REINDEX_STATUS_LABELS: Readonly<Record<ReindexJobStatus, string>> = {
+  PENDING: '排队中',
+  RUNNING: '运行中',
+  COMPLETED: '已完成',
+  FAILED: '失败',
+  CANCELED: '已取消',
+};

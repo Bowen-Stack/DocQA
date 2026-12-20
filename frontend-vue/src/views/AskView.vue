@@ -368,27 +368,48 @@ onBeforeUnmount(() => {
           <p class="muted mono">
             {{ conversations.pendingApproval.approval.input }}
           </p>
-          <p class="ask__approval-risk">
-            批准将按以上参数执行该工具调用；拒绝会终止本轮执行。
-          </p>
-          <div class="ask__approval-actions">
-            <BaseButton
-              class="ask__approval-approve"
-              data-testid="approval-approve"
-              :disabled="conversations.submitting"
-              @click="conversations.resumeApproval(true)"
+          <template v-if="conversations.approvalRequiresDistinctApprover">
+            <p
+              class="muted"
+              data-testid="approval-waiting"
             >
-              批准并继续
-            </BaseButton>
-            <BaseButton
-              class="ask__approval-deny"
-              data-testid="approval-deny"
-              :disabled="conversations.submitting"
-              @click="conversations.resumeApproval(false)"
-            >
-              拒绝
-            </BaseButton>
-          </div>
+              等待审批：本次高风险工具调用需要管理员或被授权审批人处理，发起人不能自行批准。
+              审批通过后，点击下方按钮以同一问题继续执行；审批人可在「审批」页处理。
+            </p>
+            <div class="ask__approval-actions">
+              <BaseButton
+                class="ask__approval-approve"
+                data-testid="approval-continue"
+                :disabled="conversations.submitting"
+                @click="conversations.resumeApproval(true)"
+              >
+                {{ conversations.submitting ? '提交中…' : '继续执行（审批通过后）' }}
+              </BaseButton>
+            </div>
+          </template>
+          <template v-else>
+            <p class="ask__approval-risk">
+              批准将按以上参数执行该工具调用；拒绝会终止本轮执行。
+            </p>
+            <div class="ask__approval-actions">
+              <BaseButton
+                class="ask__approval-approve"
+                data-testid="approval-approve"
+                :disabled="conversations.submitting"
+                @click="conversations.resumeApproval(true)"
+              >
+                批准并继续
+              </BaseButton>
+              <BaseButton
+                class="ask__approval-deny"
+                data-testid="approval-deny"
+                :disabled="conversations.submitting"
+                @click="conversations.resumeApproval(false)"
+              >
+                拒绝
+              </BaseButton>
+            </div>
+          </template>
         </div>
         <EmptyState
           v-if="conversations.currentId === null"

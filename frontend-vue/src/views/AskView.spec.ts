@@ -507,6 +507,48 @@ describe('AskView', () => {
     expect(wrapper.find('[data-testid="approval-card"]').exists()).toBe(false);
   });
 
+  it('switches to a waiting-for-approval hint when self-approval is rejected by distinct approver mode', async () => {
+    let approved = false;
+    server.use(
+      mswHttp.post('/api/v1/conversations/:conversationId/ask', async ({ request }) => {
+        const body = (await request.json()) as Record<string, unknown>;
+        if (body.resumeApproved === true) {
+          if (!approved) {
+            return HttpResponse.json(
+              problem({ status: 403, code: 'AGT-APPROVAL-001', detail: '高风险工具需要由管理员或被授权的审批人批准。', instance: '/x' }),
+              { status: 403, headers: { 'Content-Type': 'application/problem+json' } },
+            );
+          }
+          return HttpResponse.json(envelope(askData()), { status: 201 });
+        }
+        return HttpResponse.json(
+          envelope(askData({ budgetStatus: 'PENDING_APPROVAL', pendingApproval: { tool: 'shell.exec', input: '{"cmd":"ls"}' } })),
+          { status: 201 },
+        );
+      }),
+    );
+    const { wrapper, store } = await mountView();
+    await openSession(wrapper);
+    await wrapper.findAll('.ask__docs input[type="checkbox"]')[0]?.setValue(true);
+    await wrapper.get('[data-testid="question"]').setValue('请执行清理');
+    await wrapper.get('[data-testid="submit"]').trigger('click');
+    await vi.waitFor(() => expect(store.pendingApproval).not.toBeNull());
+    await nextTick();
+    expect(wrapper.find('[data-testid="approval-approve"]').exists()).toBe(true);
+
+    await wrapper.get('[data-testid="approval-approve"]').trigger('click');
+    await vi.waitFor(() => expect(store.approvalRequiresDistinctApprover).toBe(true));
+    await nextTick();
+    expect(wrapper.find('[data-testid="approval-waiting"]').text()).toContain('等待审批');
+    expect(wrapper.find('[data-testid="approval-approve"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="approval-continue"]').exists()).toBe(true);
+
+    // 审批人批准后，发起人点「继续执行」即可用同一问题续跑。
+    approved = true;
+    await wrapper.get('[data-testid="approval-continue"]').trigger('click');
+    await vi.waitFor(() => expect(store.pendingApproval).toBeNull());
+  });
+
   it('shows the content warning bar, highlights the cited frame and locates it on click', async () => {
     askAnswers({
       citations: [citation(1), citation(2)],

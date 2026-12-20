@@ -29,6 +29,11 @@ const primaryNav: readonly NavItem[] = [
     label: '问答',
     paths: ['M3 3.5h10v6.2H7.2L4.2 12V9.7H3z', 'M5.6 6.2h4.8'],
   },
+  {
+    name: 'approvals',
+    label: '审批',
+    paths: ['M3.2 3.4h9.6v9.2H3.2z', 'M5.4 8.1l1.8 1.8 3.4-3.6'],
+  },
 ];
 
 const adminNav: readonly NavItem[] = [
@@ -41,6 +46,8 @@ const adminNav: readonly NavItem[] = [
   { name: 'admin-memories', label: '记忆', paths: ['M4.6 2.6h6.8v10.8L8 10.8l-3.4 2.6z', 'M6.4 5.4h3.2'] },
   { name: 'admin-users', label: '用户', paths: ['M6.2 3.4a2.2 2.2 0 1 0 0 4.4 2.2 2.2 0 0 0 0-4.4z', 'M2.8 13c.5-2.1 1.9-3.2 3.4-3.2s2.9 1.1 3.4 3.2', 'M10.6 4.2a1.8 1.8 0 1 1 0 3.6', 'M11.4 9.9c1.2.3 2 1.3 2.3 3.1'] },
   { name: 'admin-invite-codes', label: '邀请码', paths: ['M3.2 5.2h9.6v5.6H3.2z', 'M5 5.2V4.2a3 3 0 0 1 6 0v1', 'M8 7.6v1.6'] },
+  { name: 'admin-reindex', label: '重建', paths: ['M3 8a5 5 0 0 1 8.5-3.5', 'M13 8a5 5 0 0 1-8.5 3.5', 'M11.5 2.5v2.2H9.3', 'M4.5 13.5v-2.2h2.2'] },
+  { name: 'admin-user-data', label: '用户数据', paths: ['M3.2 3.6h9.6v8.8H3.2z', 'M5.4 6.2h4.4', 'M5.4 8.4h4.4', 'M5.4 10.6h2.6'] },
 ];
 
 const accountNav: readonly NavItem[] = [

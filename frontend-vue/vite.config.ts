@@ -18,6 +18,8 @@ const BACKENDS: readonly Backend[] = [
   { context: '/api/v1/users', envName: 'VITE_PROXY_AUTH_URL', fallback: 'http://127.0.0.1:8081' },
   { context: '/api/v1/documents', envName: 'VITE_PROXY_DOCUMENT_URL', fallback: 'http://127.0.0.1:8082' },
   { context: '/api/v1/conversations', envName: 'VITE_PROXY_GATEWAY_URL', fallback: 'http://127.0.0.1:8080' },
+  { context: '/api/v1/approvals', envName: 'VITE_PROXY_GATEWAY_URL', fallback: 'http://127.0.0.1:8080' },
+  { context: '/api/v1/memories', envName: 'VITE_PROXY_GATEWAY_URL', fallback: 'http://127.0.0.1:8080' },
   { context: '/api/v1/admin', envName: 'VITE_PROXY_GATEWAY_URL', fallback: 'http://127.0.0.1:8080' },
 ];
 

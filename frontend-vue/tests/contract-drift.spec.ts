@@ -422,6 +422,8 @@ const TYPES = {
   modelConnections: 'src/types/modelConnections.ts',
   memories: 'src/types/memories.ts',
   users: 'src/types/users.ts',
+  approvals: 'src/types/approvals.ts',
+  reindex: 'src/types/reindex.ts',
 } as const;
 
 /** 前端声明镜像的对象 schema：契约名 ↔ TS 接口名。 */
@@ -495,6 +497,18 @@ const MIRRORED_OBJECTS: { schema: string; file: string; iface: string }[] = [
   // 契约 2.8.0 长期记忆管理面：读侧形态 → 列表体；管理面没有写请求。
   { schema: 'MemoryItem', file: TYPES.memories, iface: 'MemoryItem' },
   { schema: 'MemoryListData', file: TYPES.memories, iface: 'MemoryListData' },
+  // 契约 3.2.0：用户自己的记忆、独立审批、批量重建、用户用量与数据导出。
+  { schema: 'UserMemoryItem', file: TYPES.memories, iface: 'UserMemoryItem' },
+  { schema: 'UserMemoryListData', file: TYPES.memories, iface: 'UserMemoryListData' },
+  { schema: 'ToolApprovalDecisionRequest', file: TYPES.approvals, iface: 'ToolApprovalDecisionRequest' },
+  { schema: 'ToolApprovalData', file: TYPES.approvals, iface: 'ToolApprovalData' },
+  { schema: 'ToolApprovalListData', file: TYPES.approvals, iface: 'ToolApprovalListData' },
+  { schema: 'CredentialRotationData', file: TYPES.modelConnections, iface: 'CredentialRotationData' },
+  { schema: 'UserUsageSummary', file: TYPES.admin, iface: 'UserUsageSummary' },
+  { schema: 'UserDataExportData', file: TYPES.admin, iface: 'UserDataExportData' },
+  { schema: 'ReindexJobCreateRequest', file: TYPES.reindex, iface: 'ReindexJobCreateRequest' },
+  { schema: 'ReindexJobData', file: TYPES.reindex, iface: 'ReindexJobData' },
+  { schema: 'ReindexJobListData', file: TYPES.reindex, iface: 'ReindexJobListData' },
 ];
 
 const ENVELOPE_SCHEMAS = [
@@ -526,6 +540,14 @@ const ENVELOPE_SCHEMAS = [
   'InviteCodeEnvelope',
   'InviteCodeCreatedEnvelope',
   'InviteCodeListEnvelope',
+  'UserMemoryListEnvelope',
+  'ToolApprovalListEnvelope',
+  'ToolApprovalEnvelope',
+  'CredentialRotationEnvelope',
+  'UserUsageEnvelope',
+  'UserDataExportEnvelope',
+  'ReindexJobEnvelope',
+  'ReindexJobListEnvelope',
 ];
 
 /** 未镜像的契约 schema 必须在此显式列名并写原因；两边都没覆盖会让覆盖测试变红。 */
@@ -605,6 +627,20 @@ const MIRRORED_INLINE_ENUMS: {
     type: 'ProbeStatus',
     listConst: 'PROBE_STATUSES',
   },
+  {
+    schema: 'ToolApprovalData',
+    field: 'status',
+    file: TYPES.approvals,
+    type: 'ToolApprovalStatus',
+    listConst: 'TOOL_APPROVAL_STATUSES',
+  },
+  {
+    schema: 'UserUsageSummary',
+    field: 'bucket',
+    file: TYPES.admin,
+    type: 'UsageBucket',
+    listConst: null,
+  },
 ];
 
 /** 前端把契约的数值约束抄成常量，这里逐个回比。 */
@@ -654,6 +690,14 @@ const MIRRORED_CONSTRAINTS: { schema: string; field: string; keyword: string; fi
   // 长期记忆：文本上限与问答 question 同源；条数上限就是数据面每用户淘汰阈值。
   { schema: 'MemoryItem', field: 'text', keyword: 'maxLength', file: TYPES.memories, constName: 'MEMORY_TEXT_MAX_LENGTH' },
   { schema: 'MemoryListData', field: 'items', keyword: 'maxItems', file: TYPES.memories, constName: 'MEMORY_FACTS_MAX' },
+  { schema: 'UserMemoryItem', field: 'text', keyword: 'maxLength', file: TYPES.memories, constName: 'MEMORY_TEXT_MAX_LENGTH' },
+  { schema: 'UserMemoryListData', field: 'items', keyword: 'maxItems', file: TYPES.memories, constName: 'MEMORY_FACTS_MAX' },
+  { schema: 'ToolApprovalListData', field: 'items', keyword: 'maxItems', file: TYPES.approvals, constName: 'TOOL_APPROVAL_LIST_LIMIT_MAX' },
+  { schema: 'ToolApprovalListData', field: 'limit', keyword: 'maximum', file: TYPES.approvals, constName: 'TOOL_APPROVAL_LIST_LIMIT_MAX' },
+  { schema: 'ReindexJobCreateRequest', field: 'documentIds', keyword: 'maxItems', file: TYPES.reindex, constName: 'REINDEX_JOB_DOCUMENT_IDS_MAX' },
+  { schema: 'ReindexJobData', field: 'documentIds', keyword: 'maxItems', file: TYPES.reindex, constName: 'REINDEX_JOB_DOCUMENT_IDS_MAX' },
+  { schema: 'ReindexJobListData', field: 'items', keyword: 'maxItems', file: TYPES.reindex, constName: 'REINDEX_JOB_LIST_LIMIT_MAX' },
+  { schema: 'ReindexJobListData', field: 'limit', keyword: 'maximum', file: TYPES.reindex, constName: 'REINDEX_JOB_LIST_LIMIT_MAX' },
 ];
 
 /** 数组项级约束的镜像位置，缩进与字段级不同，因此单独成表。 */
@@ -857,8 +901,8 @@ describe('契约 ↔ 前端类型对账', () => {
 
     expect(unaccounted, `契约新增/改名的 schema 未经裁决：${unaccounted.join(', ')}`).toEqual([]);
     expect(stale, `前端镜像表里的 schema 在契约中已不存在：${stale.join(', ')}`).toEqual([]);
-    // 契约 v3.2.0 的 106 个 schema（3.1.0 的 105 个 + 注销账号 DeleteAccountRequest 1 个）。契约一旦增删，这一条先红，逼着来做一次裁决。
-    expect(SCHEMA_NAMES).toHaveLength(106);
+    // 契约 v3.2.0 的 125 个 schema（3.1.0 的 105 个 + 删除/审批/记忆/重建/用量导出 20 个）。契约一旦增删，这一条先红，逼着来做一次裁决。
+    expect(SCHEMA_NAMES).toHaveLength(125);
   });
 
   it('mirrors every object schema field-for-field', () => {
