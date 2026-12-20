@@ -288,6 +288,22 @@ def create_app(
             )
             app.state.agent_service = service
             app.state.redis_client = redis_client
+            if checkpointer is not None:
+                from docqa_ai.maintenance.checkpoint_cleanup import CheckpointCleanup
+
+                cleanup_provider = build_pg_provider(
+                    settings.checkpoint_dsn or settings.pg_dsn,
+                    settings.pg_connect_timeout_s,
+                    statement_timeout_ms=settings.pg_statement_timeout_ms,
+                )
+                cleanup = CheckpointCleanup(
+                    cleanup_provider,
+                    retention_hours=settings.checkpoint_retention_hours,
+                )
+                app.state.checkpoint_cleanup_provider = cleanup_provider
+                app.state.checkpoint_cleanup_task = asyncio.create_task(
+                    cleanup.run_forever(settings.checkpoint_cleanup_interval_seconds)
+                )
             if app.state.reindex_service is None and pg_provider is not None:
                 app.state.reindex_service = _build_reindex_service(settings, pg_provider, redis_client)
             # Redis 是运行期默认 nonce store；实例只建一次，故障降级也共享同一个
@@ -306,6 +322,14 @@ def create_app(
             reindex = getattr(app.state, "reindex_service", None)
             if reindex is not None and reindex is not reindex_service:
                 await reindex.aclose()
+            cleanup_task = getattr(app.state, "checkpoint_cleanup_task", None)
+            if cleanup_task is not None:
+                cleanup_task.cancel()
+                with contextlib.suppress(asyncio.CancelledError, Exception):
+                    await cleanup_task
+            cleanup_provider = getattr(app.state, "checkpoint_cleanup_provider", None)
+            if cleanup_provider is not None:
+                await cleanup_provider.aclose()
         redis_client = getattr(app.state, "redis_client", None)
         if redis_client is not None:
             await redis_client.aclose()
@@ -333,6 +357,8 @@ def create_app(
     app.state.meter_provider = meter_provider
     app.state.business_metrics = business
     app.state.reindex_service = reindex_service
+    app.state.checkpoint_cleanup_task = None
+    app.state.checkpoint_cleanup_provider = None
 
     if tracer_provider is not None:
         FastAPIInstrumentor.instrument_app(
