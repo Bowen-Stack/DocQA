@@ -79,6 +79,7 @@ class AgentState(TypedDict, total=False):
     # checkpoint 序列化只认 JSON 原语：存 dict 而不是 frozen dataclass，run 出口再重建。
     tool_executions: tuple[dict, ...]
     tool_signatures: tuple[str, ...]
+    executed_tools: tuple[tuple[str, str], ...]
     question_fingerprint: str
     # deadline 刻意不入 state：墙钟不该跨重启存活，续跑用新请求自己的 deadline。
 
@@ -170,6 +171,7 @@ class AgentGraph:
                     "tool_refused": False,
                     "tool_executions": (),
                     "tool_signatures": (),
+                    "executed_tools": (),
                     "question_fingerprint": question_fingerprint(context.question),
                 }
                 final = await self._graph.ainvoke(state, config)
@@ -233,6 +235,7 @@ class AgentGraph:
                 tuple(state.get("observations", ())),
                 self._max_observation_chars,
             ),
+            executed_tool_calls=tuple((str(name), str(argument)) for name, argument in state.get("executed_tools", ())),
         )
         prompt_text = build_user_prompt(context)
         gate = mask_text(prompt_text)
@@ -333,9 +336,11 @@ class AgentGraph:
                 raise PlannerProtocolError("planner requested a tool outside allowedTools")
             if _tool_signature(tool_name, output.tool_input) in tuple(state.get("tool_signatures", ())):
                 # 同一工具同一参数第二次出现：不再消耗工具额度，也不再空转一轮。
+                # 已有工具结果时直接以结果作答（尤其是审批续跑后的第二轮模型重复请求），
+                # 不把已经拿到的结果整段丢弃成兜底文案；只有完全没有结果时才返回循环兜底。
                 LOGGER.warning("Repeated tool call stopped: tool=%s round=%s", tool_name, round_number)
                 updates.update(
-                    answer=TOOL_LOOP_FALLBACK_ANSWER,
+                    answer=_answer_from_observations(tuple(state.get("observations", ()))),
                     citation_indexes=(),
                     budget_exhausted=False,
                     terminal=True,
@@ -476,16 +481,19 @@ class AgentGraph:
         )
         observations = tuple(state.get("observations", ())) + (observation,)
         signatures = tuple(state.get("tool_signatures", ()))
+        executed_tools = tuple(state.get("executed_tools", ()))
         if outcome != "rate_limited":
             # 限流拒绝不计入重复签名：RATE_LIMITED_OBSERVATION 告知"稍后重试"，
             # 若原参重试反而触发重复调用终止，语义自相矛盾。其余失败仍记录，防真死循环。
             signatures = signatures + (_tool_signature(tool_name, argument),)
+            executed_tools = executed_tools + ((tool_name, argument),)
         return {
             "observations": observations,
             "pending_tool": None,
             "tool_refused": False,
             "tool_executions": executions,
             "tool_signatures": signatures,
+            "executed_tools": executed_tools,
         }
 
     async def _allow_tool(self, tool_name: str) -> bool:
@@ -554,6 +562,17 @@ def question_fingerprint(masked_question: str) -> str:
     """续跑判等键：只对掩码后的问题取 sha256，原文不进 state 也不进日志。"""
 
     return hashlib.sha256(masked_question.encode("utf-8")).hexdigest()
+
+
+def _answer_from_observations(observations: Sequence[str]) -> str:
+    """重复工具调用时优先用已经拿到的观测作答，不丢弃已批准工具的执行结果。"""
+
+    if not observations:
+        return TOOL_LOOP_FALLBACK_ANSWER
+    latest = observations[-1].strip()
+    if not latest:
+        return TOOL_LOOP_FALLBACK_ANSWER
+    return f"根据工具结果：{latest[:600]}"
 
 
 def _tool_signature(name: str, argument: str) -> str:

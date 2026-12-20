@@ -60,7 +60,8 @@ SYSTEM_PROMPT = """你是智能学习助手的问答 Agent。规则：
 6. 需要工具时：{"action":"tool","tool":"<工具名>","input":"<参数>"}
    工具名与参数格式见 <tools>；source=mcp 的工具 input 必须是 JSON 对象字符串。
    只允许使用本次请求 allowed_tools 中的工具；不需要工具时不要返回 tool。
-   不要用相同参数重复调用同一个工具。
+   不要用相同参数重复调用同一个工具；<observations> 中是已执行工具（含已获批的审批工具）返回的结果，
+   若其中已有结果，请直接据此作答，不要再次请求同一个工具。
 """
 
 
@@ -71,7 +72,8 @@ SYSTEM_PROMPT_NATIVE = """你是智能学习助手的问答 Agent。规则：
 3. 回答不超过 8000 字，不包含手机号、身份证号、邮箱等个人信息。
 4. 需要工具时通过本请求提供的 function tools 发起调用（工具名与参数见函数定义）；
    只允许使用本次请求 allowed_tools 中的工具；不需要工具时不要调用；
-   不要用相同参数重复调用同一个工具。
+   不要用相同参数重复调用同一个工具；<observations> 中是已执行工具（含已获批的审批工具）返回的结果，
+   若其中已有结果，请直接据此作答，不要再次请求同一个工具。
 5. 结束回答时在回复正文只输出一个 JSON 对象（不要 Markdown 代码块）：
    {"action":"final","answer":"...","citations":[0,2]}
    citations 是 <context> 中方块的序号，最多 __MAX_CITATIONS__ 个；没有引用时返回空数组。
@@ -142,6 +144,9 @@ class PlanContext:
     model: str
     tool_specs: tuple[ToolSpec, ...] = ()
     memory_notes: tuple[str, ...] = ()
+    # 已经执行完成的工具调用（名称、参数）；用于在下一轮 prompt 中明确告诉模型这些结果已经可用，
+    # 尤其是高风险工具经人工审批续跑后的第二轮，避免模型重复请求同一工具。
+    executed_tool_calls: tuple[tuple[str, str], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -220,7 +225,18 @@ def build_user_prompt(context: PlanContext) -> str:
         parts.append("<context>\n(no authorized context retrieved)\n</context>")
     if context.observations:
         observations = "\n".join(_escape_observation(item) for item in context.observations)
-        parts.append("<observations>\n" + observations + "\n</observations>")
+        if context.executed_tool_calls:
+            calls = "\n".join(
+                f"- {_escape_untrusted(name)}({_escape_untrusted(argument)})"
+                for name, argument in context.executed_tool_calls
+            )
+            guidance = "以下工具调用已获批或已执行完成，请直接根据结果作答，不要再次调用相同工具或相同参数：\n" + calls
+        elif context.round_number > 1:
+            guidance = "以下为已执行工具返回的结果，请直接根据结果作答，不要再次调用相同工具或相同参数。"
+        else:
+            guidance = ""
+        prefix = f"{guidance}\n" if guidance else ""
+        parts.append("<observations>\n" + prefix + observations + "\n</observations>")
     if context.tool_specs:
         tools = "\n".join(
             f"- {spec.name} (source={spec.source}): "

@@ -296,7 +296,8 @@ public class AskService {
             quotaCharge = QuotaCharge.reserved();
 
             PiiMaskingResult masked = piiMasker.mask(question);
-            List<QaCacheService.PythonHistoryMessageMask> history = loadHistory(tenantId, conversationId);
+            List<QaCacheService.PythonHistoryMessageMask> history = loadHistory(
+                    tenantId, conversationId, Boolean.TRUE.equals(effectiveResumeApproved), question);
             Optional<CachedAnswer> usable = qaCacheService
                     .find(tenantId, userId, documents, history, masked.masked())
                     .filter(AskService.this::isUsable);
@@ -923,9 +924,13 @@ public class AskService {
                 resumeApproved);
     }
 
-    private List<QaCacheService.PythonHistoryMessageMask> loadHistory(UUID tenantId, UUID conversationId) {
+    private List<QaCacheService.PythonHistoryMessageMask> loadHistory(
+            UUID tenantId, UUID conversationId, boolean resumingApproval, String question) {
         List<StoredMessage> messages = messageRepository.findRecent(
                 tenantId, conversationId, agentProperties.getHistoryLimit());
+        if (resumingApproval) {
+            messages = withoutSuspendedApprovalTurn(messages, question);
+        }
         List<QaCacheService.PythonHistoryMessageMask> newestFirst = new ArrayList<>();
         int remaining = agentProperties.getHistoryMaxChars();
         for (int index = messages.size() - 1; index >= 0; index--) {
@@ -948,6 +953,41 @@ public class AskService {
         }
         Collections.reverse(newestFirst);
         return newestFirst;
+    }
+
+    /**
+     * 审批续跑请求会重复提交挂起时的同一个问题；挂起轮写入的 USER 问题与「等待人工审批」
+     * ASSISTANT 消息只是挂起/续跑协议的产物，不是真实历史。把它们带进数据面会让模型看到
+     * 上一轮仍在等待审批的假象（且问题重复），容易在第二轮再次请求已获批执行的同一个工具。
+     * 只移除紧邻结尾、问题一致且 metadata 明确带 pendingApproval 的那一轮；其他情形保持原样。
+     */
+    private List<StoredMessage> withoutSuspendedApprovalTurn(List<StoredMessage> messages, String question) {
+        if (messages.size() < 2) {
+            return messages;
+        }
+        int lastIndex = messages.size() - 1;
+        StoredMessage assistant = messages.get(lastIndex);
+        StoredMessage user = messages.get(lastIndex - 1);
+        if (!"ASSISTANT".equals(assistant.role())
+                || !"USER".equals(user.role())
+                || !user.content().trim().equals(question.trim())
+                || !isPendingApprovalMessage(assistant)) {
+            return messages;
+        }
+        return messages.subList(0, lastIndex - 1);
+    }
+
+    private boolean isPendingApprovalMessage(StoredMessage message) {
+        String metadata = message.metadataJson();
+        if (metadata == null || metadata.isBlank()) {
+            return false;
+        }
+        try {
+            JsonNode pending = objectMapper.readTree(metadata).path("askData").path("pendingApproval");
+            return !pending.isMissingNode() && !pending.isNull();
+        } catch (JsonProcessingException ex) {
+            return false;
+        }
     }
 
     private String validateQuestion(AskRequest request) {

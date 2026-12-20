@@ -8,7 +8,6 @@ from docqa_ai.agent.errors import DeadlineExceeded, PiiLeakError, PlannerProtoco
 from docqa_ai.agent.graph import (
     BUDGET_FALLBACK_ANSWER,
     RATE_LIMITED_OBSERVATION,
-    TOOL_LOOP_FALLBACK_ANSWER,
     AgentGraph,
     _bounded_observations,
 )
@@ -378,7 +377,7 @@ async def test_repeated_identical_tool_call_stops_without_consuming_tool_quota()
     )
     store = budget_store(max_rounds=3, max_tools=3)
     result = await graph(planner, store=store).run(context(allowed_tools=("calculator",), max_rounds=3))
-    assert result.answer == TOOL_LOOP_FALLBACK_ANSWER
+    assert result.answer == "根据工具结果：计算结果是 5"
     assert result.budget_exhausted is False
     assert result.citation_indexes == ()
     snapshot = await store.snapshot(TRACE_ID)
@@ -386,6 +385,10 @@ async def test_repeated_identical_tool_call_stops_without_consuming_tool_quota()
     assert snapshot.rounds_used == 2
     assert len(planner.calls) == 2
     assert result.tool_executions[0].source == "builtin"
+    assert planner.calls[1].executed_tool_calls == (("calculator", "2+3"),)
+    prompt = build_user_prompt(planner.calls[1])
+    assert "已获批或已执行完成" in prompt
+    assert "计算结果是 5" in prompt
 
 
 async def test_different_arguments_are_not_treated_as_a_loop() -> None:
