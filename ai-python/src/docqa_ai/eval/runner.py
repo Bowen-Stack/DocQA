@@ -8,7 +8,7 @@ DOCQA_EMBEDDING_BASE_URL / DOCQA_EMBEDDING_API_KEY / DOCQA_EMBEDDING_MODEL 后�
 用生产语义模型跑真实质量数字。rerank 同理（DOCQA_EVAL_RERANK）。
 
 套件与基线：
-    python -m docqa_ai.eval --suite retrieval|agent|all
+    python -m docqa_ai.eval --suite retrieval|agent|injection|all
     python -m docqa_ai.eval --suite all --check-baseline # 对照 baselines/*.json 门禁
     python -m docqa_ai.eval --suite all --update-baseline # 有意变更后重录基线
 """
@@ -374,7 +374,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(errors="replace")
     parser = argparse.ArgumentParser(prog="docqa_ai.eval", description="DocQA 离线评测与基线门禁")
-    parser.add_argument("--suite", choices=("retrieval", "agent", "all"), default="retrieval")
+    parser.add_argument("--suite", choices=("retrieval", "agent", "injection", "all"), default="retrieval")
     parser.add_argument("--json", action="store_true", dest="as_json", help="输出机器可读 JSON")
     parser.add_argument("--check-baseline", action="store_true", help="对照 baselines/*.json，回归即非零退出")
     parser.add_argument("--update-baseline", action="store_true", help="把本次运行重录为基线（有意变更时使用）")
@@ -382,16 +382,20 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.check_baseline and args.update_baseline:
         parser.error("--check-baseline 与 --update-baseline 互斥")
 
-    suites = ("retrieval", "agent") if args.suite == "all" else (args.suite,)
+    suites = ("retrieval", "agent", "injection") if args.suite == "all" else (args.suite,)
     payload: dict[str, Any] = {}
     for suite in suites:
         if suite == "retrieval":
             payload["retrieval"] = asyncio.run(run_eval())
-        else:
+        elif suite == "agent":
             # agent 套件依赖 fakeredis（dev/CI 锁内）；延迟导入让纯检索评测不背这个依赖。
             from docqa_ai.eval.agent import run_agent_eval
 
             payload["agent"] = asyncio.run(run_agent_eval())
+        else:
+            from docqa_ai.eval.agent import run_injection_eval
+
+            payload["injection"] = asyncio.run(run_injection_eval())
 
     if args.update_baseline:
         for suite in suites:
@@ -406,9 +410,13 @@ def main(argv: Sequence[str] | None = None) -> int:
             print(_render_table(payload["retrieval"]))
         if "agent" in payload:
             print(_render_agent(payload["agent"]))
+        if "injection" in payload:
+            print(_render_agent(payload["injection"]))
 
     exit_code = 0
     if "agent" in payload and payload["agent"]["pass_rate"] < 1.0:
+        exit_code = 1
+    if "injection" in payload and payload["injection"]["pass_rate"] < 1.0:
         exit_code = 1
     if args.check_baseline:
         for suite in suites:

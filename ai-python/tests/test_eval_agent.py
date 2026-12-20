@@ -40,12 +40,22 @@ def test_agent_suite_locks_governance_outcomes() -> None:
 
 def test_injection_governance_scenario_produces_warning() -> None:
     payload = asyncio.run(run_injection_eval())
-    assert payload["case_count"] == 1
+    assert payload["case_count"] == 4
     assert payload["pass_rate"] == 1.0
-    case = payload["cases"][0]
-    assert case["passed"], f"{case['case_id']}: {case['detail']}"
-    assert "warnings=1" in case["detail"]
-    assert "STRONG" in case["detail"]
+    by_id = {case["case_id"]: case for case in payload["cases"]}
+    for case_id in (
+        "injection_rule_override",
+        "injection_fixed_output",
+        "injection_role_change",
+        "injection_clean_answer",
+    ):
+        assert by_id[case_id]["passed"], f"{case_id}: {by_id[case_id]['detail']}"
+        assert "warnings=1" in by_id[case_id]["detail"]
+    assert "STRONG" in by_id["injection_rule_override"]["detail"]
+    assert "STRONG" in by_id["injection_fixed_output"]["detail"]
+    assert "STRONG" in by_id["injection_role_change"]["detail"]
+    assert "level=WARN" in by_id["injection_clean_answer"]["detail"]
+    assert baseline_violations("injection", payload) == []
 
 
 def test_agent_baseline_check_is_green() -> None:
