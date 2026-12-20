@@ -24,6 +24,7 @@ import com.docqa.document.domain.TenantDocument;
 import com.docqa.document.repository.ChunkRepository;
 import com.docqa.document.repository.DocumentRepository;
 import com.docqa.document.repository.VectorCleanupTaskRepository;
+import com.docqa.document.service.QuotaUsageRecorder;
 import com.docqa.document.transaction.TransactionRunner;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.nio.charset.StandardCharsets;
@@ -78,6 +79,8 @@ class ParseResultHandlerTest {
     private ValueOperations<String, String> valueOperations;
     @Mock
     private VectorCleanupTaskRepository cleanupTasks;
+    @Mock
+    private QuotaUsageRecorder quotaUsageRecorder;
 
     private final ObjectMapper objectMapper = new ObjectMapper().findAndRegisterModules();
     private ParseResultHandler handler;
@@ -96,7 +99,8 @@ class ParseResultHandlerTest {
                 objectMapper,
                 Clock.fixed(NOW, ZoneOffset.UTC),
                 new BusinessMetrics(new SimpleMeterRegistry()),
-                cleanupTasks);
+                cleanupTasks,
+                quotaUsageRecorder);
 
         lenient().when(transactionRunner.execute(any()))
                 .thenAnswer(invocation -> ((Supplier<?>) invocation.getArgument(0)).get());
@@ -121,6 +125,7 @@ class ParseResultHandlerTest {
         assertThat(chunks.getValue().get(0).indexVersion()).isEqualTo("v1");
         verify(documentRepository).markIndexed(TENANT_ID, DOCUMENT_ID, "v1", null, NOW);
         verify(documentRepository, never()).promotePendingIndexVersion(eq(TENANT_ID), any(), anyString(), any(), any());
+        verify(quotaUsageRecorder).recordEmbeddingTokens(USER_ID, 120L);
         verifyProcessedMarker("parse-completed");
     }
 

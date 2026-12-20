@@ -89,6 +89,12 @@ docqa:
     prompt-version: p1
     max-citations: 20
     low-confidence-threshold: 0.55
+    # 未配置 ai_quota 覆盖行的用户默认配额；可用 DOCQA_AGENT_DEFAULT_DAILY_QUESTION_LIMIT /
+    # DOCQA_AGENT_DEFAULT_DAILY_TOKEN_LIMIT / DOCQA_AGENT_AUXILIARY_TOKENS_COUNTED 覆盖。
+    default-daily-question-limit: 100
+    default-daily-token-limit: 500000
+    quota-reservation-tokens: 2000
+    auxiliary-tokens-counted: true
   python:
     base-url: ${DOCQA_PYTHON_BASE_URL:http://127.0.0.1:8000}
     connect-timeout: 2s

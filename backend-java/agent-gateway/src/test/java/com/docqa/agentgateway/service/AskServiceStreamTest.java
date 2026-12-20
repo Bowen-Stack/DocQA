@@ -208,7 +208,7 @@ class AskServiceStreamTest {
         order.verify(idempotencyStore).complete(
                 eq(USER_ID), eq(CONVERSATION_ID), eq(KEY), anyString(), any(), any());
         verify(conversationLock).unlock(eq(CONVERSATION_ID), anyString());
-        verify(quotaGuard).recordTokens(eq(USER_ID), eq(120L));
+        verify(quotaGuard).settle(eq(USER_ID), eq(120L), eq(0L));
         verify(agentStateStore).clear(anyString());
         ArgumentCaptor<PythonAskRequest> captor = ArgumentCaptor.forClass(PythonAskRequest.class);
         verify(pythonAgentClient).openStream(captor.capture(), anyString());
@@ -357,6 +357,27 @@ class AskServiceStreamTest {
         attach(emitter);
 
         verify(quotaGuard, never()).refund(any());
+        verify(quotaGuard).release(USER_ID);
+    }
+
+    @Test
+    void activeClientStopAfterDeltaKeepsTheQuotaAndReleasesOnlyTheReservation() throws Exception {
+        stubFreshStream();
+        Sinks.Many<ServerSentEvent<String>> stream = Sinks.many().unicast().onBackpressureBuffer();
+        when(pythonAgentClient.openStream(any(), anyString())).thenReturn(stream.asFlux());
+
+        SseEmitter emitter = askStream();
+        CapturingHandler handler = attach(emitter);
+        assertThat(stream.tryEmitNext(event("delta", "{\"text\":\"片段\"}"))).isEqualTo(Sinks.EmitResult.OK);
+        assertThat(StringUtils.countOccurrencesOf(handler.joinedSends(), "event:")).isEqualTo(2);
+
+        handler.runCompletion();
+        emitter.complete();
+
+        verify(quotaGuard, never()).refund(any());
+        verify(quotaGuard).release(USER_ID);
+        verify(quotaGuard, never()).settle(any(), org.mockito.ArgumentMatchers.anyLong(),
+                org.mockito.ArgumentMatchers.anyLong());
     }
 
     @Test
@@ -405,6 +426,7 @@ class AskServiceStreamTest {
         verify(conversationLock).unlock(eq(CONVERSATION_ID), anyString());
         verify(agentStateStore).clear(anyString());
         verify(quotaGuard, never()).refund(any());
+        verify(quotaGuard).release(USER_ID);
     }
 
     @Test

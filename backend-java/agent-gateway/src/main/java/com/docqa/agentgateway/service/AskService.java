@@ -375,7 +375,9 @@ public class AskService {
             PythonAskResponse response = pythonAgentClient.ask(pythonRequest, prepared.traceId());
             contentGenerated = true;
             prepared.quotaCharge().markContentGenerated();
-            quotaGuard.recordTokens(prepared.userId(), response.tokenUsed());
+            if (prepared.quotaCharge().claimSettlement()) {
+                quotaGuard.settle(prepared.userId(), response.tokenUsed(), response.rerankTokens());
+            }
             BudgetSnapshot budget = budgetStore.snapshot(prepared.traceId()).orElse(null);
             ValidatedAnswer validated = responseValidator.validate(
                     response, prepared.traceId(), prepared.userId(), prepared.conversationId(),
@@ -417,6 +419,9 @@ public class AskService {
             }
             throw new BusinessException(ErrorCode.COM_INTERNAL_001, "Agent execution failed", ex);
         } finally {
+            if (prepared.quotaCharge().claimRelease()) {
+                quotaGuard.release(prepared.userId());
+            }
             clearState(prepared.traceId());
         }
     }
@@ -667,7 +672,11 @@ public class AskService {
             });
         } catch (RuntimeException ex) {
             markIdempotencyFailed(prepared, ErrorCode.AGT_INTERNAL_001);
+            refundQuota(prepared);
             throw new BusinessException(ErrorCode.AGT_INTERNAL_001, "Unable to persist cached answer", ex);
+        }
+        if (prepared.quotaCharge().claimSettlement()) {
+            quotaGuard.settle(prepared.userId(), 0L, 0L);
         }
         completeIdempotency(prepared, result);
         return result;
@@ -1188,7 +1197,9 @@ public class AskService {
             boolean committed = false;
             try {
                 PythonAskResponse response = pythonAgentClient.parseStreamPayload(data);
-                quotaGuard.recordTokens(prepared.userId(), response.tokenUsed());
+                if (prepared.quotaCharge().claimSettlement()) {
+                    quotaGuard.settle(prepared.userId(), response.tokenUsed(), response.rerankTokens());
+                }
                 BudgetSnapshot budget = budgetStore.snapshot(prepared.traceId()).orElse(null);
                 ValidatedAnswer validated = responseValidator.validate(
                         response, prepared.traceId(), prepared.userId(), prepared.conversationId(),
@@ -1382,6 +1393,9 @@ public class AskService {
             Disposable subscription = upstream;
             if (subscription != null) {
                 subscription.dispose();
+            }
+            if (prepared.quotaCharge().claimRelease()) {
+                quotaGuard.release(prepared.userId());
             }
             clearState(prepared.traceId());
             if (prepared.lockHeld()) {

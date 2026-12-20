@@ -858,7 +858,7 @@ class AskServiceTest {
         service.ask(USER_ID, CONVERSATION_ID, KEY, new AskRequest(QUESTION, List.of(DOCUMENT_ID), null));
 
         verify(quotaGuard).reserve(USER_ID);
-        verify(quotaGuard, never()).recordTokens(any(), org.mockito.ArgumentMatchers.anyLong());
+        verify(quotaGuard).settle(USER_ID, 0L, 0L);
     }
 
     @Test
@@ -867,7 +867,7 @@ class AskServiceTest {
 
         service.ask(USER_ID, CONVERSATION_ID, KEY, new AskRequest(QUESTION, List.of(DOCUMENT_ID), null));
 
-        verify(quotaGuard).recordTokens(USER_ID, 120L);
+        verify(quotaGuard).settle(USER_ID, 120L, 0L);
     }
 
     @Test

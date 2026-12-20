@@ -47,6 +47,21 @@ public class AgentProperties {
     @DecimalMax("1.0")
     private double lowConfidenceThreshold = 0.55;
 
+    /** 未配置 ai_quota 覆盖行的用户默认日问答次数上限；null 表示不设默认上限。 */
+    @Min(0)
+    private Long defaultDailyQuestionLimit = 100L;
+
+    /** 未配置 ai_quota 覆盖行的用户默认日 token 上限；null 表示不设默认上限。 */
+    @Min(0)
+    private Long defaultDailyTokenLimit = 500_000L;
+
+    /** 每次问答准入时预占的 token 估算值，用于覆盖并发在途请求。 */
+    @Min(0)
+    private long quotaReservationTokens = 2_000L;
+
+    /** 是否把向量化（embedding）与重排（rerank）token 计入日 token 配额；无论开关如何都会记录。 */
+    private boolean auxiliaryTokensCounted = true;
+
     public Duration getRateLimitWindow() {
         return rateLimitWindow;
     }
@@ -157,5 +172,37 @@ public class AgentProperties {
 
     public void setLowConfidenceThreshold(double lowConfidenceThreshold) {
         this.lowConfidenceThreshold = lowConfidenceThreshold;
+    }
+
+    public Long getDefaultDailyQuestionLimit() {
+        return defaultDailyQuestionLimit;
+    }
+
+    public void setDefaultDailyQuestionLimit(Long defaultDailyQuestionLimit) {
+        this.defaultDailyQuestionLimit = defaultDailyQuestionLimit;
+    }
+
+    public Long getDefaultDailyTokenLimit() {
+        return defaultDailyTokenLimit;
+    }
+
+    public void setDefaultDailyTokenLimit(Long defaultDailyTokenLimit) {
+        this.defaultDailyTokenLimit = defaultDailyTokenLimit;
+    }
+
+    public long getQuotaReservationTokens() {
+        return quotaReservationTokens;
+    }
+
+    public void setQuotaReservationTokens(long quotaReservationTokens) {
+        this.quotaReservationTokens = quotaReservationTokens;
+    }
+
+    public boolean isAuxiliaryTokensCounted() {
+        return auxiliaryTokensCounted;
+    }
+
+    public void setAuxiliaryTokensCounted(boolean auxiliaryTokensCounted) {
+        this.auxiliaryTokensCounted = auxiliaryTokensCounted;
     }
 }

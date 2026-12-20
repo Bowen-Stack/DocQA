@@ -78,6 +78,9 @@ public class PythonResponseValidator {
         if (response.tokenUsed() < 0) {
             throw violation("tokenUsed is negative");
         }
+        if (response.rerankTokens() < 0) {
+            throw violation("rerankTokens is negative");
+        }
         if (response.toolCallsMade() < 0 || response.roundsUsed() < 0) {
             throw violation("agent usage counters are negative");
         }

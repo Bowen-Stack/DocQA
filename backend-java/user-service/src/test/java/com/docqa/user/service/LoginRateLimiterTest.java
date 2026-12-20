@@ -123,15 +123,41 @@ class LoginRateLimiterTest {
         assertThat(script.getValue().getScriptAsString()).contains("DEL");
     }
 
-    @Test
-    @SuppressWarnings({"unchecked", "rawtypes"})
-    void failsOpenWhenRedisIsUnavailable() {
+    private void failRedis() {
         doThrow(new QueryTimeoutException("redis down"))
                 .when(redisTemplate).execute(any(RedisScript.class), anyList());
+        doThrow(new QueryTimeoutException("redis down"))
+                .when(redisTemplate).execute(any(RedisScript.class), anyList(), anyString());
+    }
+
+    @Test
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    void fallsBackToLocalCounterWhenRedisIsUnavailable() {
+        failRedis();
 
         assertThat(limiter.check(USERNAME, IP).allowed()).isTrue();
-        limiter.recordFailure(USERNAME, IP); // 不应抛异常
+        for (int attempt = 0; attempt < 5; attempt++) {
+            limiter.recordFailure(USERNAME, IP);
+        }
+        assertThat(limiter.check(USERNAME, IP).allowed())
+                .as("缓存故障时不能直接放行：本地计数达到阈值后必须拒绝")
+                .isFalse();
         limiter.reset(USERNAME, IP);
+        assertThat(limiter.check(USERNAME, IP).allowed()).isTrue();
+    }
+
+    @Test
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    void localFallbackResetsWhenTheWindowRollsOver() {
+        failRedis();
+        for (int attempt = 0; attempt < 5; attempt++) {
+            limiter.recordFailure(USERNAME, IP);
+        }
+        assertThat(limiter.check(USERNAME, IP).allowed()).isFalse();
+
+        clock.advance(Duration.ofSeconds(60));
+
+        assertThat(limiter.check(USERNAME, IP).allowed()).isTrue();
     }
 
     @Test

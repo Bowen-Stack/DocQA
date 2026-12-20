@@ -4,13 +4,16 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.docqa.agentgateway.config.AgentProperties;
 import com.docqa.agentgateway.dto.AiQuota;
 import com.docqa.agentgateway.repository.AiQuotaRepository;
 import com.docqa.common.tenant.TenantContext;
@@ -41,6 +44,8 @@ class QuotaGuardTest {
     @Mock
     private QuotaUsageStore usageStore;
 
+    private final AgentProperties properties = new AgentProperties();
+
     @BeforeEach
     void setUp() {
         TenantContext.set(TENANT_ID);
@@ -52,31 +57,47 @@ class QuotaGuardTest {
     }
 
     @Test
-    void countsEveryQuestionEvenWithoutAnOverride() {
+    void appliesDefaultQuotasAndReservesTokensWhenNoOverrideExists() {
         when(quotaRepository.findByUserId(TENANT_ID, USER_ID)).thenReturn(Optional.empty());
-        when(usageStore.tryConsume(USER_ID, DAY, null, null)).thenReturn(true);
+        when(usageStore.tryReserve(USER_ID, DAY, 100L, 500_000L, 2_000L, true)).thenReturn(true);
         QuotaGuard guard = guardAt(NOW);
 
         guard.reserve(USER_ID);
 
-        verify(usageStore).tryConsume(USER_ID, DAY, null, null);
+        verify(usageStore).tryReserve(USER_ID, DAY, 100L, 500_000L, 2_000L, true);
+    }
+
+    @Test
+    void defaultQuotaAndReservationAndAuxiliarySwitchAreConfigurable() {
+        properties.setDefaultDailyQuestionLimit(7L);
+        properties.setDefaultDailyTokenLimit(null);
+        properties.setQuotaReservationTokens(123L);
+        properties.setAuxiliaryTokensCounted(false);
+        when(quotaRepository.findByUserId(TENANT_ID, USER_ID)).thenReturn(Optional.empty());
+        when(usageStore.tryReserve(USER_ID, DAY, 7L, null, 123L, false)).thenReturn(true);
+        QuotaGuard guard = guardAt(NOW);
+
+        guard.reserve(USER_ID);
+
+        verify(usageStore).tryReserve(USER_ID, DAY, 7L, null, 123L, false);
     }
 
     @Test
     void forwardsTheConfiguredLimitsToTheStore() {
         when(quotaRepository.findByUserId(TENANT_ID, USER_ID)).thenReturn(Optional.of(quota(30L, 60_000L)));
-        when(usageStore.tryConsume(USER_ID, DAY, 30L, 60_000L)).thenReturn(true);
+        when(usageStore.tryReserve(USER_ID, DAY, 30L, 60_000L, 2_000L, true)).thenReturn(true);
         QuotaGuard guard = guardAt(NOW);
 
         guard.reserve(USER_ID);
 
-        verify(usageStore).tryConsume(USER_ID, DAY, 30L, 60_000L);
+        verify(usageStore).tryReserve(USER_ID, DAY, 30L, 60_000L, 2_000L, true);
     }
 
     @Test
     void rejectsWithRetryAfterUntilTheNextUtcMidnight() {
         when(quotaRepository.findByUserId(TENANT_ID, USER_ID)).thenReturn(Optional.of(quota(1L, null)));
-        when(usageStore.tryConsume(USER_ID, DAY, 1L, null)).thenReturn(false);
+        when(usageStore.tryReserve(eq(USER_ID), eq(DAY), eq(1L), eq(null), anyLong(), anyBoolean()))
+                .thenReturn(false);
         QuotaGuard guard = guardAt(Instant.parse("2026-11-03T23:59:00Z"));
 
         assertThatThrownBy(() -> guard.reserve(USER_ID))
@@ -91,7 +112,7 @@ class QuotaGuardTest {
     @Test
     void readsTheQuotaOnEveryReservation() {
         when(quotaRepository.findByUserId(TENANT_ID, USER_ID)).thenReturn(Optional.empty());
-        when(usageStore.tryConsume(USER_ID, DAY, null, null)).thenReturn(true);
+        when(usageStore.tryReserve(USER_ID, DAY, 100L, 500_000L, 2_000L, true)).thenReturn(true);
         QuotaGuard guard = guardAt(NOW);
 
         guard.reserve(USER_ID);
@@ -101,52 +122,61 @@ class QuotaGuardTest {
     }
 
     @Test
-    void recordsTheActualTokenUsage() {
+    void settlesActualTokensAndRerankCost() {
         QuotaGuard guard = guardAt(NOW);
 
-        guard.recordTokens(USER_ID, 120L);
+        guard.settle(USER_ID, 120L, 40L);
 
-        verify(usageStore).addTokens(USER_ID, DAY, 120L);
+        verify(usageStore).settle(USER_ID, DAY, 2_000L, 120L, 40L);
     }
 
     @Test
-    void skipsNonPositiveTokenUsage() {
+    void settlementFailureDoesNotDiscardAnAlreadyProducedAnswer() {
+        doThrow(new IllegalStateException("redis down"))
+                .when(usageStore).settle(eq(USER_ID), eq(DAY), anyLong(), anyLong(), anyLong());
         QuotaGuard guard = guardAt(NOW);
 
-        guard.recordTokens(USER_ID, 0L);
-        guard.recordTokens(USER_ID, -5L);
-
-        verify(usageStore, never()).addTokens(any(), any(), anyLong());
+        assertThatCode(() -> guard.settle(USER_ID, 120L, 0L)).doesNotThrowAnyException();
     }
 
     @Test
-    void meteringFailuresDoNotDiscardAnAlreadyProducedAnswer() {
-        doThrow(new IllegalStateException("redis down")).when(usageStore).addTokens(any(), any(), anyLong());
+    void releaseFreesReservationWithoutRefundingTheQuestion() {
         QuotaGuard guard = guardAt(NOW);
 
-        assertThatCode(() -> guard.recordTokens(USER_ID, 120L)).doesNotThrowAnyException();
+        guard.release(USER_ID);
+
+        verify(usageStore).release(USER_ID, DAY, 2_000L, false);
     }
 
     @Test
-    void refundsTheReservedQuestionForTheSameUtcDay() {
+    void releaseFailureIsLoggedWithoutThrowing() {
+        doThrow(new IllegalStateException("redis down"))
+                .when(usageStore).release(USER_ID, DAY, 2_000L, false);
+        QuotaGuard guard = guardAt(NOW);
+
+        assertThatCode(() -> guard.release(USER_ID)).doesNotThrowAnyException();
+    }
+
+    @Test
+    void refundsTheReservedQuestionAndReleasesReservation() {
         QuotaGuard guard = guardAt(NOW);
 
         guard.refund(USER_ID);
 
-        verify(usageStore).refundQuestion(USER_ID, DAY);
+        verify(usageStore).release(USER_ID, DAY, 2_000L, true);
     }
 
     @Test
     void refundFailureIsLoggedWithoutMaskingTheOriginalError() {
         doThrow(new IllegalStateException("redis down"))
-                .when(usageStore).refundQuestion(USER_ID, DAY);
+                .when(usageStore).release(USER_ID, DAY, 2_000L, true);
         QuotaGuard guard = guardAt(NOW);
 
         assertThatCode(() -> guard.refund(USER_ID)).doesNotThrowAnyException();
     }
 
     private QuotaGuard guardAt(Instant instant) {
-        return new QuotaGuard(quotaRepository, usageStore, Clock.fixed(instant, ZoneOffset.UTC));
+        return new QuotaGuard(quotaRepository, usageStore, properties, Clock.fixed(instant, ZoneOffset.UTC));
     }
 
     private static AiQuota quota(Long questionLimit, Long tokenLimit) {

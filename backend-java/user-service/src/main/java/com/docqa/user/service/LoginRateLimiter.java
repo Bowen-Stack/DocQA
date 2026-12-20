@@ -22,8 +22,9 @@ import org.springframework.stereotype.Component;
  * 只写 SHA-256 前缀。INCR 与首次 PEXPIRE 放在同一段 Lua 里，避免 key 无 TTL 永久耗尽。
  *
  * <p>三个公开方法保持原签名不变（AuthService 调用点无需改动）：{@code check} 只读不计数，
- * {@code recordFailure} 在登录失败后 +1，{@code reset} 在成功后清零。Redis 抖动时
- * fail-open（放行并告警），与注册限流同口径——限流不可用不应让全站无法登录。
+ * {@code recordFailure} 在登录失败后 +1，{@code reset} 在成功后清零。Redis 不可用时不再
+ * 直接放行，而是降级到进程内固定窗口计数（DQ-12）：单实例仍能限制失败次数，多实例下每个
+ * 实例各有一份额度，比缓存故障期间完全不设防安全。
  */
 @Component
 public class LoginRateLimiter {
@@ -54,6 +55,7 @@ public class LoginRateLimiter {
     private final int maxFailures;
     private final long windowMillis;
     private final Clock clock;
+    private final LocalWindowCounter localFallback = new LocalWindowCounter();
 
     public LoginRateLimiter(StringRedisTemplate redisTemplate, AuthProperties properties, Clock clock) {
         if (properties.getMaxLoginFailures() < 1) {
@@ -82,8 +84,16 @@ public class LoginRateLimiter {
             return RateLimitDecision.reject(
                     Math.max(1, TimeUnit.MILLISECONDS.toSeconds(remainingMillis + 999)));
         } catch (DataAccessException ex) {
-            LOGGER.warn("Failing open on login rate limit check", ex);
-            return RateLimitDecision.permit();
+            LOGGER.warn("Redis unavailable on login rate limit check; using local fallback", ex);
+            long failures = Math.max(
+                    localFallback.get(keys.get(0), windowStart),
+                    localFallback.get(keys.get(1), windowStart));
+            if (failures < maxFailures) {
+                return RateLimitDecision.permit();
+            }
+            long remainingMillis = windowStart + windowMillis - now;
+            return RateLimitDecision.reject(
+                    Math.max(1, TimeUnit.MILLISECONDS.toSeconds(remainingMillis + 999)));
         }
     }
 
@@ -94,7 +104,9 @@ public class LoginRateLimiter {
         try {
             redisTemplate.execute(RECORD_SCRIPT, keys, String.valueOf(windowMillis));
         } catch (DataAccessException ex) {
-            LOGGER.warn("Failing open on login rate limit record", ex);
+            LOGGER.warn("Redis unavailable on login rate limit record; using local fallback", ex);
+            localFallback.increment(keys.get(0), windowStart);
+            localFallback.increment(keys.get(1), windowStart);
         }
     }
 
@@ -105,7 +117,9 @@ public class LoginRateLimiter {
         try {
             redisTemplate.execute(RESET_SCRIPT, keys);
         } catch (DataAccessException ex) {
-            LOGGER.warn("Failing open on login rate limit reset", ex);
+            LOGGER.warn("Redis unavailable on login rate limit reset; using local fallback", ex);
+            localFallback.reset(keys.get(0), windowStart);
+            localFallback.reset(keys.get(1), windowStart);
         }
     }
 
