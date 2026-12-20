@@ -98,7 +98,12 @@ class ParseWorker:
         self._publisher = publisher
         self._idempotency = idempotency
         self._redis = redis
-        self._parser = parser or DocumentParser(max_chars=settings.parse_max_extracted_chars)
+        self._parser = parser or DocumentParser(
+            max_chars=settings.parse_max_extracted_chars,
+            max_pages=settings.parse_max_pages,
+            max_uncompressed_bytes=settings.parse_max_uncompressed_bytes,
+            max_file_bytes=settings.worker_max_file_bytes,
+        )
         self._tracer = tracer or trace.get_tracer("docqa_ai")
         self._clock = clock or (lambda: datetime.now(UTC))
 

@@ -441,3 +441,110 @@ def test_content_hash_shape_matches_java_expectations() -> None:
     digest = sha256("内容".encode()).hexdigest()
     assert len(digest) == 64
     assert digest == digest.lower()
+
+
+def _pdf_with_compressed_stream(size: int = 50_000) -> bytes:
+    from pypdf import PdfWriter
+    from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject
+
+    writer = PdfWriter()
+    page = writer.add_blank_page(width=200, height=200)
+    font = DictionaryObject(
+        {
+            NameObject("/Type"): NameObject("/Font"),
+            NameObject("/Subtype"): NameObject("/Type1"),
+            NameObject("/BaseFont"): NameObject("/Helvetica"),
+        }
+    )
+    page[NameObject("/Resources")] = DictionaryObject(
+        {NameObject("/Font"): DictionaryObject({NameObject("/F1"): writer._add_object(font)})}
+    )
+    stream = DecodedStreamObject()
+    stream.set_data(b"BT /F1 12 Tf 10 100 Td (" + b"A" * size + b") Tj ET")
+    stream[NameObject("/Filter")] = NameObject("/FlateDecode")
+    page[NameObject("/Contents")] = writer._add_object(stream)
+    buffer = io.BytesIO()
+    writer.write(buffer)
+    return buffer.getvalue()
+
+
+def test_pdf_decompression_over_limit_is_reported_as_too_large() -> None:
+    data = _pdf_with_compressed_stream()
+    with pytest.raises(ParseJobError) as captured:
+        DocumentParser(max_uncompressed_bytes=1024).parse(data, PDF, "bomb.pdf")
+    assert captured.value.code == TOO_LARGE
+    assert "1KiB" in captured.value.message
+    assert captured.value.retryable is False
+
+
+def test_page_limit_message_states_the_configured_bound() -> None:
+    writer = PdfWriter()
+    for _ in range(3):
+        writer.add_blank_page(width=72, height=72)
+    buffer = io.BytesIO()
+    writer.write(buffer)
+    with pytest.raises(ParseJobError) as captured:
+        DocumentParser(max_pages=2).parse(buffer.getvalue(), PDF, "many.pdf")
+    assert captured.value.code == TOO_LARGE
+    assert "2 页" in captured.value.message
+
+
+def test_text_limit_message_states_the_configured_bound() -> None:
+    with pytest.raises(ParseJobError) as captured:
+        DocumentParser(max_chars=5).parse(b"0123456789", TEXT, "a.txt")
+    assert captured.value.code == TOO_LARGE
+    assert "5 字符" in captured.value.message
+
+
+def test_file_size_limit_is_distinct_from_corrupt_content() -> None:
+    with pytest.raises(ParseJobError) as captured:
+        DocumentParser(max_file_bytes=4).parse(b"0123456789", TEXT, "a.txt")
+    assert captured.value.code == TOO_LARGE
+    assert "4 字节" in captured.value.message
+    assert captured.value.retryable is False
+
+
+def test_pptx_uncompressed_limit_is_reported_as_too_large() -> None:
+    namespace = 'xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"'
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr(
+            "ppt/slides/slide1.xml",
+            f"<p:sld {namespace}><a:t>{'字' * 2000}</a:t></p:sld>",
+        )
+    with pytest.raises(ParseJobError) as captured:
+        DocumentParser(max_uncompressed_bytes=1024).parse(buffer.getvalue(), PPTX, "big.pptx")
+    assert captured.value.code == TOO_LARGE
+    assert "1KiB" in captured.value.message
+
+
+def test_pptx_slide_limit_states_the_configured_bound() -> None:
+    namespace = 'xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"'
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as archive:
+        for index in (1, 2):
+            archive.writestr(
+                f"ppt/slides/slide{index}.xml",
+                f"<p:sld {namespace}><a:t>slide {index}</a:t></p:sld>",
+            )
+    with pytest.raises(ParseJobError) as captured:
+        DocumentParser(max_pages=1).parse(buffer.getvalue(), PPTX, "a.pptx")
+    assert captured.value.code == TOO_LARGE
+    assert "1 页" in captured.value.message
+
+
+def test_docx_uncompressed_limit_is_reported_as_too_large() -> None:
+    document = Document()
+    document.add_paragraph("字" * 3000)
+    buffer = io.BytesIO()
+    document.save(buffer)
+    with pytest.raises(ParseJobError) as captured:
+        DocumentParser(max_uncompressed_bytes=1024).parse(buffer.getvalue(), DOCX, "big.docx")
+    assert captured.value.code == TOO_LARGE
+    assert "1KiB" in captured.value.message
+
+
+def test_docx_corrupt_content_is_still_invalid_not_too_large() -> None:
+    with pytest.raises(ParseJobError) as captured:
+        DocumentParser().parse(b"not a zip", DOCX, "a.docx")
+    assert captured.value.code == INVALID_DOCUMENT

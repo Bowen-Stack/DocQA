@@ -258,6 +258,8 @@ class Settings(BaseSettings):
         validation_alias=AliasChoices("DOCQA_AI_PG_DSN", "DOCQA_PG_DSN"),
     )
     pg_table: str = Field(default=OFFLINE_VECTOR_TABLE, pattern=r"^[a-z][a-z0-9_]{0,63}$")
+    # 启动期发现向量表里混有其它模型的向量时：默认拒绝启动；显式打开后改为删除不一致行再启动。
+    auto_clean_mismatched_vectors: bool = False
     pg_connect_timeout_s: int = Field(default=3, ge=1, le=30)
     # 语句超时与请求超时同量级：请求 deadline 上限 15s，数据库侧语句不能无限挂住连接。
     pg_statement_timeout_ms: int = Field(default=15000, ge=100, le=120000)
@@ -268,6 +270,9 @@ class Settings(BaseSettings):
     # 行为与改动前逐字节一致。checkpoint_dsn 为空时回退 pg_dsn（同库 public schema，不新建库）。
     checkpoint_enabled: bool = False
     checkpoint_dsn: str = ""
+    # 待审批或失败遗留的 checkpoint 保留时长与清理周期；0 表示保留小时数不合法，故下限 1。
+    checkpoint_retention_hours: int = Field(default=72, ge=1, le=24 * 365)
+    checkpoint_cleanup_interval_seconds: int = Field(default=3600, ge=60, le=86400)
     # 人在回路：高风险工具执行前 interrupt 挂起，等 ask:resume 审批续跑。
     # 依赖 checkpoint 持久化挂起态，未开 checkpoint 时启动期拒绝。
     tool_approval_enabled: bool = False
@@ -278,6 +283,9 @@ class Settings(BaseSettings):
     memory_enabled: bool = False
     memory_dsn: str = ""
     memory_max_chars: int = Field(default=800, ge=100, le=4000)
+    memory_recall_limit: int = Field(default=5, ge=1, le=50)
+    # 记忆召回的相关度门槛（词项覆盖率，0..1）。0 表示不做相关性过滤，保持按时间倒序的旧行为。
+    memory_min_relevance: float = Field(default=0.0, ge=0.0, le=1.0)
 
     mq_enabled: bool = False
     rocketmq_namesrv: str = Field(
@@ -318,6 +326,9 @@ class Settings(BaseSettings):
     minio_secure: bool | None = None
     worker_max_file_bytes: int = Field(default=52428800, ge=1024, le=524288000)
     parse_max_extracted_chars: int = Field(default=2_000_000, ge=10_000, le=20_000_000)
+    parse_max_pages: int = Field(default=500, ge=1, le=10_000)
+    # 解压后总体积上限：PDF（pypdf 输出上限）、DOCX/PPTX（zip 解压总量）共用。
+    parse_max_uncompressed_bytes: int = Field(default=104_857_600, ge=1024, le=1_073_741_824)
     parse_processing_ttl_seconds: int = Field(default=900, ge=60, le=86400)
     vector_processing_ttl_seconds: int = Field(default=120, ge=10, le=3600)
 

@@ -9,8 +9,8 @@ from pathlib import PurePath
 from xml.etree import ElementTree
 
 from docx import Document
-from pypdf import PdfReader
-from pypdf.errors import PdfReadError
+from pypdf import PdfReader, apply_configuration
+from pypdf.errors import LimitReachedError, PdfReadError, PyPdfError
 
 from docqa_ai.logging_setup import log_event
 from docqa_ai.parse_worker.errors import (
@@ -34,6 +34,17 @@ _SLIDE = re.compile(r"^ppt/slides/slide([0-9]+)\.xml$")
 
 _EMPTY = "文档中没有可提取的文本。"
 _CORRUPT = "文档内容无法解析，请重新上传。"
+_DEFAULT_MAX_UNCOMPRESSED_BYTES = 100 * 1024 * 1024
+
+
+def _format_size(limit_bytes: int) -> str:
+    """Render a byte limit in human-readable form without losing the exact bound."""
+
+    if limit_bytes >= 1024 * 1024 and limit_bytes % (1024 * 1024) == 0:
+        return f"{limit_bytes // (1024 * 1024)}MiB"
+    if limit_bytes >= 1024 and limit_bytes % 1024 == 0:
+        return f"{limit_bytes // 1024}KiB"
+    return f"{limit_bytes} 字节"
 
 
 @dataclass(frozen=True)
@@ -59,16 +70,48 @@ class DocumentParser:
         *,
         max_chars: int = 2_000_000,
         max_pages: int = 500,
+        max_uncompressed_bytes: int = _DEFAULT_MAX_UNCOMPRESSED_BYTES,
+        max_file_bytes: int | None = None,
         ocr: OcrProvider | None = None,
     ) -> None:
+        if max_chars <= 0 or max_pages <= 0 or max_uncompressed_bytes <= 0:
+            raise ValueError("parser limits must be positive")
         self._max_chars = max_chars
         self._max_pages = max_pages
-        self._max_uncompressed_bytes = 100 * 1024 * 1024
+        self._max_uncompressed_bytes = max_uncompressed_bytes
+        self._max_file_bytes = max_file_bytes
         self._ocr = ocr or NoopOcrProvider()
+
+    def _too_large_uncompressed(self) -> ParseJobError:
+        return ParseJobError(
+            TOO_LARGE,
+            f"文档解压后超过 {_format_size(self._max_uncompressed_bytes)} 上限，无法建立索引。",
+            retryable=False,
+        )
+
+    def _too_large_pages(self) -> ParseJobError:
+        return ParseJobError(
+            TOO_LARGE,
+            f"文档页数超过 {self._max_pages} 页上限，无法建立索引。",
+            retryable=False,
+        )
+
+    def _too_large_chars(self) -> ParseJobError:
+        return ParseJobError(
+            TOO_LARGE,
+            f"文档文本超过 {self._max_chars} 字符上限，无法建立索引。",
+            retryable=False,
+        )
 
     def parse(self, data: bytes, content_type: str, file_name: str) -> ParsedDocument:
         if not data:
             raise ParseJobError(INVALID_DOCUMENT, _EMPTY, retryable=False)
+        if self._max_file_bytes is not None and len(data) > self._max_file_bytes:
+            raise ParseJobError(
+                TOO_LARGE,
+                f"文件超过 {_format_size(self._max_file_bytes)} 上限，无法建立索引。",
+                retryable=False,
+            )
         kind = self._detect(content_type, file_name)
         if kind == PDF:
             document = self._parse_pdf(data)
@@ -93,9 +136,28 @@ class DocumentParser:
         raise ParseJobError(UNSUPPORTED_TYPE, "仅支持 PDF、PPTX、DOCX 和 TXT。", retryable=False)
 
     def _parse_pdf(self, data: bytes) -> ParsedDocument:
+        # pypdf 自带解压与结构上限；这里把它的所有输出长度上限统一到配置值，
+        # 超过上限时抛 LimitReachedError，再由下面映射为「文件过大」而不是「文档损坏」。
+        limit = self._max_uncompressed_bytes
+        with apply_configuration(
+            zlib_maximum_output_length=limit,
+            lzw_maximum_output_length=limit,
+            run_length_maximum_output_length=limit,
+            brotli_maximum_output_length=limit,
+            jbig2_maximum_output_length=limit,
+            array_based_stream_maximum_output_length=limit,
+            image_maximum_buffer_size=limit,
+            maximum_declared_stream_length=limit,
+            stream_decoding_work_maximum_length=max(limit * 3, limit),
+        ):
+            return self._parse_pdf_with_limits(data)
+
+    def _parse_pdf_with_limits(self, data: bytes) -> ParsedDocument:
         try:
             reader = PdfReader(io.BytesIO(data), strict=False)
-        except (PdfReadError, ValueError, OSError) as exc:
+        except LimitReachedError as exc:
+            raise self._too_large_uncompressed() from exc
+        except (PdfReadError, PyPdfError, ValueError, OSError) as exc:
             raise ParseJobError(INVALID_DOCUMENT, _CORRUPT, retryable=False) from exc
         if reader.is_encrypted:
             try:
@@ -104,13 +166,21 @@ class DocumentParser:
                 raise ParseJobError(ENCRYPTED, "无法解析加密的 PDF，请先解除密码保护。", retryable=False) from exc
             if getattr(unlocked, "value", unlocked) == 0:
                 raise ParseJobError(ENCRYPTED, "无法解析加密的 PDF，请先解除密码保护。", retryable=False)
-        if len(reader.pages) > self._max_pages:
-            raise ParseJobError(TOO_LARGE, "文档页数过多，无法建立索引。", retryable=False)
+        try:
+            page_count = len(reader.pages)
+        except LimitReachedError as exc:
+            raise self._too_large_uncompressed() from exc
+        except PyPdfError as exc:
+            raise ParseJobError(INVALID_DOCUMENT, _CORRUPT, retryable=False) from exc
+        if page_count > self._max_pages:
+            raise self._too_large_pages()
         pages: list[ParsedPage] = []
         total = 0
         for page_no, page in enumerate(reader.pages, start=1):
             try:
                 text = page.extract_text() or ""
+            except LimitReachedError as exc:
+                raise self._too_large_uncompressed() from exc
             except Exception as exc:  # noqa: BLE001 - malformed PDF internals vary by parser
                 raise ParseJobError(INVALID_DOCUMENT, _CORRUPT, retryable=False) from exc
             total += len(text)
@@ -157,14 +227,8 @@ class DocumentParser:
         return ParsedDocument(pages=(ParsedPage(text=text, page_no=None),))
 
     def _parse_pptx(self, data: bytes) -> ParsedDocument:
-        try:
-            archive = zipfile.ZipFile(io.BytesIO(data))
-        except zipfile.BadZipFile as exc:
-            raise ParseJobError(INVALID_DOCUMENT, _CORRUPT, retryable=False) from exc
+        archive = self._open_zip(data)
         with archive:
-            total_uncompressed = sum(info.file_size for info in archive.infolist())
-            if total_uncompressed > self._max_uncompressed_bytes:
-                raise ParseJobError(TOO_LARGE, "文档内容过大，无法建立索引。", retryable=False)
             slides: list[tuple[int, str]] = []
             for name in archive.namelist():
                 match = _SLIDE.fullmatch(name)
@@ -172,13 +236,14 @@ class DocumentParser:
                     slides.append((int(match.group(1)), name))
             slides.sort()
             if len(slides) > self._max_pages:
-                raise ParseJobError(TOO_LARGE, "文档页数过多，无法建立索引。", retryable=False)
+                raise self._too_large_pages()
             pages: list[ParsedPage] = []
             total = 0
             for slide_no, name in slides:
                 try:
-                    root = ElementTree.fromstring(archive.read(name))
-                except (ElementTree.ParseError, KeyError, RuntimeError) as exc:
+                    raw = self._read_zip_member(archive, name)
+                    root = ElementTree.fromstring(raw)
+                except (ElementTree.ParseError, KeyError, RuntimeError, zipfile.BadZipFile) as exc:
                     raise ParseJobError(INVALID_DOCUMENT, _CORRUPT, retryable=False) from exc
                 lines = [node.text for node in root.iter() if node.tag.endswith("}t") and node.text]
                 text = "\n".join(line for line in lines if line.strip())
@@ -213,15 +278,39 @@ class DocumentParser:
         self._check_size(len(text))
         return ParsedDocument(pages=(ParsedPage(text=text, page_no=None),))
 
-    def _check_zip(self, data: bytes) -> None:
+    def _open_zip(self, data: bytes) -> zipfile.ZipFile:
         try:
-            with zipfile.ZipFile(io.BytesIO(data)) as archive:
-                compressed = sum(info.file_size for info in archive.infolist())
+            archive = zipfile.ZipFile(io.BytesIO(data))
         except zipfile.BadZipFile as exc:
             raise ParseJobError(INVALID_DOCUMENT, _CORRUPT, retryable=False) from exc
-        if compressed > self._max_uncompressed_bytes:
-            raise ParseJobError(TOO_LARGE, "文档内容过大，无法建立索引。", retryable=False)
+        total_uncompressed = 0
+        for info in archive.infolist():
+            if info.file_size > self._max_uncompressed_bytes:
+                archive.close()
+                raise self._too_large_uncompressed()
+            total_uncompressed += info.file_size
+            if total_uncompressed > self._max_uncompressed_bytes:
+                archive.close()
+                raise self._too_large_uncompressed()
+        return archive
+
+    def _check_zip(self, data: bytes) -> None:
+        with self._open_zip(data):
+            pass
+
+    def _read_zip_member(self, archive: zipfile.ZipFile, name: str) -> bytes:
+        """Read one member with a hard cap on the actual decompressed length.
+
+        The central-directory ``file_size`` can be forged; reading through a bounded loop
+        guarantees a single member can never expand past the configured uncompressed limit.
+        """
+
+        with archive.open(name) as handle:
+            data = handle.read(self._max_uncompressed_bytes + 1)
+        if len(data) > self._max_uncompressed_bytes:
+            raise self._too_large_uncompressed()
+        return data
 
     def _check_size(self, total_chars: int) -> None:
         if total_chars > self._max_chars:
-            raise ParseJobError(TOO_LARGE, "文档文本内容过大，无法建立索引。", retryable=False)
+            raise self._too_large_chars()
