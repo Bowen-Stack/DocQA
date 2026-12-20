@@ -110,19 +110,18 @@ for url in "$USER_SVC/actuator/health" "$ADMIN_SVC/actuator/health" "$GATEWAY/ac
 done
 
 echo "=== 1. bootstrap 供给：防护、创建、幂等 ==="
-# 鉴权加固后 user-service 的 BearerEnforcementFilter 对 /api/v1/** 非认证面一律要求
-# Bearer 形态（只校形态不验签）。bootstrap 供给是契约外运维面，真实鉴权仍由控制器
-# 校验 X-Bootstrap-Token，故这里带一个占位 Bearer 通过形态门禁；缺了它会先撞 401。
-PROVISION_AUTH='Authorization: Bearer bootstrap-provisioning'
+# /api/v1/admin/tenants 在网关与 user-service 的 PublicPaths 白名单中免 Bearer，
+# 由 X-Bootstrap-Token 共享令牌鉴权（服务端未配置令牌时端点整体禁用）。
+# 请求经网关转发到 user-service，不需要 Authorization 头，也不需要用户登录。
 TENANT_BODY="{\"slug\":\"${TENANT_SLUG}\",\"name\":\"Acme Drill\",\"tier\":\"STANDARD\",\"isolation\":\"SHARED\"}"
-req 01-no-token 403 -X POST "$USER_SVC/api/v1/admin/tenants" \
-    -H 'Content-Type: application/json' -H "$PROVISION_AUTH" -d "$TENANT_BODY"
-req 02-wrong-token 403 -X POST "$USER_SVC/api/v1/admin/tenants" \
-    -H 'Content-Type: application/json' -H "$PROVISION_AUTH" -H 'X-Bootstrap-Token: definitely-wrong' -d "$TENANT_BODY"
-req 03-create-tenant 201 -X POST "$USER_SVC/api/v1/admin/tenants" \
-    -H 'Content-Type: application/json' -H "$PROVISION_AUTH" -H "X-Bootstrap-Token: $BOOTSTRAP_TOKEN" -d "$TENANT_BODY"
-req 04-replay-idempotent 201 -X POST "$USER_SVC/api/v1/admin/tenants" \
-    -H 'Content-Type: application/json' -H "$PROVISION_AUTH" -H "X-Bootstrap-Token: $BOOTSTRAP_TOKEN" -d "$TENANT_BODY"
+req 01-no-token 403 -X POST "$GATEWAY/api/v1/admin/tenants" \
+    -H 'Content-Type: application/json' -d "$TENANT_BODY"
+req 02-wrong-token 403 -X POST "$GATEWAY/api/v1/admin/tenants" \
+    -H 'Content-Type: application/json' -H 'X-Bootstrap-Token: definitely-wrong' -d "$TENANT_BODY"
+req 03-create-tenant 201 -X POST "$GATEWAY/api/v1/admin/tenants" \
+    -H 'Content-Type: application/json' -H "X-Bootstrap-Token: $BOOTSTRAP_TOKEN" -d "$TENANT_BODY"
+req 04-replay-idempotent 201 -X POST "$GATEWAY/api/v1/admin/tenants" \
+    -H 'Content-Type: application/json' -H "X-Bootstrap-Token: $BOOTSTRAP_TOKEN" -d "$TENANT_BODY"
 TENANT_B="$(json_get "$EVIDENCE/03-create-tenant.json" "d['data']['id']")"
 TENANT_B_REPLAY="$(json_get "$EVIDENCE/04-replay-idempotent.json" "d['data']['id']")"
 [ "$TENANT_B" = "$TENANT_B_REPLAY" ] || fail "幂等重放返回了不同的 tenant id"

@@ -90,6 +90,17 @@ class GatewayRouteContractTest {
     }
 
     @Test
+    void tenantProvisioningRouteForwardsToUserService() throws IOException {
+        Route userService = routes().stream()
+                .filter(route -> route.id().equals("user-service"))
+                .findFirst()
+                .orElseThrow();
+        assertThat(userService.pathPatterns())
+                .as("租户 bootstrap 供给接口由 user-service 提供，网关必须转发 /api/v1/admin/tenants")
+                .anyMatch(pattern -> covers(pattern, "/api/v1/admin/tenants"));
+    }
+
+    @Test
     void everyRoutePathPatternStillOwnsAContractPath() throws IOException {
         Set<String> contractPaths = contractPaths();
         for (Route route : routes()) {

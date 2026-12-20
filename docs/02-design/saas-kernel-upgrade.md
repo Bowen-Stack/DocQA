@@ -646,14 +646,22 @@ D1-B 补上，仍不引入平台管理员角色。
 - **只创建 tenant 行**：不定义平台管理员、首管理员绑定、`owner_user_id` 归属等运营模型；
   那些是后续产品决策，不是引导第一个租户的必要条件。
 
-**边界（重要）**：该端点是 **out-of-band 运维入口，不经网关、不进 `openapi-java.yaml`**。
-网关把 `/api/v1/admin/**` 视作本地控制面前缀（`GatewayRouteContractTest.LOCAL_PREFIXES`），
-且免 Bearer 端点被 `PublicPathsContractTest` 限定在 `/api/v1/auth/` 前缀内；把它登记进对外
-契约会同时踩中这两条守护。运维直连 user-service 端口调用，令牌由部署侧注入。因此
-`PublicPaths` 与网关路由均未改动。
+**边界（重要）**：该端点是 **out-of-band 运维入口，不依赖用户登录**，现在已按设计接通网关并
+登记进 `openapi-java.yaml`（3.3.0 的 `createTenant` 操作）：
+
+- 路径登记在 `PublicPaths` 免 Bearer 白名单（与 `/api/v1/auth/**` 分开，由
+  `PublicPathsContractTest` 显式列出非认证面豁免并使用独立的 `bootstrapToken` 安全方案），
+  网关与 `user-service` 的 Bearer 门禁放行该路径，不再要求占位 `Authorization` 头；
+- 网关 `user-service` 路由新增 `/api/v1/admin/tenants`，经网关即可调用（也可直连 user-service）；
+- 免 Bearer 不等于免鉴权：控制器/服务层继续强制 `X-Bootstrap-Token` 常量时间比较（令牌未配置
+  即 403），请求体由 Bean Validation 校验，并在进入业务逻辑前复用注册接口的 Redis 固定窗口限流
+  （按客户端 IP + 固定 scope，超限 429 `COM-RATE-LIMIT-001` + `Retry-After`）。
 
 验证：`TenantProvisioningServiceTest`（禁用/错令牌/幂等/归一化）、`TenantAdminControllerTest`
-（201/403/校验）、`JdbcTenantRepositoryTest`（真库 `INSERT IGNORE` 返回 1/0）；全量门禁见本批提交。
+（无 Bearer 头经过滤器仍可 201、403、400、429、校验）、`BearerEnforcementFilterTest`（白名单放行且
+其它 `/api/v1/admin/**` 仍 401）、`PublicPathsContractTest` / `GatewayRouteContractTest`
+（白名单与契约、网关路由对账）、`JdbcTenantRepositoryTest`（真库 `INSERT IGNORE` 返回 1/0）；
+全量门禁见本批提交。
 
 ---
 

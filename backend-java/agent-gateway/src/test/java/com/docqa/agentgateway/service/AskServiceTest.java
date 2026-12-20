@@ -298,6 +298,62 @@ class AskServiceTest {
     }
 
     @Test
+    void resumeApprovedRequestDropsSuspendedApprovalTurnFromHistory() {
+        UUID earlierUser = UUID.fromString("00000000-0000-0000-0000-000000000011");
+        UUID earlierAssistant = UUID.fromString("00000000-0000-0000-0000-000000000012");
+        UUID suspendedUser = UUID.fromString("00000000-0000-0000-0000-000000000013");
+        UUID suspendedAssistant = UUID.fromString("00000000-0000-0000-0000-000000000014");
+        when(messageRepository.findRecent(TENANT_ID, CONVERSATION_ID, agentProperties.getHistoryLimit()))
+                .thenReturn(List.of(
+                        new StoredMessage(earlierUser, "USER", "上一轮问题", NOW),
+                        new StoredMessage(earlierAssistant, "ASSISTANT", "上一轮回答", NOW),
+                        new StoredMessage(suspendedUser, "USER", QUESTION, NOW),
+                        new StoredMessage(
+                                suspendedAssistant,
+                                "ASSISTANT",
+                                "等待人工审批：工具调用已挂起",
+                                NOW,
+                                "{\"askData\":{\"pendingApproval\":{\"tool\":\"calculator\",\"input\":\"1+1\"}}}")));
+        when(toolApprovalService.resolveResumeApproved(
+                        TENANT_ID, CONVERSATION_ID, USER_ID, QUESTION, Boolean.TRUE))
+                .thenReturn(true);
+        stubHappyPath();
+
+        service.ask(USER_ID, CONVERSATION_ID, KEY, new AskRequest(QUESTION, List.of(DOCUMENT_ID), true));
+
+        ArgumentCaptor<PythonAskRequest> captor = ArgumentCaptor.forClass(PythonAskRequest.class);
+        verify(pythonAgentClient).ask(captor.capture(), anyString());
+        assertThat(captor.getValue().resumeApproved()).isTrue();
+        assertThat(captor.getValue().history()).containsExactly(
+                new PythonHistoryMessage("USER", "上一轮问题"),
+                new PythonHistoryMessage("ASSISTANT", "上一轮回答"));
+    }
+
+    @Test
+    void ordinaryQuestionWithSameTextKeepsSuspendedApprovalTurnInHistory() {
+        UUID suspendedUser = UUID.fromString("00000000-0000-0000-0000-000000000013");
+        UUID suspendedAssistant = UUID.fromString("00000000-0000-0000-0000-000000000014");
+        when(messageRepository.findRecent(TENANT_ID, CONVERSATION_ID, agentProperties.getHistoryLimit()))
+                .thenReturn(List.of(
+                        new StoredMessage(suspendedUser, "USER", QUESTION, NOW),
+                        new StoredMessage(
+                                suspendedAssistant,
+                                "ASSISTANT",
+                                "等待人工审批：工具调用已挂起",
+                                NOW,
+                                "{\"askData\":{\"pendingApproval\":{\"tool\":\"calculator\",\"input\":\"1+1\"}}}")));
+        stubHappyPath();
+
+        service.ask(USER_ID, CONVERSATION_ID, KEY, new AskRequest(QUESTION, List.of(DOCUMENT_ID), null));
+
+        ArgumentCaptor<PythonAskRequest> captor = ArgumentCaptor.forClass(PythonAskRequest.class);
+        verify(pythonAgentClient).ask(captor.capture(), anyString());
+        assertThat(captor.getValue().history()).containsExactly(
+                new PythonHistoryMessage("USER", QUESTION),
+                new PythonHistoryMessage("ASSISTANT", "等待人工审批：工具调用已挂起"));
+    }
+
+    @Test
     void replaysCompletedIdempotentRequestWithoutLocking() {
         AskData original = new AskData(
                 CONVERSATION_ID, MESSAGE_ID, "答案", List.of(), 0.9, "OK",

@@ -579,6 +579,18 @@ const NOT_MIRRORED: { schema: string; reason: string }[] = [
     reason:
       'data 直接 $ref ProblemDetail，复用既有镜像；该引用形态由下方专项断言锁定。前端不产出 error 事件——api/conversations.ts 把它映射成 ApiError 抛出，与首字节前的 JSON 拒绝同构。',
   },
+  {
+    schema: 'CreateTenantRequest',
+    reason: '契约 3.3.0 租户 bootstrap 供给请求体：运维端点，前端不调用，请求字段与约束由 OpenAPI 契约与后端控制器测试锁定。',
+  },
+  {
+    schema: 'TenantCreatedData',
+    reason: '契约 3.3.0 租户 bootstrap 供给响应数据：运维端点，前端不调用。',
+  },
+  {
+    schema: 'TenantCreatedEnvelope',
+    reason: '契约 3.3.0 租户 bootstrap 供给响应信封：与 ApiEnvelope 同构，前端不调用该运维端点。',
+  },
 ];
 
 const MIRRORED_ENUMS: { schema: string; file: string; type: string; listConst: string | null }[] = [
@@ -901,8 +913,8 @@ describe('契约 ↔ 前端类型对账', () => {
 
     expect(unaccounted, `契约新增/改名的 schema 未经裁决：${unaccounted.join(', ')}`).toEqual([]);
     expect(stale, `前端镜像表里的 schema 在契约中已不存在：${stale.join(', ')}`).toEqual([]);
-    // 契约 v3.2.0 的 125 个 schema（3.1.0 的 105 个 + 删除/审批/记忆/重建/用量导出 20 个）。契约一旦增删，这一条先红，逼着来做一次裁决。
-    expect(SCHEMA_NAMES).toHaveLength(125);
+    // 契约 v3.3.0 的 128 个 schema（3.2.0 的 125 个 + 租户 bootstrap 供给 3 个）。契约一旦增删，这一条先红，逼着来做一次裁决。
+    expect(SCHEMA_NAMES).toHaveLength(128);
   });
 
   it('mirrors every object schema field-for-field', () => {

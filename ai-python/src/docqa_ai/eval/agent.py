@@ -16,7 +16,7 @@ from typing import Any
 
 from fakeredis.aioredis import FakeRedis
 
-from docqa_ai.agent.graph import BUDGET_FALLBACK_ANSWER, TOOL_LOOP_FALLBACK_ANSWER
+from docqa_ai.agent.graph import BUDGET_FALLBACK_ANSWER
 from docqa_ai.agent.service import AgentAskService
 from docqa_ai.config import Settings
 from docqa_ai.eval.corpus import CorpusDocument, load_corpus
@@ -307,10 +307,10 @@ async def _case_loop_fallback(indexed: dict[str, _IndexedDoc], retrieval: Retrie
     service, redis = await _service(retrieval, planner, request.trace_id, max_tool_calls=2, max_rounds=3)
     try:
         response = await service.ask(request)
-        assert response.answer == TOOL_LOOP_FALLBACK_ANSWER
+        assert response.answer.startswith("根据工具结果："), "重复工具调用应使用已有结果作答，而不是丢弃成兜底文案"
         assert response.tool_calls_made == 1, "重复签名不应再消耗工具额度"
         assert "TOOL_EXECUTED" in _event_types(response)
-        return "重复工具签名 → 循环兜底，工具只执行一次"
+        return "重复工具签名 → 使用已有工具结果作答，工具只执行一次"
     finally:
         await redis.aclose()
 
