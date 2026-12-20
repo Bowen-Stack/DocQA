@@ -43,6 +43,7 @@ import com.docqa.document.repository.VectorCleanupTaskRepository;
 import com.docqa.document.storage.ObjectStorage;
 import com.docqa.document.support.TagNormalizer;
 import com.docqa.document.transaction.TransactionRunner;
+import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -131,6 +132,8 @@ class DocumentServiceTest {
                 .thenAnswer(invocation -> ((Supplier<?>) invocation.getArgument(2)).get());
         lenient().when(transactionRunner.execute(any()))
                 .thenAnswer(invocation -> ((Supplier<?>) invocation.getArgument(0)).get());
+        lenient().when(objectStorage.head(anyString(), anyInt()))
+                .thenReturn("%PDF-1.7".getBytes(StandardCharsets.UTF_8));
     }
 
     @AfterEach
@@ -347,6 +350,86 @@ class DocumentServiceTest {
         verify(uploadSessionStore).delete(DOCUMENT_ID);
         verify(documentRepository, never()).markParsing(eq(TENANT_ID), any(), any(), any());
         verify(documentEventPublisher, never()).publishParseRequested(any());
+    }
+
+    @Test
+    void initRejectsExtensionThatDoesNotMatchDeclaredContentType() {
+        assertThatThrownBy(() -> documentService.init(
+                        USER_ID,
+                        IDEMPOTENCY_KEY,
+                        new UploadInitRequest("notes.txt", (long) PART_SIZE, "application/pdf", MD5)))
+                .isInstanceOfSatisfying(BusinessException.class, ex -> {
+                    assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.DOC_VALIDATION_002);
+                    assertThat(ex.getDetail()).contains("扩展名");
+                });
+        verifyNoInteractions(objectStorage);
+    }
+
+    @Test
+    void initRejectsControlAndFormatCharactersInFileName() {
+        assertThatThrownBy(() -> documentService.init(
+                        USER_ID,
+                        IDEMPOTENCY_KEY,
+                        new UploadInitRequest("notes\u202e.pdf", (long) PART_SIZE, "application/pdf", MD5)))
+                .isInstanceOfSatisfying(BusinessException.class, ex ->
+                        assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.COM_VALIDATION_001));
+    }
+
+    @Test
+    void completeRejectsContentThatDoesNotMatchDeclaredTypeAndCleansUp() {
+        DocumentRow uploaded = document(DocumentStatus.UPLOADED);
+        when(idempotencyStore.find(USER_ID, IdempotencyOperation.UPLOAD_COMPLETE, IDEMPOTENCY_KEY))
+                .thenReturn(Optional.empty());
+        when(documentRepository.findByIdAndUser(TENANT_ID, DOCUMENT_ID, USER_ID)).thenReturn(Optional.of(uploaded));
+        when(uploadSessionStore.find(DOCUMENT_ID)).thenReturn(Optional.of(session()));
+        when(objectStorage.size(OBJECT_KEY)).thenReturn((long) PART_SIZE);
+        when(objectStorage.md5(OBJECT_KEY)).thenReturn(MD5);
+        when(objectStorage.head(OBJECT_KEY, 4096)).thenReturn("not a pdf".getBytes(StandardCharsets.UTF_8));
+
+        assertThatThrownBy(() -> documentService.complete(
+                        USER_ID,
+                        DOCUMENT_ID,
+                        IDEMPOTENCY_KEY,
+                        new CompleteUploadRequest(List.of(new CompletedPart(1, "etag-1")))))
+                .isInstanceOfSatisfying(BusinessException.class, ex -> {
+                    assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.DOC_VALIDATION_004);
+                    assertThat(ex.getDetail()).contains("不一致");
+                });
+
+        verify(objectStorage).remove(OBJECT_KEY);
+        verify(uploadSessionStore).delete(DOCUMENT_ID);
+        verify(documentRepository, never()).markParsing(eq(TENANT_ID), any(), any(), any());
+    }
+
+    @Test
+    void initAcceptsUnicodeAndQuoteCharactersInFileName() {
+        when(idempotencyStore.find(USER_ID, IdempotencyOperation.UPLOAD_INIT, IDEMPOTENCY_KEY))
+                .thenReturn(Optional.empty());
+        when(documentRepository.findByUserAndMd5(TENANT_ID, USER_ID, MD5)).thenReturn(Optional.empty());
+        when(objectStorage.createMultipartUpload(anyString())).thenReturn("minio-upload-1");
+        when(objectStorage.presignPart(anyString(), anyString(), anyInt(), any()))
+                .thenReturn("https://minio.example/part");
+
+        UploadInitResult result = documentService.init(
+                USER_ID,
+                IDEMPOTENCY_KEY,
+                new UploadInitRequest("我的 \"报告\" (终稿).pdf", (long) PART_SIZE, "application/pdf", MD5));
+
+        assertThat(result.created()).isTrue();
+    }
+
+    @Test
+    void initRejectsFilesAboveConfiguredSafeLimitWithPayloadTooLarge() {
+        assertThatThrownBy(() -> documentService.init(
+                        USER_ID,
+                        IDEMPOTENCY_KEY,
+                        new UploadInitRequest("big.pdf", 50L * 1024 * 1024 + 1, "application/pdf", MD5)))
+                .isInstanceOfSatisfying(BusinessException.class, ex -> {
+                    assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.DOC_VALIDATION_001);
+                    assertThat(ex.getErrorCode().status().value()).isEqualTo(413);
+                    assertThat(ex.getDetail()).contains("50MiB");
+                });
+        verifyNoInteractions(objectStorage);
     }
 
     @Test

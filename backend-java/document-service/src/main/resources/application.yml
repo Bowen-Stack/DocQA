@@ -73,6 +73,7 @@ docqa:
     object-cleanup-retry-backoff: 5s
     default-max-retry: 3
     index-version: v1
+    max-upload-bytes: 52428800
 
 logging:
   level:

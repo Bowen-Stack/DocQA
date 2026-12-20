@@ -19,9 +19,13 @@ import java.security.DigestInputStream;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipException;
+import java.util.zip.ZipInputStream;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
@@ -175,6 +179,43 @@ public class MinioObjectStorage implements ObjectStorage {
             throw new IllegalStateException("MD5 is not available", ex);
         } catch (Exception ex) {
             throw new ObjectStorageException("MINIO_UNAVAILABLE", "Unable to read object", false, ex);
+        }
+    }
+
+    @Override
+    public byte[] head(String objectKey, int maxBytes) {
+        try (InputStream input = client.getObject(
+                GetObjectArgs.builder()
+                        .bucket(properties.getBucket())
+                        .object(objectKey)
+                        .offset(0L)
+                        .length((long) maxBytes)
+                        .build())) {
+            return input.readNBytes(maxBytes);
+        } catch (Exception ex) {
+            throw new ObjectStorageException("MINIO_UNAVAILABLE", "Unable to read object head", false, ex);
+        }
+    }
+
+    @Override
+    public List<String> zipEntryNames(String objectKey, int maxEntries) {
+        try (InputStream input = client.getObject(
+                     GetObjectArgs.builder()
+                             .bucket(properties.getBucket())
+                             .object(objectKey)
+                             .build());
+             ZipInputStream zip = new ZipInputStream(input)) {
+            List<String> names = new ArrayList<>();
+            ZipEntry entry;
+            while (names.size() < maxEntries && (entry = zip.getNextEntry()) != null) {
+                names.add(entry.getName());
+            }
+            return List.copyOf(names);
+        } catch (ZipException ex) {
+            // 不是合法 ZIP：交由上层按「内容与声明类型不一致」拒绝，而不是当成存储故障。
+            throw new ObjectStorageException("INVALID_ZIP", "Object is not a valid ZIP archive", true, ex);
+        } catch (Exception ex) {
+            throw new ObjectStorageException("MINIO_UNAVAILABLE", "Unable to inspect object", false, ex);
         }
     }
 

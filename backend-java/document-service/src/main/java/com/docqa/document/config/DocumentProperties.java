@@ -1,5 +1,6 @@
 package com.docqa.document.config;
 
+import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -46,6 +47,14 @@ public class DocumentProperties {
     /** 对象存储原始文件清理失败后的重试间隔下限；任务持续重试直到删除成功。 */
     @NotNull
     private Duration objectCleanupRetryBackoff = Duration.ofSeconds(5);
+
+    /**
+     * 单个上传文件的安全大小上限（默认 50MiB，与数据库 CHECK 约束一致）。
+     * 超过上限在初始化阶段即返回 413 DOC-VALIDATION-001，而不是进入解析后才报「文档损坏」。
+     */
+    @Min(1)
+    @Max(52428800)
+    private long maxUploadBytes = 50L * 1024 * 1024;
 
     public Duration getSessionTtl() {
         return sessionTtl;
@@ -133,5 +142,13 @@ public class DocumentProperties {
 
     public void setObjectCleanupRetryBackoff(Duration objectCleanupRetryBackoff) {
         this.objectCleanupRetryBackoff = objectCleanupRetryBackoff;
+    }
+
+    public long getMaxUploadBytes() {
+        return maxUploadBytes;
+    }
+
+    public void setMaxUploadBytes(long maxUploadBytes) {
+        this.maxUploadBytes = maxUploadBytes;
     }
 }
