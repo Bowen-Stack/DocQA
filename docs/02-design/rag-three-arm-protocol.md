@@ -83,7 +83,7 @@ analyzer/rewriter/answerer 的组件层实现。
 - 状态：**已执行 1 次完整三臂**（2026-12-16），同进程逐题配对 baseline → agentic → langchain；
   题集 v2.1（56 题，`human_verified` 56/56），真实 PG `s3-docqa-pg`（`docqa_eval`）+ 真实 embedding/rerank，
   模型 `qwen-plus`（temperature=0），`--no-seed` 复用已入库向量。
-- 原始记录：`ai-python/src/docqa_ai/eval/runs/20261216T110622Z-55e6b86/`
+- 原始记录：运行者本机的 `ai-python/src/docqa_ai/eval/runs/<UTC时间>-<commit7>/`（未入库；下同）
   （`report.json` / `per_question.jsonl` / `config.json`；`git_sha=55e6b86`）。
 
 ### 9.1 三臂指标（主终点与护栏）
@@ -128,7 +128,7 @@ analyzer/rewriter/answerer 的组件层实现。
 
 - 动机：修复词法证据置信度、HMAC 流式限长、topScore 口径与 Redis nonce fail-closed 后，复跑三臂确认口径无回归。
 - 环境：同 §9（真实 PG `docqa_eval` pgvector 临时容器 + `text-embedding-v3` / `gte-rerank-v2` / `qwen-plus`，
-  56 题 v2.1，`human_verified` 56/56）；原始记录 `ai-python/src/docqa_ai/eval/runs/20261218T101131Z-7df7853/`。
+  56 题 v2.1，`human_verified` 56/56）；原始记录保存在运行者本机 `ai-python/src/docqa_ai/eval/runs/`（未入库，仓库内保留本节执行记录）。
 - 结果（单次运行，三臂同进程逐题配对）：
 
 | 指标 | baseline | agentic | langchain |

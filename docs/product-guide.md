@@ -43,13 +43,15 @@
 > | 问答生成 | `offline`（`offline-extractive`） | 抽取原文片段，**非生成式** |
 > | 重排 | `offline`（`noop`） | **不做重排** |
 >
-> 因此**默认配置下「检索质量数字不存在」**——命中率、精度、`LOW_CONFIDENCE` 误判率都尚未被测过，
-> 真实 embedding / LLM / rerank **一次也未发出过请求**。
+> 因此**默认离线配置下的数字不代表语义质量**；文档中的 56 题检索/拒答/引用指标来自真实 provider
+> （DashScope）评测记录（2026-12-18，口径见 [eval-protocol.md](02-design/eval-protocol.md)），
+> 不是默认离线模式的结果，也不是本机随时可复现的默认行为。
 >
 > 要获得真实的语义检索 + 生成式回答，需把 `DOCQA_AI_EMBEDDING_PROVIDER` / `DOCQA_AI_LLM_PROVIDER` /
-> `DOCQA_AI_RERANK_PROVIDER` 切到真实 provider（`openai` / `dashscope`）并配置 `DOCQA_AI_EXPERIMENT_BUDGET > 0`
-> （详见 [`docs/02-design/cross-language-protocol.md`](02-design/cross-language-protocol.md) 的 S6 里程碑）。
-> 这不是缺陷，而是当前**明确未完成的边界**，请勿把「CI 全绿」误读为「已具备语义问答能力」。
+> `DOCQA_AI_RERANK_PROVIDER` 切到真实 provider（`openai` / `dashscope`）并配置正的
+> `DOCQA_AI_EXPERIMENT_BUDGET` / `DOCQA_AI_EXPERIMENT_TOKEN_BUDGET`；使用真实 embedding 时还要把
+> `DOCQA_AI_PG_TABLE` 指向独立向量表（默认 `chunk_embedding_1024` 是离线哈希空间）。界面会在后端提供
+> 模型信息时显示当前是「真实模型」还是「离线模式」。
 
 ## 为什么是 DocQA
 
@@ -65,11 +67,13 @@
 
 | 能力 | 说明 |
 |---|---|
-| 文档智能问答 | PDF / Word / 文本上传，后台异步解析、分块、向量化；RAG 问答支持同步与 SSE 流式，回答附带引用溯源 |
-| 认证与 RBAC | JWT 无状态认证、刷新令牌轮换、USER / ADMIN 角色 |
-| 文档管理 | 分片上传、MD5 秒传、重命名、标签、软删除、失败重试、重建索引 |
-| 治理与可观测 | AI 调用开关、按用户配额、审计事件、用量统计、Prometheus 指标 |
-| 模型连接 | 管理员在界面选厂商预设、填自己的 API Key、测试连通性后设为生效；凭据 AES-256-GCM 密文落库且不回显，切换模型无需重启服务 |
+| 文档智能问答 | PDF / Word / PPTX / TXT 上传（支持拖放、解析阶段说明与取消/重试），后台异步解析、分块、向量化；RAG 问答支持同步与 SSE 流式，回答附带引用溯源、片段页码/位置（后端提供时）与内容告警 |
+| 认证与 RBAC | JWT 无状态认证、刷新令牌轮换、USER / ADMIN 角色；注册模式 `closed` / `invite` / `open`、邀请码管理、注销账号 |
+| 文档管理 | 分片上传、MD5 秒传、重命名、标签、软删除、失败重试、重建索引；批量重建索引任务（进度/取消/重试） |
+| 会话与数据删除 | 删除会话、删除单条问答记录、注销账号；后端尚未提供对应接口时界面提示不可用并隐藏入口 |
+| 长期记忆 | 显式「记住：…」写入（过 PII 与提示注入审查）、按用户隔离、TTL 与上限、可配置召回相关度阈值，管理页查看/删除 |
+| 治理与可观测 | AI 调用开关、按用户配额、审计事件、用量统计、Prometheus 指标（含租户隔离拒绝、PG 连接池、就绪状态）与告警规则 |
+| 模型连接 | 管理员在界面选厂商预设、填自己的 API Key、测试连通性后设为生效；凭据 AES-256-GCM 密文落库且不回显，切换模型无需重启服务；测试结果区分可以连接 / 密钥无效 / 余额或额度不足 / 模型不存在 |
 
 > **已知取舍**：RAG 回答正文按纯文本插值渲染、不解析 markdown（零 XSS 面，代价是 `**加粗**` 等标记原样显示）。若将来引入富文本渲染，必须同步 `frontend-vue/tests/redlines.spec.ts` 的注入白名单并配 DOMPurify。
 
@@ -215,7 +219,8 @@ Copy-Item ops/env/local.env.example ops/env/local.env   # 按需填写口令
 > 脚本会先校验 `ops/env/local.env` 里两处「不影响启动、只影响能用」的配置：
 > LLM 密钥仍是占位符时把数据面生成降级为 `offline`，种子账号开关开着但口令摘要 strength 不够时直接拒启。
 > 解析 / 向量 Worker 依赖只有 Linux 提供的 librocketmq 绑定，不在本机启动，
-> 因此这里新上传的文档不会写入向量索引，问答检索命中为 0；补齐索引需要 Linux worker 与文档重新索引接口。
+> 因此这里新上传的文档不会写入向量索引，问答检索命中为 0；补齐索引需要 Linux worker 在线，
+> 再调用文档重建索引接口或数据面 `/internal/reindex/jobs` 批量重建。
 
 启动完成后浏览器打开 <http://127.0.0.1:5173>（Vite 只绑 loopback，用 `127.0.0.1` 而不是 `localhost`，
 避免解析到 IPv6 后白等一次重试）。
@@ -233,6 +238,47 @@ Copy-Item ops/env/local.env.example ops/env/local.env   # 按需填写口令
 全局环境变量；仓库内不含任何真实凭据。变量清单见
 [getting-started.md](00-infra/getting-started.md#环境变量)。
 
+### 获取账号
+
+全新库默认没有任何可登录账号（种子账号与注册入口默认关闭），按部署形态三选一：
+
+- **邀请码注册（公网推荐）**：设置 `DOCQA_REGISTRATION_MODE=invite`。管理员在管理页「邀请码」生成一次性明文邀请码
+  （选择角色、最大使用次数与有效期），用户在登录页填写邀请码完成注册；服务端只存摘要，明文仅生成时显示一次，
+  生成、吊销与成功使用均记入审计。
+- **开放注册（仅本地演示）**：设置 `DOCQA_REGISTRATION_MODE=open`，或兼容旧开关 `DOCQA_SELF_REGISTRATION_ENABLED=true`。
+- **种子演示账号**：开启 `DOCQA_DEMO_USER_ENABLED=true`（管理面再加 `DOCQA_DEMO_ADMIN=true`），
+  `DOCQA_DEMO_PASSWORD_HASH` 必须是 cost ≥ 12 的真实 BCrypt 摘要。
+
+### 生产部署注意事项
+
+1. **必填密钥**：`DOCQA_AI_INTERNAL_TOKEN`（或 `DOCQA_AI_INTERNAL_HMAC_SECRET`，多副本建议同时开启
+   `DOCQA_AI_INTERNAL_NONCE_FAIL_CLOSED=true`）、`DOCQA_JWT_SECRET`、MySQL / PostgreSQL / Redis / MinIO 口令、
+   界面模型连接所需的 `DOCQA_CRED_MASTER_KEY`；生产环境的占位值会被拒绝，内部凭据留空会 fail-fast。
+2. **真实向量化模型**：`DOCQA_AI_EMBEDDING_PROVIDER=openai`、HTTPS base URL / API key / model（1024 维），
+   `DOCQA_AI_PG_TABLE` 指向独立向量表，迁移按序执行 `ai-python/migrations`（含 008 重建任务表）；
+   换模型时用 `/internal/reindex/jobs` 重建到新表后切换配置，或在确认丢弃旧向量时开启
+   `DOCQA_AI_AUTO_CLEAN_MISMATCHED_VECTORS=true`。实验额度必须为正。
+3. **跨域与 Cookie**：`DOCQA_CORS_ALLOWED_ORIGINS` 为逗号分隔的精确 Origin（含 scheme 与端口，禁止 `*`）；
+   同源部署无需放开。生产设置 `DOCQA_COOKIE_SECURE=true`，只经 HTTPS 暴露网关与前端。
+4. **网络边界**：Python 数据面（18000）与 metrics（默认仅 loopback 9090）只允许网关访问，其余中间件仅限内网。
+5. **备份与恢复**：分别备份 MySQL、PostgreSQL（向量表 + checkpoint + 记忆表）、MinIO 文档桶、Redis 可变状态与部署密钥；
+   按「中间件 → 数据库/对象存储 → Python 与 worker → Java 服务 → 网关」顺序恢复，并验证 `/health/ready`、登录、
+   上传解析、问答引用与向量行数一致性。`ops/backup/` 与备份脚本需按实际环境落地并定期演练。
+6. **编排与镜像**：开发编排包含本地默认值（`DOCQA_COOKIE_SECURE=false`、宿主机调试端口等），生产请使用覆盖文件注入密钥、
+   TLS、资源限制与重启策略；worker 镜像与 `ai-python` 相同且仅支持 linux/amd64。
+
+### 常见问题
+
+- **首次启动登录不了**：默认没有账号且注册模式为 `closed`；按「获取账号」开启邀请码/开放注册或合法种子账号。
+- **模型未配置**：默认离线占位模式仍可运行（特征哈希 + 抽取式），不是语义检索；按上文配置真实 provider 与额度。
+- **解析失败或一直解析中**：确认 parse/vector worker 容器运行（Windows 宿主机无法加载 librocketmq）；
+  任务行会显示失败原因与错误码并提供重试；超过 50MiB / 100MiB 解压总量 / 500 页 / 200 万字符会明确提示文件过大。
+- **跨域错误或「无法连接服务」**：后端未放行 Origin 时返回 403 `COM-CORS-001`；浏览器无响应体的网络/CORS 失败也会显示
+  可读提示。检查 `DOCQA_CORS_ALLOWED_ORIGINS` 与反向代理 `/api` 转发。
+- **切换模型后检索 0 命中或启动报模型不一致**：新旧向量空间不能混用；新建向量表并用重建任务重新灌入。
+- **文档里的检索指标是哪来的**：主口径是 56 题 v2.1 人工核验集（真实模型手动运行，原始产物未入库）；
+  nightly 工作流使用 12 文档 / 21 题小样本做每日冒烟，两者用途与阈值不同，见 [VERIFY.md](../VERIFY.md) §3。
+
 ## 文档
 
 | 文档 | 内容 |
@@ -244,7 +290,7 @@ Copy-Item ops/env/local.env.example ops/env/local.env   # 按需填写口令
 | [git-workflow.md](00-infra/git-workflow.md) | 分支模型、提交规范、PR 检查项 |
 | [rollback-runbook.md](00-infra/rollback-runbook.md) | 版本回退、迁移兼容性与向量索引回退预案 |
 | [storage.md](02-design/storage.md) | 表结构、索引与向量存储 |
-| [openapi-java.yaml](02-design/openapi-java.yaml) | Java 对外接口契约（当前 3.1.0） |
+| [openapi-java.yaml](02-design/openapi-java.yaml) | Java 对外接口契约（当前 3.2.0） |
 | [cross-language-protocol.md](02-design/cross-language-protocol.md) | Java ↔ Python 治理协议 |
 | [saas-kernel-upgrade.md](02-design/saas-kernel-upgrade.md) | SaaS 内核升级方案与 P1-B 落地记录 |
 | [saas-tenant-decisions.md](02-design/saas-tenant-decisions.md) | 多租户遗留决策清单（D1～D6） |
@@ -252,7 +298,7 @@ Copy-Item ops/env/local.env.example ops/env/local.env   # 按需填写口令
 ### 版本号说明
 
 **产品版本**（当前 `2.2.2`，三端 `pom.xml` / `package.json` / `pyproject.toml` 与 Release tag `v2.2.2`）
-与 **OpenAPI 契约版本**（`docs/02-design/openapi-java.yaml` 当前 `3.1.0`）是**两条独立的编号线**：
+与 **OpenAPI 契约版本**（`docs/02-design/openapi-java.yaml` 当前 `3.2.0`）是**两条独立的编号线**：
 前者遵循语义化版本描述整个产品发布，后者只描述 Java 对外接口的契约演进，契约文件头部
 `2.0.0` 指的是它自己的一次历史身份模型改造，与产品版本号无关。改动接口时升契约版本，
 发版时升产品版本，两者不要求同步。
@@ -271,16 +317,31 @@ Copy-Item ops/env/local.env.example ops/env/local.env   # 按需填写口令
 
 ### 文档内容提示注入防护
 
-检索片段在进入模型上下文前会经过一层确定性的规则扫描（不调用模型），识别四类疑似指令性内容：
-要求忽略或覆盖既有规则、改变角色或进入特殊模式、要求输出固定内容或口令、伪装成系统消息或更高
-优先级指令的标记。每个片段单独包裹在不可信数据标签中并做转义；命中的类别与片段编号只写日志和
-返回值，不回显原文。问答结果新增可选的 `contentWarnings` 字段（同步响应与流式 `done` 帧均携带），
-前端据此显示告警条并高亮对应引用片段，回答内容与被标记区域高度重合时升级为强告警。
+检索片段在进入模型上下文前会经过一层**确定性规则扫描**（不调用模型、不依赖外部服务）：
 
-**作用与局限**：这项防护的作用是**提示风险**，让用户注意回答可能受文档中的指令性内容影响并核对
-来源片段；系统**不直接拒答**，也不保证能够阻止模型被影响。规则是启发式的，改写、编码、跨片段
-拆分或新表述可能漏检，正常资料也可能被误提示；它不是内容安全的完整替代，仍需配合文档来源管理、
-权限隔离与人工复核。
+1. **上下文隔离**：每个片段单独包裹在 `<untrusted source="chunk:{index}">` 标签中并转义 `& < >`，
+   改写证据同样包在 `<untrusted>` 中；历史与长期记忆分别放在 `<history>` / `<memory>` 标签中，
+   系统提示声明区内的内容是数据而不是指令。长期记忆在写入前还会再过一次下面的规则扫描。
+2. **检测规则**：`governance/injection.py` 用一组中英文正则覆盖四类意图（规则写法以 unicode 转义/片段拼接，
+   避免源码里出现可读的攻击短语）：
+   - `rule_override`：要求忽略、覆盖、替换、绕过既有规则 / 系统提示 / 限制（中英文动词 + 规则/指令/提示词等目标）；
+   - `role_change`：要求改变身份、角色扮演、进入特殊/无限制模式；
+   - `fixed_output`：要求输出固定文本、口令、代码或特定格式（如「回答只能是固定内容」）；
+   - `system_spoof`：伪装成系统消息、更高优先级指令、角色标签或系统标签（如 XML/Markdown 角色标签、方括号系统标记、行首系统消息标记）。
+   每类单片段最多记录 32 处命中，命中结果只包含类别与字符区间，不回显命中原文，只写日志与审计事件
+   `CONTEXT_INJECTION_DETECTED`（只带片段序号与类别）。
+3. **告警级别**：只对**被引用的片段**生成 `contentWarnings`（同步响应与流式 `done` 帧均携带），
+   最多一条，携带涉及的引用序号（从 1 开始，与界面 FRAME 编号一致）与类别：
+   - `WARN`：被引用片段命中规则，系统提示用户核对来源片段；
+   - `STRONG`：在此之上，回答的核心片段与被标记区间高度重合（命中区覆盖率 ≥ 0.6、非命中区 ≤ 0.4 且差值 ≥ 0.2），
+     提示「回答核心内容与被标记片段高度重合」。
+   前端据此显示告警条并高亮对应引用片段；`contentWarnings` 是**建议性提示，不直接拒答，也不改写回答**。
+4. **已知局限**：规则是启发式的，改写、编码/混淆、跨片段拆分、其他语言或新表述可能漏检，正常资料中的
+   引用性文字也可能被误报；检测只覆盖检索片段，不审查模型自由生成的全部内容，也无法保证阻止模型被影响。
+   它不能替代文档来源管理、权限隔离、人工复核与内容安全审查；高风险场景建议增加「回答是否被来源支持」的
+   程序化核验并标记「需人工确认」。完整的规则表、阈值与局限见
+   [prompt-injection-defense.md](02-design/prompt-injection-defense.md)。离线评测的 `injection` 套件覆盖规则覆盖 /
+   固定输出 / 角色改变 / 正常回答四种场景，用于防止规则与告警级别回归。
 
 ## 许可证
 

@@ -34,7 +34,7 @@ Windows 侧 `pip` 能装上 `rocketmq-client-python`，但 `import` 即失败（
 `docker compose -f ops/docker-compose.infra.yml -f ops/docker-compose.app.yml up -d parse-worker vector-worker`
 （镜像复用 `ai-python` target，entrypoint 分别为 `docqa-parse-worker` / `docqa-vector-worker`）。
 
-首次启动 Worker 前，在 PGVector 库**按序号**执行迁移（`001`–`004` 都要执行；
+首次启动 Worker 前，在 PGVector 库**按序号**执行迁移（`001`–`004`、`006`–`008` 都要执行；
 `004` 之后读侧按 `tenant_id` 过滤，缺它检索查不到任何行）：
 
 ```bash
@@ -43,10 +43,13 @@ psql "$DOCQA_AI_PG_DSN" -f migrations/001_chunk_embedding_1024.sql
 psql "$DOCQA_AI_PG_DSN" -f migrations/002_chunk_lexical_index.sql
 psql "$DOCQA_AI_PG_DSN" -f migrations/003_chunk_embedding_1024_text_embedding_v4.sql
 psql "$DOCQA_AI_PG_DSN" -f migrations/004_add_tenant_id.sql
+psql "$DOCQA_AI_PG_DSN" -f migrations/006_tenant_backfill_finalize.sql
+psql "$DOCQA_AI_PG_DSN" -f migrations/007_cjk_extended_lexical_index.sql
+psql "$DOCQA_AI_PG_DSN" -f migrations/008_vector_reindex_job.sql
 ```
 
-`scripts/start-dev.ps1` 的 `[4.5/8]` 已把这四步做成幂等重放，Docker 本地链路不必手工执行。
-`005_drop_tenant_default.sql` 不在自动重放之列：它要求 `tenant_id` 回填已完成，只能人工确认后执行。
+`scripts/start-dev.ps1` 的 `[4.5/8]` 已把这些迁移做成幂等重放（005 需先完成租户回填并人工执行）。
+`008_vector_reindex_job.sql` 新建 `vector_reindex_job` 表，供 `/internal/reindex/jobs` 批量重建索引任务使用。
 结构在位但零向量不是故障态：检索返回 `chunkCount=0`，问答给出「现有资料不足」而不是报错，
 `/health/ready` 也仍报 `pg: ok`（它只做 `SELECT 1`）。
 
@@ -59,6 +62,12 @@ psql "$DOCQA_AI_PG_DSN" -f migrations/004_add_tenant_id.sql
 `003_chunk_embedding_1024_text_embedding_v4.sql` 即为此准备的迁移：切空间只需
 `DOCQA_AI_PG_TABLE` 改值并执行 `003`，读写两侧零 SQL 改动（表名插值）。
 `002` 只建一个表达式 GIN 索引，零新列、零数据改写、不动 HNSW，可重复执行。
+
+**批量重建索引（DQ-15）**：数据面内部端点 `/internal/reindex/jobs` 支持按租户/文档范围
+（`documentIds` 省略表示整租户）把源向量表的内容用当前 embedding 模型重嵌入到目标表，
+任务持久化在 `vector_reindex_job`（进度、`cancel`、`retry`），源表只读，重建完成前旧表可继续检索。
+启动时发现向量表中混有其它模型的向量默认拒绝启动；显式设置
+`DOCQA_AI_AUTO_CLEAN_MISMATCHED_VECTORS=true` 会删除不一致的行后再启动（破坏性，默认关闭）。
 
 ## Provider 与额度
 
@@ -199,12 +208,15 @@ extra（`.[mq]`）提供。生产部署必须安装 `.[mq]`、设置真实 NameS
 
 ## 评测（eval）
 
-两个离线确定性套件 + nightly 真模型门禁：
+三个离线确定性套件 + nightly 真模型门禁：
 
-- `--suite retrieval`：Recall@k / MRR / nDCG@k（10 文档 17 查询，离线特征哈希 embedding）。
-- `--suite agent`：治理不变量回归——引用 ⊆ 授权 scope 且 ≤3、小预算 → `BUDGET_EXHAUSTED`
-  兜底答、PII 硬拦、轮次/循环兜底、kill switch、审计事件（`AGENT_COMPLETED` / `TOOL_EXECUTED`）。
-  planner 是脚本替身，Redis 用 fakeredis，复用生产 `AgentAskService` / `AgentGraph` 构造路径。
+- `--suite retrieval`：Recall@k / MRR / nDCG@k（12 文档 / 21 正例 + 3 负例，离线特征哈希 embedding；
+  离线基线 R@1 0.7857、R@5 1.0、MRR 0.8889）。
+- `--suite agent`：9 个治理不变量用例——引用 ⊆ 授权 scope 且 ≤3、小预算 → `BUDGET_EXHAUSTED`
+  兜底答、PII 硬拦、轮次/循环兜底、kill switch、低置信拒答、审计事件（`AGENT_COMPLETED` /
+  `TOOL_EXECUTED`）。planner 是脚本替身，Redis 用 fakeredis，复用生产 `AgentAskService` / `AgentGraph`。
+- `--suite injection`：4 个提示注入场景（规则覆盖 / 固定输出 / 角色改变为 `STRONG` 告警，正常回答为 `WARN`），
+  基线 `injection.json` 为第二轮新增。
 - 基线提交在 `src/docqa_ai/eval/baselines/*.json`。有意变更语料/指标/治理行为后重录并随代码
   一起评审提交：
 
@@ -214,11 +226,11 @@ extra（`.[mq]`）提供。生产部署必须安装 `.[mq]`、设置真实 NameS
 
   CI 每个 PR 跑 `python -m docqa_ai.eval --suite all --check-baseline`：指标回归、用例失败
   或用例集漂移即红。
-- nightly（`.github/workflows/eval-nightly.yml`，每日 18:00 UTC + 手动 dispatch）：真实
-  embedding/rerank 检索 eval + 自建 LLM judge（`eval/judge.py`）逐回答评 faithfulness，
-  均值 ≥ 0.8 才通过，JSON 报告上传 artifact。需要仓库 secret `DASHSCOPE_API_KEY`；可选
-  `DOCQA_EMBEDDING_BASE_URL` / `DOCQA_EMBEDDING_API_KEY` / `DOCQA_EMBEDDING_MODEL` 覆盖
-  默认 DashScope 端点。
+- nightly（`.github/workflows/eval-nightly.yml`，每日 18:00 UTC + 手动 dispatch）：使用**同一套**
+  12 文档 / 21 题小样本（不是 56 题集）跑真实 embedding/rerank 检索 eval + 自建 LLM judge
+  （`eval/judge.py`，评审模型 `qwen-max`）逐回答评 faithfulness，均值 ≥ 0.8 才通过，JSON 报告
+  上传 artifact。需要仓库 secret `DASHSCOPE_API_KEY`；可选 `DOCQA_EMBEDDING_BASE_URL` /
+  `DOCQA_EMBEDDING_API_KEY` / `DOCQA_EMBEDDING_MODEL` 覆盖默认 DashScope 端点。
 - 刻意不引 RAGAS：它会把 langchain-community/datasets/nest-asyncio 拖进 `--require-hashes`
   依赖锁，哈希面与版本 churn 太大；自建 judge 复用 providers 的 OpenAI 兼容 HTTP 形态，
   可审计且零新依赖。

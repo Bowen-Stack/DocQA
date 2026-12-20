@@ -66,12 +66,30 @@ Windows 侧经端口映射连入时 MySQL 看到的是 bridge 网关地址）。
 会在步骤 4 被推迟，等服务起来、Flyway 建表之后由 `[6b]` 补齐并做上面那道覆盖率对账。
 只跑 `-InfraOnly` 时服务不会启动，被推迟的授权也就不会下发，脚本会明确提示。
 
-向量库结构由 `start-dev.ps1` 的 `[4.5/8]` 幂等重放 `ai-python/migrations` 的 001–004、006、007。
+向量库结构由 `start-dev.ps1` 的 `[4.5/8]` 幂等重放 `ai-python/migrations` 的 001–004、006–008。
 PG 侧没有 Flyway 账本，只能这样补：首次搬迁只导回了 MySQL，`docqa_vec` 是空库，
 而 `/health/ready` 只做 `SELECT 1`，照报 `pg: ok`，故障要到问答检索撞上「表不存在」才现形。
 006 包含 005 的去默认值与 NOT NULL 收紧，并先检查两条向量空间是否还有空租户行；有则拒绝启动。
 存量环境先运行 `python -m docqa_ai.maintenance.backfill_tenant_id --mapping tenants.json --apply`，工具会在同一事务
 自动回填并收紧约束，无需再手工执行 005。007 重建扩展 CJK 表达式 GIN 索引，大表须安排低峰窗口（阻塞写、不阻塞读）。
+008 新建 `vector_reindex_job` 任务表，供数据面内部批量重建索引端点持久化进度、取消与重试状态。
+
+### 仓库内的 RocketMQ 离线安装包（ops/infra/）
+
+镜像构建阶段无法访问外网 / PyPI，而解析与向量 worker 的 `rocketmq-client-python` 依赖 C++ SDK
+`librocketmq.so`，因此仓库随源码跟踪了两个离线包，由根目录 `Dockerfile` 的 `ai-python` 阶段安装
+（`parse-worker` / `vector-worker` 复用同一镜像）：
+
+| 文件 | 来源与元数据 | 大小 | SHA-256（仓库内文件实测） |
+|---|---|---|---|
+| `ops/infra/librocketmq-2.2.0.amd64.deb` | Debian 包元数据：`Package: RocketMQ`、`Version: 2.2.0`、`Architecture: amd64`、`Maintainer: "Apache RocketMQ" <dev@rocketmq.apache.org>`，描述为 Apache RocketMQ C++ client 的 Debian/Ubuntu 安装包 | 5,446,596 字节 | `5e9c1a28a23af570578add29cd2e952fce5b7a8aef19c28293fce5ec25766100` |
+| `ops/infra/rocketmq-client-python-2.0.0.tar.gz` | PyPI sdist 元数据：`Name: rocketmq-client-python`、`Version: 2.0.0`、`Author: apache.rocketmq`、`Author-email: dev@rocketmq.apache.org`，基于 Apache rocketmq-client-cpp | 8,811 字节 | `692324adaa8107eebd0369117043871d90035ddb1562f9999c5681136f16f738` |
+
+**为什么需要它**：`rocketmq-client-python` 不是纯 Python 包，导入时需要 `librocketmq.so`；`Dockerfile`
+在构建阶段用 `dpkg -i` 安装 deb 并 `ldconfig`，再把 sdist 里的 `rocketmq/` 直接复制进 site-packages，
+绕过 PEP 517 构建时联网下载 setuptools 的步骤。deb 仅支持 `linux/amd64`，其他 `TARGETARCH` 会构建失败。
+以上哈希是对仓库文件的校验值；上游发布签名未在离线环境独立核对，重新获取或升级这两个包时应从
+Apache RocketMQ / PyPI 官方发布页核对校验值并更新本表与 Dockerfile。
 
 ### Python 数据面与前端
 

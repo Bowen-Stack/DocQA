@@ -133,7 +133,7 @@ D1 是 D2 / D4 的前置；D3 / D5 / D6 相互独立，可任意顺序插入。
 
 **状态更新（2026-11-19）**：A 档结论维持不变；另以一次性 `scripts/e2e-dual-tenant-drill.sh`
 在真实启动的全套服务上补了 HTTP 级、双租户证据（22 步断言全绿），报告与 5 张界面截图见
-`docs/00-infra/dual-tenant-e2e-drill.md`。演练**不进 CI、不改产品版本**，因此不增加维护面；
+`docs/00-infra/dual-tenant-e2e-drill.md`（截图拍摄于 2026-11-19 旧版界面，当前界面已变化，未重拍，仅作当时演练证据）。演练**不进 CI、不改产品版本**，因此不增加维护面；
 Windows 侧无 `librocketmq.so`，Parse / Vector Worker 跑不了，RAG 解析链路仍未覆盖。
 「真实多租户生产验证」依旧不成立——本地演练不等于生产部署。
 

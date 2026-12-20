@@ -5,7 +5,7 @@
 
 ## 1. 动机（来自前序实测，不是事后挑指标）
 
-前序真实检索层（`runs/20261214T120426Z-55e6b86`）分题型：
+前序真实检索层（2026-12-18 记录；原始 run 产物在运行者本机、未入库）分题型：
 
 | 题型 | n | R@1 | R@3 | R@5 | MRR | nDCG@5 | full-evidence@5 |
 |---|---|---|---|---|---|---|---|
@@ -99,10 +99,9 @@ top-5 → 作答）提高 `multi_hop` 的 **full-evidence@5**（6 题中 top-5 �
   （`SUPPORT_THRESHOLD=0.72`、`max_rounds=2`、`evidence_top_k=5`、`on_insufficient=answer`）。
   代码基线 `git_sha=55e6b86`（工作树含 S4 未提交改动）；两次 run 的 `config.json` 均记录
   `run_config.params` 与完整请求参数。
-- 原始记录：
-  - Run1：`ai-python/src/docqa_ai/eval/runs/20261216T080027Z-55e6b86/`（`config.json`、`report.json`、`per_question.jsonl`）
-  - Run2：`ai-python/src/docqa_ai/eval/runs/20261216T080544Z-55e6b86/`
-  - 当次 stdout：`ai-python/logs/closed_loop_run1.txt`、`closed_loop_run2.txt`。
+- 原始记录：每次运行由脚本落盘到运行者本机的
+  `ai-python/src/docqa_ai/eval/runs/<UTC时间>-<commit7>/`（`config.json`、`report.json`、`per_question.jsonl`）
+  与 `ai-python/logs/`（均未入库）；仓库内保留本节的执行记录与汇总数字，不引用不存在的 run 路径。
 
 ### 9.1 主终点与判定（按 §6 预注册规则）
 

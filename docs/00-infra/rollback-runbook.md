@@ -13,22 +13,26 @@
 
 ## 1. 应用版本回退
 
-1. 网关摘流量；停机顺序：网关 → user / document → ai-python → parse-worker。
+1. 网关摘流量；停机顺序：网关（`agent-gateway`）→ `user-service` / `document-service` / `admin-service` → `ai-python` → `parse-worker` / `vector-worker`；`audit-service` 为后台消费者。
 2. 部署上一个 tag 的镜像（**按 digest，不用 latest**），完整可执行步骤见 §1.1。环境变量沿用当前值，但必须逐项比对新版本引入的变量。
 3. 跑 `flyway validate`：若报「已应用但本地缺失的迁移」，说明库结构比目标版本新，按第 2 节判断兼容性。
    **禁止 `flyway clean`、禁止删改 `schema_history` 行**。
 4. 反向启动：中间件 → ai-python / worker → Java 服务 → 网关。
-5. 冒烟：登录与刷新、文档列表、一次同步问答、一次 SSE 流式、`/health`、`/metrics`（仅内网）、审计写入。
+5. 冒烟：登录与刷新、文档列表、一次同步问答、一次 SSE 流式、`/health`、`/health/ready`、`/metrics`（仅内网）、审计写入。
 
 ## 1.1 按 digest 部署上一版本（可执行）
 
 前置事实（Release digest 归档与镜像 HEALTHCHECK 已落地，缺一不可）：
 
-- 每个 Release 的 `images` job 把本次全部镜像的
+- 每个 Release 的 `images` job 用根目录多阶段 `Dockerfile` 构建 7 个镜像，把
   `ghcr.io/<owner>/<repo>-<service>:<version>@sha256:<digest>` 写入 `digests.txt`，
   作为 Release asset 与 `image-digests-<tag>` artifact 归档（`.github/workflows/release.yml`）。
-- 根目录多阶段 `Dockerfile` 产出这些镜像，运行阶段非 root，
-  `HEALTHCHECK` 指向 readiness（Java `/actuator/health/readiness`、Python `/health/ready`）。
+  **仓库名与镜像名必须全小写**（GHCR / Docker 要求），实际为 `ghcr.io/bowen-stack/docqa-*`；
+  7 个镜像是 `docqa-user-service`、`docqa-document-service`、`docqa-admin-service`、
+  `docqa-audit-service`、`docqa-agent-gateway`、`docqa-ai-python`、`docqa-frontend`。
+  `parse-worker` 与 `vector-worker` 没有独立镜像，复用 `docqa-ai-python` 镜像（不同 entrypoint）。
+- 运行阶段非 root，`HEALTHCHECK` 指向 readiness（Java `/actuator/health/readiness`、
+  Python `/health/ready`、前端 `/`）；`audit-service` 为非 Web 进程，无 HTTP 健康检查。
 
 **禁止用 `latest` / 浮动 tag 回退，禁止手写或猜测 sha256**；只使用 `digests.txt` 里记录过的值。
 
@@ -36,8 +40,8 @@
 
 ```bash
 export PREV_TAG=v2.1.0
-export OWNER=Bowen-Stack
-export REPO=DocQA
+export OWNER=bowen-stack
+export REPO=docqa
 
 mkdir -p rollback
 gh release download "$PREV_TAG" --repo "$OWNER/$REPO" \
@@ -45,7 +49,7 @@ gh release download "$PREV_TAG" --repo "$OWNER/$REPO" \
 cat ./rollback/digests.txt
 ```
 
-每行形如 `ghcr.io/Bowen-Stack/docqa-document-service:2.1.0@sha256:0123...`。
+每行形如 `ghcr.io/bowen-stack/docqa-document-service:2.1.0@sha256:0123...`（镜像名全小写；若历史 `digests.txt` 不是小写，应以 compose 能拉取的小写仓库名为准）。
 也可从 Actions 的 `image-digests-<tag>` artifact 下载同一文件。
 
 ### 1.1.2 按 digest 拉取并逐个核对
@@ -72,17 +76,51 @@ done
 生成覆盖文件（从真实清单抄值，不编造 digest）：
 
 ```bash
-python - <<'PY' > ops/rollback/prev-version.override.yml
+mkdir -p ops/rollback
+python - <<'GEN_EOF' > ops/rollback/prev-version.override.yml
 from pathlib import Path
+
 lines = [l.strip() for l in Path('rollback/digests.txt').read_text().splitlines() if '@sha256:' in l]
-print('services:')
+images: dict[str, str] = {}
 for line in lines:
     name = line.split('/')[-1].split(':')[0].removeprefix('docqa-')
-    print(f'  {name}:\n    image: {line}')
-PY
+    images[name] = line
 
-docker compose -f <生产编排文件> -f ops/rollback/prev-version.override.yml up -d
+# digests.txt 的镜像名与 compose 服务名不是一一对应：parse-worker / vector-worker
+# 复用 docqa-ai-python 镜像，必须一起覆盖，否则回退后仍会跑新版本 worker。
+service_images = {
+    'user-service': 'user-service',
+    'document-service': 'document-service',
+    'admin-service': 'admin-service',
+    'audit-service': 'audit-service',
+    'agent-gateway': 'agent-gateway',
+    'ai-python': 'ai-python',
+    'parse-worker': 'ai-python',
+    'vector-worker': 'ai-python',
+    'frontend': 'frontend',
+}
+print('services:')
+for service, image_name in service_images.items():
+    if image_name not in images:
+        raise SystemExit(f'digests.txt 缺少镜像 {image_name}（服务 {service}）')
+    print(f'  {service}:')
+    print(f'    image: {images[image_name]}')
+GEN_EOF
+
+# 本仓库的实际编排是 infra + app 两个文件（没有单独的 ops/docker-compose.prod.yml）；
+# 生产环境需再叠加自己的密钥 / TLS / 资源覆盖文件（<生产覆盖文件>）。
+docker compose \
+  -f ops/docker-compose.infra.yml \
+  -f ops/docker-compose.app.yml \
+  -f <生产覆盖文件> \
+  -f ops/rollback/prev-version.override.yml \
+  up -d
 ```
+
+> 若使用 `scripts/start-dev.ps1` 或 `docker compose ... build` 从源码构建的本地镜像，不存在
+> `digests.txt`：应切回上一 tag 重新构建，或拉取该 tag 的 GHCR digest 镜像，不能把当前源码构建的
+> 镜像当作历史版本。`ops/docker-compose.app.yml` 的镜像默认 `${DOCQA_IMAGE_TAG:-2.2.2}`，
+> override 文件会按服务覆盖为 `repo:tag@sha256:...` 全串。
 
 切换期间 readiness 未 200 不接流量：
 
@@ -114,6 +152,9 @@ curl -fsS http://127.0.0.1:18000/health/ready               # Python，探 PG + 
 - 若回退涉及本轮新增的 `tenant_id` 列：旧代码不写该列时，列必须有默认值，且**检索侧的租户谓词仍要生效**；
   禁止通过去掉 `WHERE tenant_id = %s` 来「兼容」旧代码。
 - 向量写入是单事务 `DELETE + INSERT + COUNT`，回滚只需重发一次 `vector-change`；重放前确认幂等键未过期。
+- `ai-python/migrations` 001–008 由 `scripts/start-dev.ps1` 幂等重放（005 需先完成租户回填并人工执行）；
+  008 新增 `vector_reindex_job` 任务表。回退应用版本时该表可保留（旧代码不读写它）；批量重建任务
+  使用中时先取消或等待终态，确认目标表未被切为读路径后再回退 `DOCQA_AI_PG_TABLE`。
 
 ## 4. 配置与密钥回退
 
