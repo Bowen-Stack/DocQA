@@ -67,6 +67,7 @@ from docqa_ai.config import Settings
 from docqa_ai.governance.budget import Deadline
 from docqa_ai.governance.memory import MemoryStore, build_memory_store, setup_memory_store
 from docqa_ai.logging_setup import configure_logging, log_event
+from docqa_ai.maintenance.reindex import ReindexError, ReindexValidationError
 from docqa_ai.metrics import build_metrics
 from docqa_ai.pii.masker import mask_text
 from docqa_ai.protocol.errors import (
@@ -810,9 +811,12 @@ def create_app(
                 embedding_model=embedding_model,
             )
         except ValueError as exc:
+            # Only the service's own validation errors carry a message meant for the
+            # caller; any other ValueError is reported generically.
+            detail = str(exc) if isinstance(exc, ReindexValidationError) else "invalid re-index request"
             raise protocol_violation(
-                str(exc),
-                errors=[FieldError(field="body", message=str(exc)[:200])],
+                detail,
+                errors=[FieldError(field="body", message=detail[:200])],
                 instance="/internal/reindex/jobs",
             ) from exc
         return JSONResponse(status_code=201, content={"data": job.to_api()})
@@ -865,7 +869,10 @@ def create_app(
             if status == 404:
                 return JSONResponse(status_code=404, content={"detail": "reindex job not found"})
             if status == 409:
-                return JSONResponse(status_code=409, content={"detail": str(exc)})
+                # A conflict message is only echoed for the service's own error type;
+                # other exceptions' text may reveal internals and stays in the logs.
+                detail = str(exc) if isinstance(exc, ReindexError) else "reindex job is in a conflicting state"
+                return JSONResponse(status_code=409, content={"detail": detail})
             raise
         return JSONResponse(content={"data": job.to_api()})
 
@@ -879,7 +886,11 @@ def _build_reindex_service(settings: Settings, pg_provider: Any, redis_client: A
     """Assemble the reindex service from the same pool/ledger used by the ask path."""
 
     from docqa_ai.api.wiring import build_embedder, build_experiment_ledger
-    from docqa_ai.maintenance.reindex import PgReindexJobStore, PgReindexSource, VectorReindexService
+    from docqa_ai.maintenance.reindex import (
+        PgReindexJobStore,
+        PgReindexSource,
+        VectorReindexService,
+    )
     from docqa_ai.parse_worker.vector_writer import PgVectorWriter
 
     experiment = build_experiment_ledger(settings, redis_client)
