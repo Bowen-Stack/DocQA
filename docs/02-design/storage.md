@@ -1369,3 +1369,67 @@ mc ilm rule ls myminio/docqa-documents
 因此在正常与瞬时故障恢复场景下，1 分钟内对象存储中不再保留该对象。生命周期规则继续只负责
 未完成分片上传的兜底。标签关联、会话与消息的清理不属于对象存储生命周期，按业务保留期限
 单独治理。
+
+## 2.22 tool_approval 与会话保留期（V18）
+
+V18 迁移新增 `conversation.deleted_at` 软删除位与 `tool_approval` 审批记录表。事实源是
+`V18__retention_and_tool_approval.sql`，下面的片段与迁移逐字一致（契约测试
+`MigrationV18ContractTest` 对账）；改表必须先改迁移，再同步本节。
+
+```sql
+ALTER TABLE conversation
+  ADD COLUMN deleted_at DATETIME(3) NULL
+    COMMENT '软删除位；非空即对所有读路径不可见，保留期结束后由清理任务物理删除' AFTER last_message_at,
+  ADD KEY idx_conversation_deleted (deleted_at, id)
+    COMMENT '保留期清理扫描已软删会话';
+
+CREATE TABLE tool_approval (
+  id                   CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  tenant_id            CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  conversation_id      CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  requester_id         CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  trace_id             CHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  question_hash        CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  question             MEDIUMTEXT NOT NULL,
+  document_ids_json    JSON NULL,
+  tool_name            VARCHAR(128) NOT NULL,
+  tool_input           MEDIUMTEXT NULL,
+  status               VARCHAR(16) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT 'PENDING',
+  approver_id          CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NULL,
+  decided_at           DATETIME(3) NULL,
+  created_at           DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  updated_at           DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (id),
+  KEY idx_tool_approval_tenant_status_created (tenant_id, status, created_at, id)
+    COMMENT '审批人按租户查看待审批列表',
+  KEY idx_tool_approval_question (tenant_id, conversation_id, question_hash, status)
+    COMMENT '按会话与问题摘要查找已批准记录，供问答续跑校验',
+  CONSTRAINT fk_tool_approval_tenant FOREIGN KEY (tenant_id)
+    REFERENCES tenant (id) ON DELETE CASCADE,
+  CONSTRAINT chk_tool_approval_documents CHECK (
+    document_ids_json IS NULL OR JSON_TYPE(document_ids_json) = 'ARRAY'
+  ),
+  CONSTRAINT chk_tool_approval_status CHECK (
+    status IN ('PENDING', 'APPROVED', 'DENIED', 'CONSUMED', 'EXPIRED')
+  ),
+  CONSTRAINT chk_tool_approval_decision CHECK (
+    (status IN ('PENDING', 'EXPIRED') AND approver_id IS NULL AND decided_at IS NULL)
+    OR (status IN ('APPROVED', 'DENIED', 'CONSUMED') AND approver_id IS NOT NULL AND decided_at IS NOT NULL)
+  )
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  COMMENT='高风险工具审批记录；独立审批接口写入审批人，问答续跑消费批准结果';
+```
+
+设计要点：
+
+- `conversation.deleted_at` 非空后会话列表、消息历史与问答入口一律不可见；物理删除延迟到
+  `docqa.retention.deleted-conversation-retention`（默认 30 天），由 `DataRetentionJob` 批处理，
+  `message` 通过 `fk_message_tenant_conversation` 的 `ON DELETE CASCADE` 一并删除。
+- `tool_approval` 的 `tenant_id` 不设默认值，新建表没有存量行需要归属。审批记录绑定
+  `(tenant_id, conversation_id, question_hash)`，`requester_id` 与 `approver_id` 分开记录，
+  数据库约束要求 APPROVED / DENIED / CONSUMED 必须同时有审批人和裁决时间。
+- 审批模式由 `docqa.agent.approval-requires-distinct-approver` 控制，默认 `false` 保持兼容；
+  启用后只有 ADMIN 或 `docqa.agent.approver-user-ids` 中的用户可以通过独立接口裁决，
+  且审批人不能是发起人。问答续跑只接受已批准且审批人不同于发起人的记录。
+- 长期记忆仍由 Python 数据面按 `(tenantId, userId)` 命名空间保存；用户自己的查看与删除接口
+  由网关代理调 `/internal/memories`，管理员接口保留在 `/api/v1/admin/ai/memories`。

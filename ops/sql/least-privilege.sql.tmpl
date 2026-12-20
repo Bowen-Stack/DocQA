@@ -102,6 +102,8 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON `docqa`.`ai_quota`          TO 'ss_app'@
 GRANT SELECT, INSERT, UPDATE, DELETE ON `docqa`.`vector_cleanup_task` TO 'ss_app'@'__ACCOUNT_HOST__';
 -- object_cleanup_task（V17 引入）：删除文档后清理原始文件的持久化队列；成功删除才出队，需要 DELETE。
 GRANT SELECT, INSERT, UPDATE, DELETE ON `docqa`.`object_cleanup_task` TO 'ss_app'@'__ACCOUNT_HOST__';
+-- tool_approval（V18 引入）：高风险工具审批记录；独立审批接口写入裁决与审批人，需要 DELETE 以清理过期记录。
+GRANT SELECT, INSERT, UPDATE, DELETE ON `docqa`.`tool_approval` TO 'ss_app'@'__ACCOUNT_HOST__';
 GRANT SELECT, INSERT, UPDATE         ON `docqa`.`audit_relay_cursor`  TO 'ss_app'@'__ACCOUNT_HOST__';
 
 -- model_connection（V13 引入）：管理员在界面配置的生成模型连接。给 DELETE 是必须的——
