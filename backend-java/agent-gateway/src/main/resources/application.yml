@@ -48,7 +48,7 @@ spring:
           - id: admin-service
             uri: ${DOCQA_ADMIN_SERVICE_URI:http://127.0.0.1:8083}
             predicates:
-              - Path=/api/v1/admin/ai/usage,/api/v1/admin/ai/usage/**,/api/v1/admin/audit/**,/api/v1/admin/observability,/api/v1/admin/observability/**,/api/v1/admin/ai/memories,/api/v1/admin/ai/memories/**
+              - Path=/api/v1/admin/ai/usage,/api/v1/admin/ai/usage/**,/api/v1/admin/audit/**,/api/v1/admin/observability,/api/v1/admin/observability/**,/api/v1/admin/ai/memories,/api/v1/admin/ai/memories/**,/api/v1/admin/users,/api/v1/admin/users/**
 
 management:
   endpoints:
@@ -138,6 +138,12 @@ docqa:
       key-prefix: "agent:model-connection:tenant:"
       probe-timeout: 5s
       probe-max-bytes: 262144
+  services:
+    # 网关调用内部 Java 服务用；容器内地址由 compose 注入。
+    user-base-url: ${DOCQA_USER_SERVICE_URI:http://127.0.0.1:8081}
+    document-base-url: ${DOCQA_DOCUMENT_SERVICE_URI:http://127.0.0.1:8082}
+    timeout: 20s
+    internal-token: ${DOCQA_AI_INTERNAL_TOKEN:}
   admin:
     # 全局 kill switch 只接受这些已验签 JWT subject。空集合 = 无人可操作（安全默认）；
     # 租户 ADMIN 不在此列，也不能通过用户管理接口把自己加入该运维名单。
@@ -145,6 +151,16 @@ docqa:
     # 管理动作只写这两个键的元数据 / 只读账本；主键 agent:kill-switch 仍由 KillSwitch 统一读写
     kill-switch-meta-key: agent:kill-switch:meta
     experiment-budget-key: agent:budget:session-tokens
+  retention:
+    # 数据保留期（DQ-R3-09）；可通过 DOCQA_RETENTION_* 环境变量按 Spring 宽松绑定覆盖。
+    deleted-conversation-retention: 30d
+    message-retention: 365d
+    agent-execution-retention: 180d
+    tool-approval-retention: 180d
+    # 审计记录默认不清理（空 = 不清理）；audit_event 对运行时账号无 DELETE 权限，仅供运维策略登记。
+    cleanup-interval-ms: 3600000
+    cleanup-initial-delay-ms: 120000
+    batch-size: 500
   observability:
     # LangFuse UI 根地址，只下发给管理面拼追踪链接；留空 = 禁用（审计页 traceId 保持纯文本）。
     langfuse-base-url: ${DOCQA_LANGFUSE_BASE_URL:}

@@ -54,6 +54,14 @@ public class DocumentController {
         return ApiResponse.ok(documentService.list(userId, status, q, tag, cursor, limit));
     }
 
+    /** 账号注销：删除当前用户全部文档与标签关联（对象与向量异步收敛）。 */
+    @DeleteMapping
+    public ResponseEntity<Void> purgeOwnDocuments(
+            @RequestAttribute(JwtAuthenticationFilter.USER_ID_ATTRIBUTE) UUID userId) {
+        documentService.purgeUser(userId);
+        return ResponseEntity.noContent().build();
+    }
+
     @PostMapping("/upload/init")
     public ResponseEntity<ApiResponse<UploadInitData>> initUpload(
             @RequestAttribute(JwtAuthenticationFilter.USER_ID_ATTRIBUTE) UUID userId,

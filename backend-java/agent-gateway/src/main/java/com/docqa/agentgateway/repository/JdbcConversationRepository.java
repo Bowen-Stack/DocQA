@@ -34,7 +34,7 @@ public class JdbcConversationRepository implements ConversationRepository {
     @Override
     public boolean existsById(UUID tenantId, UUID id) {
         Integer count = jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM conversation WHERE tenant_id = ? AND id = ?",
+                "SELECT COUNT(*) FROM conversation WHERE tenant_id = ? AND id = ? AND deleted_at IS NULL",
                 Integer.class,
                 tenantId.toString(),
                 id.toString());
@@ -44,7 +44,8 @@ public class JdbcConversationRepository implements ConversationRepository {
     @Override
     public boolean existsByIdAndUser(UUID tenantId, UUID id, UUID userId) {
         Integer count = jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM conversation WHERE tenant_id = ? AND id = ? AND user_id = ?",
+                "SELECT COUNT(*) FROM conversation WHERE tenant_id = ? AND id = ? AND user_id = ? "
+                        + "AND deleted_at IS NULL",
                 Integer.class,
                 tenantId.toString(),
                 id.toString(),
@@ -77,7 +78,7 @@ public class JdbcConversationRepository implements ConversationRepository {
     @Override
     public void touch(UUID tenantId, UUID id, Instant now) {
         jdbcTemplate.update(
-                "UPDATE conversation SET last_message_at = ? WHERE tenant_id = ? AND id = ?",
+                "UPDATE conversation SET last_message_at = ? WHERE tenant_id = ? AND id = ? AND deleted_at IS NULL",
                 Timestamp.from(now),
                 tenantId.toString(),
                 id.toString());
@@ -89,7 +90,7 @@ public class JdbcConversationRepository implements ConversationRepository {
         StringBuilder sql = new StringBuilder("""
                         SELECT id, title, document_scope_ids, last_message_at, created_at
                         FROM conversation
-                        WHERE tenant_id = ? AND user_id = ?
+                        WHERE tenant_id = ? AND user_id = ? AND deleted_at IS NULL
                         """);
         List<Object> args = new ArrayList<>();
         args.add(tenantId.toString());
@@ -108,6 +109,59 @@ public class JdbcConversationRepository implements ConversationRepository {
         sql.append(" ORDER BY (last_message_at IS NULL) ASC, last_message_at DESC, id DESC LIMIT ?");
         args.add(limit);
         return jdbcTemplate.query(sql.toString(), listRowMapper, args.toArray());
+    }
+
+    @Override
+    public int softDelete(UUID tenantId, UUID id, UUID userId, Instant now) {
+        return jdbcTemplate.update("""
+                        UPDATE conversation
+                        SET deleted_at = ?
+                        WHERE tenant_id = ? AND id = ? AND user_id = ? AND deleted_at IS NULL
+                        """,
+                Timestamp.from(now),
+                tenantId.toString(),
+                id.toString(),
+                userId.toString());
+    }
+
+    @Override
+    public int deleteAllByUser(UUID tenantId, UUID userId) {
+        return jdbcTemplate.update(
+                "DELETE FROM conversation WHERE tenant_id = ? AND user_id = ?",
+                tenantId.toString(),
+                userId.toString());
+    }
+
+    @Override
+    public int deleteSoftDeletedBefore(Instant cutoff, int limit) {
+        return jdbcTemplate.update("""
+                        DELETE FROM conversation
+                        WHERE deleted_at IS NOT NULL AND deleted_at < ?
+                        ORDER BY deleted_at, id
+                        LIMIT ?
+                        """,
+                Timestamp.from(cutoff),
+                limit);
+    }
+
+    @Override
+    public Instant oldestSoftDeletedBefore(Instant cutoff) {
+        Timestamp oldest = jdbcTemplate.queryForObject("""
+                        SELECT MIN(deleted_at) FROM conversation
+                        WHERE deleted_at IS NOT NULL AND deleted_at < ?
+                        """,
+                Timestamp.class,
+                Timestamp.from(cutoff));
+        return oldest == null ? null : oldest.toInstant();
+    }
+
+    @Override
+    public long countSoftDeletedBefore(Instant cutoff) {
+        Long count = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM conversation WHERE deleted_at IS NOT NULL AND deleted_at < ?",
+                Long.class,
+                Timestamp.from(cutoff));
+        return count == null ? 0L : count;
     }
 
     private ConversationListRow mapListRow(ResultSet rs, int rowNum) throws SQLException {

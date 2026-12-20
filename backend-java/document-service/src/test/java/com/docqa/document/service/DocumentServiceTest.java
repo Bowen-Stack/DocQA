@@ -433,6 +433,22 @@ class DocumentServiceTest {
     }
 
     @Test
+    void purgeUserAnonymizesDocumentsDeletesTagsAndQueuesStorageCleanup() {
+        DocumentRow indexed = row(DocumentStatus.INDEXED, "v1", null, 3L);
+        when(documentRepository.findByUser(TENANT_ID, USER_ID)).thenReturn(List.of(indexed));
+
+        int purged = documentService.purgeUser(USER_ID);
+
+        assertThat(purged).isEqualTo(1);
+        verify(chunkRepository).deleteByDocument(TENANT_ID, DOCUMENT_ID);
+        verify(objectCleanupTasks).enqueue(TENANT_ID, DOCUMENT_ID, USER_ID, OBJECT_KEY, NOW);
+        verify(documentRepository).anonymizeAndSoftDeleteByUser(TENANT_ID, USER_ID, NOW);
+        verify(tagRepository).deleteAllByUser(TENANT_ID, USER_ID);
+        verify(objectStorage).remove(OBJECT_KEY);
+        verify(documentEventPublisher).publishVectorChangeRequested(any(VectorChangeRequestedEvent.class));
+    }
+
+    @Test
     void statusReportsChunkCountVectorConfirmationAndTags() {
         DocumentRow indexed = row(DocumentStatus.INDEXED, "v2", null, 3L);
         when(documentRepository.findByIdAndUser(TENANT_ID, DOCUMENT_ID, USER_ID)).thenReturn(Optional.of(indexed));

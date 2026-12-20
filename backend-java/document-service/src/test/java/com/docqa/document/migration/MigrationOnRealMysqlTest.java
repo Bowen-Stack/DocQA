@@ -669,7 +669,7 @@ class MigrationOnRealMysqlTest {
     private static void createAppAccount() throws SQLException {
         List<String> statements = new ArrayList<>();
         statements.add("CREATE USER '" + APP_USER + "'@'%' IDENTIFIED BY '" + APP_PASSWORD + "'");
-        for (String table : List.of("app_user", "app_user_role", "document", "chunk", "model_connection", "invite_code", "object_cleanup_task")) {
+        for (String table : List.of("app_user", "app_user_role", "document", "chunk", "model_connection", "invite_code", "object_cleanup_task", "tool_approval")) {
             statements.add("GRANT SELECT, INSERT, UPDATE, DELETE ON `" + DATABASE + "`.`" + table
                     + "` TO '" + APP_USER + "'@'%'");
         }

@@ -154,4 +154,33 @@ public class JdbcMessageRepository implements MessageRepository {
                 tenantId.toString(), conversationId.toString(), clientRequestId);
         return messages.isEmpty() ? java.util.Optional.empty() : java.util.Optional.of(messages.get(0));
     }
+
+    @Override
+    public int deleteCreatedBefore(Instant cutoff, int limit) {
+        return jdbcTemplate.update("""
+                        DELETE FROM message
+                        WHERE created_at < ?
+                        ORDER BY created_at, id
+                        LIMIT ?
+                        """,
+                Timestamp.from(cutoff),
+                limit);
+    }
+
+    @Override
+    public Instant oldestCreatedBefore(Instant cutoff) {
+        Timestamp oldest = jdbcTemplate.queryForObject("""
+                        SELECT MIN(created_at) FROM message WHERE created_at < ?
+                        """,
+                Timestamp.class,
+                Timestamp.from(cutoff));
+        return oldest == null ? null : oldest.toInstant();
+    }
+
+    @Override
+    public long countCreatedBefore(Instant cutoff) {
+        Long count = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM message WHERE created_at < ?", Long.class, Timestamp.from(cutoff));
+        return count == null ? 0L : count;
+    }
 }

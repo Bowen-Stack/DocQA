@@ -48,6 +48,8 @@ class ConversationServiceTest {
     private DocumentScopeService documentScopeService;
     @Mock
     private RateLimiter rateLimiter;
+    @Mock
+    private ConversationLock conversationLock;
 
     private ConversationService service;
 
@@ -59,12 +61,45 @@ class ConversationServiceTest {
                 conversationRepository,
                 creationStore,
                 documentScopeService,
-                rateLimiter);
+                rateLimiter,
+                conversationLock);
     }
 
     @AfterEach
     void tearDown() {
         TenantContext.clear();
+    }
+
+    @Test
+    void deletesOwnedConversationSoftlyAndReleasesLock() {
+        when(conversationLock.tryLock(eq(CONVERSATION_ID), anyString())).thenReturn(true);
+        when(conversationRepository.softDelete(TENANT_ID, CONVERSATION_ID, USER_ID, NOW)).thenReturn(1);
+
+        service.delete(USER_ID, CONVERSATION_ID);
+
+        verify(conversationRepository).softDelete(TENANT_ID, CONVERSATION_ID, USER_ID, NOW);
+        verify(conversationLock).unlock(eq(CONVERSATION_ID), anyString());
+    }
+
+    @Test
+    void deleteReturnsNotFoundForForeignOrMissingConversationAndReleasesLock() {
+        when(conversationLock.tryLock(eq(CONVERSATION_ID), anyString())).thenReturn(true);
+        when(conversationRepository.softDelete(TENANT_ID, CONVERSATION_ID, USER_ID, NOW)).thenReturn(0);
+
+        assertThatThrownBy(() -> service.delete(USER_ID, CONVERSATION_ID))
+                .isInstanceOfSatisfying(BusinessException.class, ex ->
+                        assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.AGT_NOT_FOUND_001));
+        verify(conversationLock).unlock(eq(CONVERSATION_ID), anyString());
+    }
+
+    @Test
+    void deleteInProgressReturnsConflictWithoutTouchingRepository() {
+        when(conversationLock.tryLock(eq(CONVERSATION_ID), anyString())).thenReturn(false);
+
+        assertThatThrownBy(() -> service.delete(USER_ID, CONVERSATION_ID))
+                .isInstanceOfSatisfying(BusinessException.class, ex ->
+                        assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.AGT_CONFLICT_001));
+        verify(conversationRepository, never()).softDelete(any(), any(), any(), any());
     }
 
     @Test

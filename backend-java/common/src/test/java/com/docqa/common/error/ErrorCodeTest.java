@@ -14,8 +14,8 @@ class ErrorCodeTest {
 
     @Test
     void registersExpectedCodes() {
-        assertThat(ErrorCode.values()).hasSize(34);
-        assertThat(Arrays.stream(ErrorCode.values()).map(ErrorCode::code).distinct()).hasSize(34);
+        assertThat(ErrorCode.values()).hasSize(38);
+        assertThat(Arrays.stream(ErrorCode.values()).map(ErrorCode::code).distinct()).hasSize(38);
     }
 
     @Test
@@ -28,7 +28,7 @@ class ErrorCodeTest {
                 "COM", 7L,
                 "USR", 10L,
                 "DOC", 6L,
-                "AGT", 11L));
+                "AGT", 15L));
     }
 
     @Test

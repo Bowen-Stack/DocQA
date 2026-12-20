@@ -23,4 +23,10 @@ public interface ToolApprovalRepository {
     int markConsumed(UUID tenantId, UUID id, Instant now);
 
     List<ToolApprovalRow> findPage(UUID tenantId, String status, int limit);
+
+    int deleteTerminalBefore(java.time.Instant cutoff, int limit);
+
+    long countTerminalBefore(java.time.Instant cutoff);
+
+    java.time.Instant oldestTerminalBefore(java.time.Instant cutoff);
 }

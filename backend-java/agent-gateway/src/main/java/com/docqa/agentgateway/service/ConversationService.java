@@ -31,18 +31,21 @@ public class ConversationService {
     private final ConversationCreationStore creationStore;
     private final DocumentScopeService documentScopeService;
     private final RateLimiter rateLimiter;
+    private final ConversationLock conversationLock;
 
     public ConversationService(
             Clock clock,
             ConversationRepository conversationRepository,
             ConversationCreationStore creationStore,
             DocumentScopeService documentScopeService,
-            RateLimiter rateLimiter) {
+            RateLimiter rateLimiter,
+            ConversationLock conversationLock) {
         this.clock = clock;
         this.conversationRepository = conversationRepository;
         this.creationStore = creationStore;
         this.documentScopeService = documentScopeService;
         this.rateLimiter = rateLimiter;
+        this.conversationLock = conversationLock;
     }
 
     public ConversationData create(UUID userId, String idempotencyKey, CreateConversationRequest request) {
@@ -81,6 +84,22 @@ public class ConversationService {
             LOGGER.error("Unable to complete conversation creation record: conversationId={}", conversationId);
         }
         return data;
+    }
+
+    /** 删除自己的会话（连同消息）：软删后立即对所有读路径不可见，保留期到期后物理清理。 */
+    public void delete(UUID userId, UUID conversationId) {
+        UUID tenantId = TenantContext.require();
+        String traceId = com.docqa.common.trace.TraceIdContext.currentOrCreate();
+        if (!conversationLock.tryLock(conversationId, traceId)) {
+            throw new BusinessException(ErrorCode.AGT_CONFLICT_001, "该会话正在处理另一个问题，请稍后再试。");
+        }
+        try {
+            if (conversationRepository.softDelete(tenantId, conversationId, userId, clock.instant()) == 0) {
+                throw new BusinessException(ErrorCode.AGT_NOT_FOUND_001);
+            }
+        } finally {
+            conversationLock.unlock(conversationId, traceId);
+        }
     }
 
     public void requireAccessible(UUID conversationId, UUID userId) {

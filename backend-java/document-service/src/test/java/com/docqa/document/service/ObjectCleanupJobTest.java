@@ -50,6 +50,7 @@ class ObjectCleanupJobTest {
                 cleanupTasks,
                 objectStorage,
                 properties,
+                new com.docqa.common.metrics.BusinessMetrics(new io.micrometer.core.instrument.simple.SimpleMeterRegistry()),
                 Clock.fixed(NOW, ZoneOffset.UTC));
     }
 

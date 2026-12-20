@@ -3024,6 +3024,282 @@ paths:
         '503':
           $ref: '#/components/responses/ServiceUnavailable'
 
+  /api/v1/conversations/{conversationId}:
+    delete:
+      tags:
+        - Conversations
+      operationId: deleteConversation
+      summary: 删除自己的会话（连同消息）
+      description: |
+        软删除当前用户自己的会话，删除后会话列表、消息历史与问答入口立即不可见；
+        消息在保留期结束后由清理任务物理删除。正在处理问答的会话返回 409 `AGT-CONFLICT-001`。
+        会话不存在或属于其他用户统一返回 404 `AGT-NOT-FOUND-001`。
+      parameters:
+        - $ref: '#/components/parameters/ConversationId'
+      responses:
+        '204':
+          description: 会话已删除，无响应体
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/ConversationNotFound'
+        '409':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /api/v1/account:
+    delete:
+      tags:
+        - Auth
+      operationId: deleteAccount
+      summary: 注销自己的账号并删除个人数据
+      description: |
+        需要再次提供当前口令。按顺序删除会话与消息、问答执行快照、文档（切片、向量异步清理、
+        原始对象清理任务）、长期记忆，最后删除账号并吊销全部令牌。管理员账号若是租户内最后一个
+        活跃管理员则拒绝注销，需先转移管理员角色。任一步失败时账号尚未删除，可重试。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeleteAccountRequest'
+      responses:
+        '204':
+          description: 账号已注销，刷新令牌 Cookie 被清除
+          headers:
+            Set-Cookie:
+              description: 下发同名空值 Cookie 使刷新令牌立即过期。
+              schema:
+                type: string
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /api/v1/memories:
+    get:
+      tags:
+        - Memories
+      operationId: listOwnMemories
+      summary: 查看自己的长期记忆
+      description: |
+        按 JWT 中的 tenantId 与 userId 返回自己的长期记忆清单（最多 50 条，文本已由数据面掩码）。
+        数据面未启用记忆或不可用时返回 503 `AGT-UPSTREAM-001`，不假装空清单。
+      responses:
+        '200':
+          description: 当前用户的记忆清单
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserMemoryListEnvelope'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+
+  /api/v1/memories/{memoryKey}:
+    delete:
+      tags:
+        - Memories
+      operationId: deleteOwnMemory
+      summary: 删除自己的一条长期记忆
+      description: 按 JWT 身份命名空间删除自己的记忆；不存在或不属于自己统一返回 404。
+      parameters:
+        - $ref: '#/components/parameters/MemoryKey'
+      responses:
+        '204':
+          description: 记忆已删除，无响应体
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/MemoryNotFound'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+
+  /api/v1/approvals:
+    get:
+      tags:
+        - Approvals
+      operationId: listToolApprovals
+      summary: 查看高风险工具审批记录
+      description: |
+        需要 `ADMIN` 角色或在 `docqa.agent.approver-user-ids` 中被授权的审批人。
+        默认返回待审批记录，可按状态过滤；提问发起人无权查看或批准。
+      parameters:
+        - name: status
+          in: query
+          required: false
+          description: 审批状态；缺省 PENDING。
+          schema:
+            type: string
+            enum:
+              - PENDING
+              - APPROVED
+              - DENIED
+              - CONSUMED
+              - EXPIRED
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+      responses:
+        '200':
+          description: 审批记录列表
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ToolApprovalListEnvelope'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /api/v1/approvals/{approvalId}/decision:
+    post:
+      tags:
+        - Approvals
+      operationId: decideToolApproval
+      summary: 批准或拒绝一条高风险工具审批
+      description: |
+        需要 `ADMIN` 角色或被授权的审批人，且审批人不能是提问发起人。
+        只允许对待审批记录裁决；重复提交同一审批人的相同裁决是幂等的，不同裁决返回 409。
+        审批人 ID 与裁决时间写入审批记录。记录批准后，发起人用同一问题重新发起问答即可续跑。
+      parameters:
+        - name: approvalId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ToolApprovalDecisionRequest'
+      responses:
+        '200':
+          description: 审批结果
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ToolApprovalEnvelope'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/DocumentConflict'
+
+  /api/v1/admin/ai/model-connections/reencrypt:
+    post:
+      tags:
+        - Admin
+      operationId: reencryptModelConnectionCredentials
+      summary: 主密钥轮换后重新加密本租户凭据
+      description: |
+        需要 `ADMIN` 角色。用当前 `DOCQA_CRED_MASTER_KEY` 重新封装本租户全部仍由旧密钥
+        （需保留在 `DOCQA_CRED_MASTER_KEY_PREVIOUS` 中）封装的凭据；成功后旧密钥即可停用。
+        只要有一条凭据无法用当前密钥环解开就整体拒绝，不返回任何密文或明文。
+      responses:
+        '200':
+          description: 重新加密计数
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CredentialRotationEnvelope'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /api/v1/admin/users/{userId}/usage:
+    get:
+      tags:
+        - Admin
+      operationId: getUserUsage
+      summary: 管理面按用户查看 AI 用量
+      description: 需要 `ADMIN` 角色；只统计本租户内该用户的 `agent_execution` 终态快照。
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+        - name: from
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date-time
+        - name: to
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date-time
+        - name: bucket
+          in: query
+          required: false
+          schema:
+            type: string
+            enum:
+              - day
+      responses:
+        '200':
+          description: 用户用量汇总
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserUsageEnvelope'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/UserNotFound'
+
+  /api/v1/admin/users/{userId}/export:
+    get:
+      tags:
+        - Admin
+      operationId: exportUserData
+      summary: 管理面导出用户数据
+      description: |
+        需要 `ADMIN` 角色，用于用户数据导出请求。导出账号资料、角色、配额、用量、
+        文档元数据与标签、会话与消息、长期记忆；不含口令哈希与刷新令牌摘要。
+        长期记忆服务不可用时仍导出其余数据并在 `warnings` 中说明。
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+      responses:
+        '200':
+          description: 用户数据导出
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserDataExportEnvelope'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/UserNotFound'
+
 components:
   securitySchemes:
     bearerAuth:
@@ -5492,7 +5768,7 @@ components:
             USR-IDEMPOTENCY-001；
             DOC-VALIDATION-001..004、DOC-NOT_FOUND-001、DOC-CONFLICT-001；
             AGT-VALIDATION-001..003、AGT-NOT_FOUND-001、AGT-CONFLICT-001..002；
-            AGT-UPSTREAM-001..004、AGT-INTERNAL-001。
+            AGT-APPROVAL-001、AGT-MODEL-001..003、AGT-UPSTREAM-001..004、AGT-INTERNAL-001。
 
             本清单与 `common` 模块的 `ErrorCode` 枚举**逐项一致**：新增码必须同时改这里、
             改枚举、改 `ErrorCodeTest` 的枚举总数断言，三处不同步时测试即红。
@@ -5711,6 +5987,10 @@ components:
         `CREDENTIAL_UNREADABLE` 表示密文解不开（主密钥轮换后旧密钥未保留、或行被搬动过），
         处置是重新录入 Key，而不是重试。
       enum:
+        - AUTH_FAILED
+        - INSUFFICIENT_QUOTA
+        - RATE_LIMITED
+        - MODEL_NOT_FOUND
         - HTTP_4XX
         - HTTP_5XX
         - UNREACHABLE
@@ -6503,3 +6783,311 @@ components:
                 instance: /api/v1/admin/ai/memories/aaaaaaaa-0000-0000-0000-000000000001
                 code: COM-NOT_FOUND-001
                 traceId: 4bf92f3577b34da6a3ce929d0e0e4736
+
+    DeleteAccountRequest:
+      type: object
+      required:
+        - currentPassword
+      properties:
+        currentPassword:
+          type: string
+          minLength: 1
+          maxLength: 256
+          description: 当前口令，用于注销前再次确认身份。
+          example: correct-horse-9
+
+    UserMemoryItem:
+      type: object
+      required:
+        - key
+        - text
+        - createdAt
+      properties:
+        key:
+          type: string
+          format: uuid
+        text:
+          type: string
+          maxLength: 4000
+        createdAt:
+          type: string
+          format: date-time
+          nullable: true
+
+    UserMemoryListData:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          maxItems: 50
+          items:
+            $ref: '#/components/schemas/UserMemoryItem'
+
+    UserMemoryListEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/ApiEnvelope'
+        - type: object
+          required:
+            - data
+          properties:
+            data:
+              $ref: '#/components/schemas/UserMemoryListData'
+
+    ToolApprovalDecisionRequest:
+      type: object
+      required:
+        - approved
+      properties:
+        approved:
+          type: boolean
+          example: true
+
+    ToolApprovalData:
+      type: object
+      required:
+        - approvalId
+        - conversationId
+        - requesterId
+        - traceId
+        - question
+        - documentIds
+        - toolName
+        - toolInput
+        - status
+        - approverId
+        - decidedAt
+        - createdAt
+      properties:
+        approvalId:
+          type: string
+          format: uuid
+        conversationId:
+          type: string
+          format: uuid
+        requesterId:
+          type: string
+          format: uuid
+        traceId:
+          type: string
+          pattern: '^[0-9a-f]{32}$'
+        question:
+          type: string
+        documentIds:
+          type: array
+          maxItems: 20
+          items:
+            type: string
+            format: uuid
+        toolName:
+          type: string
+          maxLength: 128
+        toolInput:
+          type: string
+          nullable: true
+        status:
+          type: string
+          enum:
+            - PENDING
+            - APPROVED
+            - DENIED
+            - CONSUMED
+            - EXPIRED
+        approverId:
+          type: string
+          format: uuid
+          nullable: true
+        decidedAt:
+          type: string
+          format: date-time
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+
+    ToolApprovalListData:
+      type: object
+      required:
+        - items
+        - limit
+      properties:
+        items:
+          type: array
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/ToolApprovalData'
+        limit:
+          type: integer
+          minimum: 1
+          maximum: 100
+
+    ToolApprovalListEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/ApiEnvelope'
+        - type: object
+          required:
+            - data
+          properties:
+            data:
+              $ref: '#/components/schemas/ToolApprovalListData'
+
+    ToolApprovalEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/ApiEnvelope'
+        - type: object
+          required:
+            - data
+          properties:
+            data:
+              $ref: '#/components/schemas/ToolApprovalData'
+
+    CredentialRotationData:
+      type: object
+      required:
+        - scanned
+        - reencrypted
+        - alreadyCurrent
+      properties:
+        scanned:
+          type: integer
+          minimum: 0
+        reencrypted:
+          type: integer
+          minimum: 0
+        alreadyCurrent:
+          type: integer
+          minimum: 0
+
+    CredentialRotationEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/ApiEnvelope'
+        - type: object
+          required:
+            - data
+          properties:
+            data:
+              $ref: '#/components/schemas/CredentialRotationData'
+
+    UserUsageSummary:
+      type: object
+      required:
+        - userId
+        - username
+        - from
+        - to
+        - bucket
+        - totals
+        - byDay
+        - byStatus
+      properties:
+        userId:
+          type: string
+          format: uuid
+        username:
+          type: string
+          maxLength: 32
+        from:
+          type: string
+          format: date-time
+        to:
+          type: string
+          format: date-time
+        bucket:
+          type: string
+          enum:
+            - day
+        totals:
+          $ref: '#/components/schemas/UsageTotals'
+        byDay:
+          type: array
+          items:
+            $ref: '#/components/schemas/UsageDayPoint'
+        byStatus:
+          type: array
+          items:
+            $ref: '#/components/schemas/UsageStatusCount'
+
+    UserUsageEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/ApiEnvelope'
+        - type: object
+          required:
+            - data
+          properties:
+            data:
+              $ref: '#/components/schemas/UserUsageSummary'
+
+    UserDataExportData:
+      type: object
+      required:
+        - exportedAt
+        - tenantId
+        - userId
+        - username
+        - status
+        - roles
+        - createdAt
+        - quota
+        - usage
+        - documents
+        - conversations
+        - memories
+        - warnings
+      properties:
+        exportedAt:
+          type: string
+          format: date-time
+        tenantId:
+          type: string
+          format: uuid
+        userId:
+          type: string
+          format: uuid
+        username:
+          type: string
+          maxLength: 32
+        status:
+          type: string
+        roles:
+          type: array
+          items:
+            type: string
+        createdAt:
+          type: string
+          format: date-time
+        lastLoginAt:
+          type: string
+          format: date-time
+          nullable: true
+        quota:
+          nullable: true
+          type: object
+        usage:
+          $ref: '#/components/schemas/UsageTotals'
+        documents:
+          type: array
+          items:
+            type: object
+        conversations:
+          type: array
+          items:
+            type: object
+        memories:
+          type: array
+          items:
+            type: object
+        warnings:
+          type: array
+          items:
+            type: string
+
+    UserDataExportEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/ApiEnvelope'
+        - type: object
+          required:
+            - data
+          properties:
+            data:
+              $ref: '#/components/schemas/UserDataExportData'

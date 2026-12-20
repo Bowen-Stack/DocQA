@@ -74,6 +74,12 @@ docqa:
     default-max-retry: 3
     index-version: v1
     max-upload-bytes: 52428800
+    # 保留期清理（DQ-R3-09）；可通过 DOCQA_DOCUMENT_* 环境变量覆盖
+    deleted-document-retention: 30d
+    orphan-tag-retention: 30d
+    retention-interval-ms: 3600000
+    retention-initial-delay-ms: 180000
+    retention-batch-size: 200
 
 logging:
   level:

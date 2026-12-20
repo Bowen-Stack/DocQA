@@ -59,6 +59,10 @@ public final class BusinessMetrics {
     /** key = {@code consumerGroup}；探针健康度，采集失败时保留旧 lag 靠它区分真伪。 */
     private final Map<String, AtomicInteger> lagProbeSuccess = new ConcurrentHashMap<>();
 
+    /** key = {@code job}；后台任务待处理数量与最老任务年龄，便于发现长时间未完成的任务。 */
+    private final Map<String, AtomicLong> backgroundPending = new ConcurrentHashMap<>();
+    private final Map<String, AtomicLong> backgroundOldestAgeSeconds = new ConcurrentHashMap<>();
+
     public BusinessMetrics(MeterRegistry registry) {
         this.registry = registry;
         // 这两个 Gauge 必须绑定到「本对象持有的可变载体」而不是局部变量：Gauge 只持弱引用，
@@ -235,6 +239,57 @@ public final class BusinessMetrics {
                 .tag("retryable", Boolean.toString(retryable))
                 .register(registry)
                 .increment();
+    }
+
+    // ---------------------------------------------------------------- 后台任务
+
+    /**
+     * 一次后台任务执行：{@code docqa_background_job_runs_total{job,outcome}}、
+     * {@code docqa_background_job_items_total{job,outcome}} 与耗时 Timer。
+     * {@code job} 必须是固定枚举名，调用方不得传用户输入。
+     */
+    public void backgroundJobRun(String job, String outcome, long items, Duration duration) {
+        String jobTag = tag(job);
+        String outcomeTag = tag(outcome);
+        Counter.builder(PREFIX + "background_job_runs_total")
+                .description("后台任务执行次数")
+                .tag("job", jobTag)
+                .tag("outcome", outcomeTag)
+                .register(registry)
+                .increment();
+        Counter.builder(PREFIX + "background_job_items_total")
+                .description("后台任务处理条目数")
+                .tag("job", jobTag)
+                .tag("outcome", outcomeTag)
+                .register(registry)
+                .increment(Math.max(0L, items));
+        timer(PREFIX + "background_job_duration", "后台任务单批耗时（秒）", "job", jobTag)
+                .tag("outcome", outcomeTag)
+                .register(registry)
+                .record(nonNegative(duration));
+    }
+
+    /** {@code docqa_background_job_pending{job}} 与 {@code docqa_background_job_oldest_age_seconds{job}}。 */
+    public void backgroundJobBacklog(String job, long pending, Duration oldestAge) {
+        String jobTag = tag(job);
+        AtomicLong pendingHolder = backgroundPending.computeIfAbsent(jobTag, key -> {
+            AtomicLong value = new AtomicLong();
+            Gauge.builder(PREFIX + "background_job_pending", value, AtomicLong::get)
+                    .description("后台任务待处理条目数")
+                    .tag("job", jobTag)
+                    .register(registry);
+            return value;
+        });
+        pendingHolder.set(Math.max(0L, pending));
+        AtomicLong ageHolder = backgroundOldestAgeSeconds.computeIfAbsent(jobTag, key -> {
+            AtomicLong value = new AtomicLong();
+            Gauge.builder(PREFIX + "background_job_oldest_age_seconds", value, AtomicLong::get)
+                    .description("后台任务最老待处理条目的年龄（秒）")
+                    .tag("job", jobTag)
+                    .register(registry);
+            return value;
+        });
+        ageHolder.set(oldestAge == null ? 0L : Math.max(0L, oldestAge.toSeconds()));
     }
 
     // ---------------------------------------------------------------- 内部

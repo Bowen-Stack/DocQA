@@ -56,6 +56,23 @@ public class DocumentProperties {
     @Max(52428800)
     private long maxUploadBytes = 50L * 1024 * 1024;
 
+    /** 已软删文档（在向量与对象清理完成后）的保留期，到期后物理删除记录与级联标签关联。 */
+    @NotNull
+    private Duration deletedDocumentRetention = Duration.ofDays(30);
+
+    /** 零引用标签词表行的保留期；与文档保留期分开配置。 */
+    @NotNull
+    private Duration orphanTagRetention = Duration.ofDays(30);
+
+    @Min(1000)
+    private long retentionIntervalMs = 3_600_000L;
+
+    @Min(0)
+    private long retentionInitialDelayMs = 180_000L;
+
+    @Min(1)
+    private int retentionBatchSize = 200;
+
     public Duration getSessionTtl() {
         return sessionTtl;
     }
@@ -150,5 +167,45 @@ public class DocumentProperties {
 
     public void setMaxUploadBytes(long maxUploadBytes) {
         this.maxUploadBytes = maxUploadBytes;
+    }
+
+    public Duration getDeletedDocumentRetention() {
+        return deletedDocumentRetention;
+    }
+
+    public void setDeletedDocumentRetention(Duration deletedDocumentRetention) {
+        this.deletedDocumentRetention = deletedDocumentRetention;
+    }
+
+    public Duration getOrphanTagRetention() {
+        return orphanTagRetention;
+    }
+
+    public void setOrphanTagRetention(Duration orphanTagRetention) {
+        this.orphanTagRetention = orphanTagRetention;
+    }
+
+    public long getRetentionIntervalMs() {
+        return retentionIntervalMs;
+    }
+
+    public void setRetentionIntervalMs(long retentionIntervalMs) {
+        this.retentionIntervalMs = retentionIntervalMs;
+    }
+
+    public long getRetentionInitialDelayMs() {
+        return retentionInitialDelayMs;
+    }
+
+    public void setRetentionInitialDelayMs(long retentionInitialDelayMs) {
+        this.retentionInitialDelayMs = retentionInitialDelayMs;
+    }
+
+    public int getRetentionBatchSize() {
+        return retentionBatchSize;
+    }
+
+    public void setRetentionBatchSize(int retentionBatchSize) {
+        this.retentionBatchSize = retentionBatchSize;
     }
 }

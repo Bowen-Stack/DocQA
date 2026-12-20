@@ -278,6 +278,53 @@ public class DocumentService {
     }
 
     /**
+     * 账号注销：软删并匿名化该用户全部文档，删除标签与关联，登记对象/向量清理任务并立即
+     * 尽力发布删除与移除对象。文档行保留到保留期清理任务确认向量与对象均已清理后再物理删除。
+     */
+    public int purgeUser(UUID userId) {
+        UUID tenantId = TenantContext.require();
+        List<DocumentRow> documents = documentRepository.findByUser(tenantId, userId);
+        Instant now = clock.instant();
+        transactionRunner.execute(() -> {
+            for (DocumentRow document : documents) {
+                chunkRepository.deleteByDocument(tenantId, document.id());
+                objectCleanupTasks.enqueue(tenantId, document.id(), userId, document.objectKey(), now);
+                if (document.pendingIndexVersion() != null && !document.pendingIndexVersion().isBlank()) {
+                    cleanupTasks.enqueue(
+                            tenantId,
+                            document.id(),
+                            userId,
+                            document.pendingIndexVersion(),
+                            VectorChangeOperation.DELETE_VERSION.name(),
+                            now);
+                }
+            }
+            documentRepository.anonymizeAndSoftDeleteByUser(tenantId, userId, now);
+            tagRepository.deleteAllByUser(tenantId, userId);
+            return Boolean.TRUE;
+        });
+        for (DocumentRow document : documents) {
+            if (document.pendingIndexVersion() != null && !document.pendingIndexVersion().isBlank()) {
+                publishVectorChangeQuietly(VectorChangeRequestedEvent.deleteVersion(
+                        TraceIdContext.currentOrCreate(),
+                        document.id(),
+                        userId,
+                        tenantId,
+                        document.pendingIndexVersion(),
+                        now));
+            }
+            if (document.status() == DocumentStatus.UPLOADED) {
+                cleanupUploadSessionQuietly(document);
+            }
+            removeObjectQuietly(tenantId, document.id(), document.objectKey());
+            publishVectorChangeQuietly(VectorChangeRequestedEvent.deleteDocument(
+                    TraceIdContext.currentOrCreate(), document.id(), userId, tenantId, now));
+        }
+        LOGGER.info("Purged user documents: tenantId={}, userId={}, documents={}", tenantId, userId, documents.size());
+        return documents.size();
+    }
+
+    /**
      * 取消尚未完成的上传（status=UPLOADED）：中止对象存储中未完成的分片上传、删除 Redis
      * 上传会话并移除文档行。已完成上传进入解析/索引阶段的文档不允许走此接口。
      */

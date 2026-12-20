@@ -68,6 +68,16 @@ public class JdbcAiUsageRepository implements AiUsageRepository {
             LIMIT ?
             """;
 
+    static final String TOTALS_FOR_USER_SQL = TOTALS_SQL.replace(
+            "WHERE tenant_id = ? AND started_at >= ? AND started_at <= ?",
+            "WHERE tenant_id = ? AND user_id = ? AND started_at >= ? AND started_at <= ?");
+    static final String BY_DAY_FOR_USER_SQL = BY_DAY_SQL.replace(
+            "WHERE tenant_id = ? AND started_at >= ? AND started_at <= ?",
+            "WHERE tenant_id = ? AND user_id = ? AND started_at >= ? AND started_at <= ?");
+    static final String BY_STATUS_FOR_USER_SQL = BY_STATUS_SQL.replace(
+            "WHERE tenant_id = ? AND started_at >= ? AND started_at <= ?",
+            "WHERE tenant_id = ? AND user_id = ? AND started_at >= ? AND started_at <= ?");
+
     private final JdbcTemplate jdbcTemplate;
     private final RowMapper<UsageTotals> totalsMapper = this::mapTotals;
     private final RowMapper<UsageDayPoint> dayMapper = this::mapDay;
@@ -102,6 +112,28 @@ public class JdbcAiUsageRepository implements AiUsageRepository {
         return jdbcTemplate.query(
                 TOP_USERS_SQL, topUserMapper, tenantId.toString(), Timestamp.from(from), Timestamp.from(to),
                 limit);
+    }
+
+    @Override
+    public UsageTotals totalsForUser(UUID tenantId, UUID userId, Instant from, Instant to) {
+        List<UsageTotals> rows = jdbcTemplate.query(
+                TOTALS_FOR_USER_SQL, totalsMapper, tenantId.toString(), userId.toString(),
+                Timestamp.from(from), Timestamp.from(to));
+        return rows.isEmpty() ? emptyTotals() : rows.get(0);
+    }
+
+    @Override
+    public List<UsageDayPoint> byDayForUser(UUID tenantId, UUID userId, Instant from, Instant to) {
+        return jdbcTemplate.query(
+                BY_DAY_FOR_USER_SQL, dayMapper, tenantId.toString(), userId.toString(),
+                Timestamp.from(from), Timestamp.from(to));
+    }
+
+    @Override
+    public List<UsageStatusCount> byStatusForUser(UUID tenantId, UUID userId, Instant from, Instant to) {
+        return jdbcTemplate.query(
+                BY_STATUS_FOR_USER_SQL, statusMapper, tenantId.toString(), userId.toString(),
+                Timestamp.from(from), Timestamp.from(to));
     }
 
     private UsageTotals mapTotals(ResultSet rs, int rowNum) throws SQLException {

@@ -16,3215 +16,3544 @@
   ],
   "entries": [
     {
-      "line": 3057,
-      "keyword": "minLength",
-      "value": 8,
-      "schema": "",
-      "field": ""
-    },
-    {
-      "line": 3058,
-      "keyword": "maxLength",
-      "value": 64,
-      "schema": "",
-      "field": ""
-    },
-    {
-      "line": 3059,
-      "keyword": "pattern",
-      "value": "^[A-Za-z0-9._:-]+$",
-      "schema": "",
-      "field": ""
-    },
-    {
-      "line": 3068,
-      "keyword": "format",
-      "value": "uuid",
-      "schema": "",
-      "field": ""
-    },
-    {
-      "line": 3077,
-      "keyword": "format",
-      "value": "uuid",
-      "schema": "",
-      "field": ""
-    },
-    {
-      "line": 3088,
-      "keyword": "format",
-      "value": "uuid",
-      "schema": "",
-      "field": ""
-    },
-    {
-      "line": 3101,
-      "keyword": "minimum",
-      "value": 1,
-      "schema": "",
-      "field": ""
-    },
-    {
-      "line": 3102,
-      "keyword": "maximum",
-      "value": 100,
-      "schema": "",
-      "field": ""
-    },
-    {
-      "line": 3116,
-      "keyword": "maxLength",
-      "value": 200,
-      "schema": "",
-      "field": ""
-    },
-    {
-      "line": 3117,
-      "keyword": "pattern",
-      "value": "^[A-Za-z0-9_-]+$",
-      "schema": "",
-      "field": ""
-    },
-    {
-      "line": 3138,
-      "keyword": "minLength",
-      "value": 1,
-      "schema": "",
-      "field": ""
-    },
-    {
-      "line": 3139,
-      "keyword": "maxLength",
-      "value": 120,
+      "line": 3142,
+      "keyword": "enum",
+      "value": "",
       "schema": "",
       "field": ""
     },
     {
       "line": 3153,
-      "keyword": "minLength",
+      "keyword": "minimum",
       "value": 1,
       "schema": "",
       "field": ""
     },
     {
       "line": 3154,
+      "keyword": "maximum",
+      "value": 100,
+      "schema": "",
+      "field": ""
+    },
+    {
+      "line": 3186,
+      "keyword": "format",
+      "value": "uuid",
+      "schema": "",
+      "field": ""
+    },
+    {
+      "line": 3249,
+      "keyword": "format",
+      "value": "date-time",
+      "schema": "",
+      "field": ""
+    },
+    {
+      "line": 3255,
+      "keyword": "format",
+      "value": "date-time",
+      "schema": "",
+      "field": ""
+    },
+    {
+      "line": 3261,
+      "keyword": "enum",
+      "value": "",
+      "schema": "",
+      "field": ""
+    },
+    {
+      "line": 3333,
+      "keyword": "minLength",
+      "value": 8,
+      "schema": "",
+      "field": ""
+    },
+    {
+      "line": 3334,
+      "keyword": "maxLength",
+      "value": 64,
+      "schema": "",
+      "field": ""
+    },
+    {
+      "line": 3335,
+      "keyword": "pattern",
+      "value": "^[A-Za-z0-9._:-]+$",
+      "schema": "",
+      "field": ""
+    },
+    {
+      "line": 3344,
+      "keyword": "format",
+      "value": "uuid",
+      "schema": "",
+      "field": ""
+    },
+    {
+      "line": 3353,
+      "keyword": "format",
+      "value": "uuid",
+      "schema": "",
+      "field": ""
+    },
+    {
+      "line": 3364,
+      "keyword": "format",
+      "value": "uuid",
+      "schema": "",
+      "field": ""
+    },
+    {
+      "line": 3377,
+      "keyword": "minimum",
+      "value": 1,
+      "schema": "",
+      "field": ""
+    },
+    {
+      "line": 3378,
+      "keyword": "maximum",
+      "value": 100,
+      "schema": "",
+      "field": ""
+    },
+    {
+      "line": 3392,
+      "keyword": "maxLength",
+      "value": 200,
+      "schema": "",
+      "field": ""
+    },
+    {
+      "line": 3393,
+      "keyword": "pattern",
+      "value": "^[A-Za-z0-9_-]+$",
+      "schema": "",
+      "field": ""
+    },
+    {
+      "line": 3414,
+      "keyword": "minLength",
+      "value": 1,
+      "schema": "",
+      "field": ""
+    },
+    {
+      "line": 3415,
+      "keyword": "maxLength",
+      "value": 120,
+      "schema": "",
+      "field": ""
+    },
+    {
+      "line": 3429,
+      "keyword": "minLength",
+      "value": 1,
+      "schema": "",
+      "field": ""
+    },
+    {
+      "line": 3430,
       "keyword": "maxLength",
       "value": 24,
       "schema": "",
       "field": ""
     },
     {
-      "line": 3166,
+      "line": 3442,
       "keyword": "format",
       "value": "uuid",
       "schema": "",
       "field": ""
     },
     {
-      "line": 3178,
+      "line": 3454,
       "keyword": "format",
       "value": "uuid",
       "schema": "",
       "field": ""
     },
     {
-      "line": 3189,
+      "line": 3465,
       "keyword": "format",
       "value": "uuid",
       "schema": "",
       "field": ""
     },
     {
-      "line": 3200,
+      "line": 3476,
       "keyword": "format",
       "value": "uuid",
       "schema": "",
       "field": ""
     },
     {
-      "line": 3211,
+      "line": 3487,
       "keyword": "format",
       "value": "uuid",
       "schema": "",
       "field": ""
     },
     {
-      "line": 3240,
+      "line": 3516,
       "keyword": "minimum",
       "value": 1,
       "schema": "",
       "field": ""
     },
     {
-      "line": 3241,
+      "line": 3517,
       "keyword": "maximum",
       "value": 200,
       "schema": "",
       "field": ""
     },
     {
-      "line": 3253,
+      "line": 3529,
       "keyword": "minimum",
       "value": 1,
       "schema": "",
       "field": ""
     },
     {
-      "line": 3254,
+      "line": 3530,
       "keyword": "maximum",
       "value": 500,
       "schema": "",
       "field": ""
     },
     {
-      "line": 3265,
+      "line": 3541,
       "keyword": "pattern",
       "value": "^[0-9a-f]{32}$",
       "schema": "",
       "field": ""
     },
     {
-      "line": 3274,
+      "line": 3550,
       "keyword": "format",
       "value": "uuid",
       "schema": "",
       "field": ""
     },
     {
-      "line": 3283,
+      "line": 3559,
       "keyword": "pattern",
       "value": "^[A-Z][A-Z0-9_]{0,63}$",
       "schema": "",
       "field": ""
     },
     {
-      "line": 3294,
+      "line": 3570,
       "keyword": "format",
       "value": "date-time",
       "schema": "",
       "field": ""
     },
     {
-      "line": 3305,
+      "line": 3581,
       "keyword": "format",
       "value": "date-time",
       "schema": "",
       "field": ""
     },
     {
-      "line": 3316,
+      "line": 3592,
       "keyword": "enum",
       "value": "",
       "schema": "",
       "field": ""
     },
     {
-      "line": 3330,
+      "line": 3606,
       "keyword": "minimum",
       "value": 1,
       "schema": "",
       "field": ""
     },
     {
-      "line": 3331,
+      "line": 3607,
       "keyword": "maximum",
       "value": 50,
       "schema": "",
       "field": ""
     },
     {
-      "line": 3344,
+      "line": 3620,
       "keyword": "enum",
       "value": "",
       "schema": "ApiEnvelope",
       "field": "code"
     },
     {
-      "line": 3349,
+      "line": 3625,
       "keyword": "minLength",
       "value": 1,
       "schema": "ApiEnvelope",
       "field": "msg"
     },
     {
-      "line": 3350,
+      "line": 3626,
       "keyword": "maxLength",
       "value": 200,
       "schema": "ApiEnvelope",
       "field": "msg"
     },
     {
-      "line": 3357,
+      "line": 3633,
       "keyword": "pattern",
       "value": "^[0-9a-f]{32}$",
       "schema": "ApiEnvelope",
       "field": "traceId"
     },
     {
-      "line": 3363,
+      "line": 3639,
       "keyword": "additionalProperties",
       "value": false,
       "schema": "LoginRequest",
       "field": ""
     },
     {
-      "line": 3370,
+      "line": 3646,
       "keyword": "minLength",
       "value": 1,
       "schema": "LoginRequest",
       "field": "username"
     },
     {
-      "line": 3371,
+      "line": 3647,
       "keyword": "maxLength",
       "value": 100,
       "schema": "LoginRequest",
       "field": "username"
     },
     {
-      "line": 3376,
+      "line": 3652,
       "keyword": "format",
       "value": "password",
       "schema": "LoginRequest",
       "field": "password"
     },
     {
-      "line": 3377,
+      "line": 3653,
       "keyword": "minLength",
       "value": 1,
       "schema": "LoginRequest",
       "field": "password"
     },
     {
-      "line": 3378,
+      "line": 3654,
       "keyword": "maxLength",
       "value": 72,
       "schema": "LoginRequest",
       "field": "password"
     },
     {
-      "line": 3395,
+      "line": 3671,
       "keyword": "pattern",
       "value": "^[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+$",
       "schema": "LoginData",
       "field": "accessToken"
     },
     {
-      "line": 3401,
+      "line": 3677,
       "keyword": "enum",
       "value": "",
       "schema": "LoginData",
       "field": "tokenType"
     },
     {
-      "line": 3406,
+      "line": 3682,
       "keyword": "minimum",
       "value": 1,
       "schema": "LoginData",
       "field": "expiresIn"
     },
     {
-      "line": 3407,
+      "line": 3683,
       "keyword": "maximum",
       "value": 900,
       "schema": "LoginData",
       "field": "expiresIn"
     },
     {
-      "line": 3433,
+      "line": 3709,
       "keyword": "format",
       "value": "uuid",
       "schema": "CurrentUserData",
       "field": "userId"
     },
     {
-      "line": 3438,
+      "line": 3714,
       "keyword": "minLength",
       "value": 3,
       "schema": "CurrentUserData",
       "field": "username"
     },
     {
-      "line": 3439,
+      "line": 3715,
       "keyword": "maxLength",
       "value": 32,
       "schema": "CurrentUserData",
       "field": "username"
     },
     {
-      "line": 3448,
+      "line": 3724,
       "keyword": "minItems",
       "value": 1,
       "schema": "CurrentUserData",
       "field": "roles"
     },
     {
-      "line": 3449,
+      "line": 3725,
       "keyword": "maxItems",
       "value": 2,
       "schema": "CurrentUserData",
       "field": "roles"
     },
     {
-      "line": 3450,
+      "line": 3726,
       "keyword": "uniqueItems",
       "value": true,
       "schema": "CurrentUserData",
       "field": "roles"
     },
     {
-      "line": 3458,
+      "line": 3734,
       "keyword": "minimum",
       "value": 1,
       "schema": "CurrentUserData",
       "field": "accessTokenExpiresIn"
     },
     {
-      "line": 3459,
+      "line": 3735,
       "keyword": "maximum",
       "value": 900,
       "schema": "CurrentUserData",
       "field": "accessTokenExpiresIn"
     },
     {
-      "line": 3478,
+      "line": 3754,
       "keyword": "enum",
       "value": "",
       "schema": "UserRole",
       "field": ""
     },
     {
-      "line": 3486,
+      "line": 3762,
       "keyword": "enum",
       "value": "",
       "schema": "UserStatus",
       "field": ""
     },
     {
-      "line": 3493,
+      "line": 3769,
       "keyword": "additionalProperties",
       "value": false,
       "schema": "RegisterRequest",
       "field": ""
     },
     {
-      "line": 3500,
+      "line": 3776,
       "keyword": "minLength",
       "value": 3,
       "schema": "RegisterRequest",
       "field": "username"
     },
     {
-      "line": 3501,
+      "line": 3777,
       "keyword": "maxLength",
       "value": 32,
       "schema": "RegisterRequest",
       "field": "username"
     },
     {
-      "line": 3502,
+      "line": 3778,
       "keyword": "pattern",
       "value": "^[A-Za-z0-9_.-]{3,32}$",
       "schema": "RegisterRequest",
       "field": "username"
     },
     {
-      "line": 3509,
+      "line": 3785,
       "keyword": "format",
       "value": "password",
       "schema": "RegisterRequest",
       "field": "password"
     },
     {
-      "line": 3511,
+      "line": 3787,
       "keyword": "minLength",
       "value": 10,
       "schema": "RegisterRequest",
       "field": "password"
     },
     {
-      "line": 3512,
+      "line": 3788,
       "keyword": "maxLength",
       "value": 72,
       "schema": "RegisterRequest",
       "field": "password"
     },
     {
-      "line": 3513,
+      "line": 3789,
       "keyword": "pattern",
       "value": "^(?=.*[A-Za-z])(?=.*\\d).{10,72}$",
       "schema": "RegisterRequest",
       "field": "password"
     },
     {
-      "line": 3521,
+      "line": 3797,
       "keyword": "maxLength",
       "value": 64,
       "schema": "RegisterRequest",
       "field": "inviteCode"
     },
     {
-      "line": 3533,
+      "line": 3809,
       "keyword": "enum",
       "value": "",
       "schema": "RegistrationMode",
       "field": ""
     },
     {
-      "line": 3561,
+      "line": 3837,
       "keyword": "enum",
       "value": "",
       "schema": "InviteCodeStatus",
       "field": ""
     },
     {
-      "line": 3585,
+      "line": 3861,
       "keyword": "format",
       "value": "uuid",
       "schema": "InviteCodeData",
       "field": "inviteCodeId"
     },
     {
-      "line": 3595,
+      "line": 3871,
       "keyword": "minimum",
       "value": 1,
       "schema": "InviteCodeData",
       "field": "maxUses"
     },
     {
-      "line": 3596,
+      "line": 3872,
       "keyword": "maximum",
       "value": 1000,
       "schema": "InviteCodeData",
       "field": "maxUses"
     },
     {
-      "line": 3600,
+      "line": 3876,
       "keyword": "minimum",
       "value": 0,
       "schema": "InviteCodeData",
       "field": "usedCount"
     },
     {
-      "line": 3606,
+      "line": 3882,
       "keyword": "format",
       "value": "date-time",
       "schema": "InviteCodeData",
       "field": "expiresAt"
     },
     {
-      "line": 3610,
+      "line": 3886,
       "keyword": "format",
       "value": "uuid",
       "schema": "InviteCodeData",
       "field": "createdBy"
     },
     {
-      "line": 3615,
+      "line": 3891,
       "keyword": "format",
       "value": "date-time",
       "schema": "InviteCodeData",
       "field": "createdAt"
     },
     {
-      "line": 3619,
+      "line": 3895,
       "keyword": "format",
       "value": "date-time",
       "schema": "InviteCodeData",
       "field": "revokedAt"
     },
     {
-      "line": 3620,
+      "line": 3896,
       "keyword": "nullable",
       "value": true,
       "schema": "InviteCodeData",
       "field": "revokedAt"
     },
     {
-      "line": 3642,
+      "line": 3918,
       "keyword": "format",
       "value": "uuid",
       "schema": "InviteCodeCreatedData",
       "field": "inviteCodeId"
     },
     {
-      "line": 3646,
+      "line": 3922,
       "keyword": "minLength",
       "value": 1,
       "schema": "InviteCodeCreatedData",
       "field": "code"
     },
     {
-      "line": 3647,
+      "line": 3923,
       "keyword": "maxLength",
       "value": 64,
       "schema": "InviteCodeCreatedData",
       "field": "code"
     },
     {
-      "line": 3657,
+      "line": 3933,
       "keyword": "minimum",
       "value": 1,
       "schema": "InviteCodeCreatedData",
       "field": "maxUses"
     },
     {
-      "line": 3658,
+      "line": 3934,
       "keyword": "maximum",
       "value": 1000,
       "schema": "InviteCodeCreatedData",
       "field": "maxUses"
     },
     {
-      "line": 3662,
+      "line": 3938,
       "keyword": "minimum",
       "value": 0,
       "schema": "InviteCodeCreatedData",
       "field": "usedCount"
     },
     {
-      "line": 3668,
+      "line": 3944,
       "keyword": "format",
       "value": "date-time",
       "schema": "InviteCodeCreatedData",
       "field": "expiresAt"
     },
     {
-      "line": 3672,
+      "line": 3948,
       "keyword": "format",
       "value": "uuid",
       "schema": "InviteCodeCreatedData",
       "field": "createdBy"
     },
     {
-      "line": 3676,
+      "line": 3952,
       "keyword": "format",
       "value": "date-time",
       "schema": "InviteCodeCreatedData",
       "field": "createdAt"
     },
     {
-      "line": 3680,
+      "line": 3956,
       "keyword": "format",
       "value": "date-time",
       "schema": "InviteCodeCreatedData",
       "field": "revokedAt"
     },
     {
-      "line": 3681,
+      "line": 3957,
       "keyword": "nullable",
       "value": true,
       "schema": "InviteCodeCreatedData",
       "field": "revokedAt"
     },
     {
-      "line": 3686,
+      "line": 3962,
       "keyword": "additionalProperties",
       "value": false,
       "schema": "CreateInviteCodeRequest",
       "field": ""
     },
     {
-      "line": 3696,
+      "line": 3972,
       "keyword": "minimum",
       "value": 1,
       "schema": "CreateInviteCodeRequest",
       "field": "maxUses"
     },
     {
-      "line": 3697,
+      "line": 3973,
       "keyword": "maximum",
       "value": 1000,
       "schema": "CreateInviteCodeRequest",
       "field": "maxUses"
     },
     {
-      "line": 3702,
+      "line": 3978,
       "keyword": "format",
       "value": "date-time",
       "schema": "CreateInviteCodeRequest",
       "field": "expiresAt"
     },
     {
-      "line": 3736,
+      "line": 4012,
       "keyword": "maxItems",
       "value": 100,
       "schema": "InviteCodeListData",
       "field": "items"
     },
     {
-      "line": 3741,
+      "line": 4017,
       "keyword": "nullable",
       "value": true,
       "schema": "InviteCodeListData",
       "field": "nextCursor"
     },
     {
-      "line": 3742,
+      "line": 4018,
       "keyword": "maxLength",
       "value": 200,
       "schema": "InviteCodeListData",
       "field": "nextCursor"
     },
     {
-      "line": 3747,
+      "line": 4023,
       "keyword": "minimum",
       "value": 1,
       "schema": "InviteCodeListData",
       "field": "limit"
     },
     {
-      "line": 3748,
+      "line": 4024,
       "keyword": "maximum",
       "value": 100,
       "schema": "InviteCodeListData",
       "field": "limit"
     },
     {
-      "line": 3763,
+      "line": 4039,
       "keyword": "additionalProperties",
       "value": false,
       "schema": "ChangePasswordRequest",
       "field": ""
     },
     {
-      "line": 3770,
+      "line": 4046,
       "keyword": "format",
       "value": "password",
       "schema": "ChangePasswordRequest",
       "field": "currentPassword"
     },
     {
-      "line": 3772,
+      "line": 4048,
       "keyword": "minLength",
       "value": 1,
       "schema": "ChangePasswordRequest",
       "field": "currentPassword"
     },
     {
-      "line": 3773,
+      "line": 4049,
       "keyword": "maxLength",
       "value": 72,
       "schema": "ChangePasswordRequest",
       "field": "currentPassword"
     },
     {
-      "line": 3778,
+      "line": 4054,
       "keyword": "format",
       "value": "password",
       "schema": "ChangePasswordRequest",
       "field": "newPassword"
     },
     {
-      "line": 3780,
+      "line": 4056,
       "keyword": "minLength",
       "value": 10,
       "schema": "ChangePasswordRequest",
       "field": "newPassword"
     },
     {
-      "line": 3781,
+      "line": 4057,
       "keyword": "maxLength",
       "value": 72,
       "schema": "ChangePasswordRequest",
       "field": "newPassword"
     },
     {
-      "line": 3782,
+      "line": 4058,
       "keyword": "pattern",
       "value": "^(?=.*[A-Za-z])(?=.*\\d).{10,72}$",
       "schema": "ChangePasswordRequest",
       "field": "newPassword"
     },
     {
-      "line": 3788,
+      "line": 4064,
       "keyword": "additionalProperties",
       "value": false,
       "schema": "UserRolesUpdateRequest",
       "field": ""
     },
     {
-      "line": 3794,
+      "line": 4070,
       "keyword": "maxItems",
       "value": 2,
       "schema": "UserRolesUpdateRequest",
       "field": "roles"
     },
     {
-      "line": 3795,
+      "line": 4071,
       "keyword": "uniqueItems",
       "value": true,
       "schema": "UserRolesUpdateRequest",
       "field": "roles"
     },
     {
-      "line": 3808,
+      "line": 4084,
       "keyword": "additionalProperties",
       "value": false,
       "schema": "UserStatusUpdateRequest",
       "field": ""
     },
     {
-      "line": 3830,
+      "line": 4106,
       "keyword": "format",
       "value": "uuid",
       "schema": "UserSummaryData",
       "field": "userId"
     },
     {
-      "line": 3834,
+      "line": 4110,
       "keyword": "minLength",
       "value": 3,
       "schema": "UserSummaryData",
       "field": "username"
     },
     {
-      "line": 3835,
+      "line": 4111,
       "keyword": "maxLength",
       "value": 32,
       "schema": "UserSummaryData",
       "field": "username"
     },
     {
-      "line": 3841,
+      "line": 4117,
       "keyword": "minItems",
       "value": 1,
       "schema": "UserSummaryData",
       "field": "roles"
     },
     {
-      "line": 3842,
+      "line": 4118,
       "keyword": "maxItems",
       "value": 2,
       "schema": "UserSummaryData",
       "field": "roles"
     },
     {
-      "line": 3843,
+      "line": 4119,
       "keyword": "uniqueItems",
       "value": true,
       "schema": "UserSummaryData",
       "field": "roles"
     },
     {
-      "line": 3848,
+      "line": 4124,
       "keyword": "format",
       "value": "date-time",
       "schema": "UserSummaryData",
       "field": "createdAt"
     },
     {
-      "line": 3852,
+      "line": 4128,
       "keyword": "format",
       "value": "date-time",
       "schema": "UserSummaryData",
       "field": "lastLoginAt"
     },
     {
-      "line": 3853,
+      "line": 4129,
       "keyword": "nullable",
       "value": true,
       "schema": "UserSummaryData",
       "field": "lastLoginAt"
     },
     {
-      "line": 3877,
+      "line": 4153,
       "keyword": "maxItems",
       "value": 100,
       "schema": "UserListData",
       "field": "items"
     },
     {
-      "line": 3882,
+      "line": 4158,
       "keyword": "nullable",
       "value": true,
       "schema": "UserListData",
       "field": "nextCursor"
     },
     {
-      "line": 3883,
+      "line": 4159,
       "keyword": "maxLength",
       "value": 200,
       "schema": "UserListData",
       "field": "nextCursor"
     },
     {
-      "line": 3888,
+      "line": 4164,
       "keyword": "minimum",
       "value": 1,
       "schema": "UserListData",
       "field": "limit"
     },
     {
-      "line": 3889,
+      "line": 4165,
       "keyword": "maximum",
       "value": 100,
       "schema": "UserListData",
       "field": "limit"
     },
     {
-      "line": 3905,
+      "line": 4181,
       "keyword": "additionalProperties",
       "value": false,
       "schema": "UploadInitRequest",
       "field": ""
     },
     {
-      "line": 3914,
+      "line": 4190,
       "keyword": "minLength",
       "value": 1,
       "schema": "UploadInitRequest",
       "field": "fileName"
     },
     {
-      "line": 3915,
+      "line": 4191,
       "keyword": "maxLength",
       "value": 255,
       "schema": "UploadInitRequest",
       "field": "fileName"
     },
     {
-      "line": 3916,
+      "line": 4192,
       "keyword": "pattern",
       "value": "^[^/\\\\\\u0000-\\u001F]+$",
       "schema": "UploadInitRequest",
       "field": "fileName"
     },
     {
-      "line": 3921,
+      "line": 4197,
       "keyword": "format",
       "value": "int64",
       "schema": "UploadInitRequest",
       "field": "sizeBytes"
     },
     {
-      "line": 3922,
+      "line": 4198,
       "keyword": "minimum",
       "value": 1,
       "schema": "UploadInitRequest",
       "field": "sizeBytes"
     },
     {
-      "line": 3923,
+      "line": 4199,
       "keyword": "maximum",
       "value": 52428800,
       "schema": "UploadInitRequest",
       "field": "sizeBytes"
     },
     {
-      "line": 3928,
+      "line": 4204,
       "keyword": "enum",
       "value": "",
       "schema": "UploadInitRequest",
       "field": "contentType"
     },
     {
-      "line": 3937,
+      "line": 4213,
       "keyword": "pattern",
       "value": "^[a-f0-9]{32}$",
       "schema": "UploadInitRequest",
       "field": "md5"
     },
     {
-      "line": 3950,
+      "line": 4226,
       "keyword": "minimum",
       "value": 1,
       "schema": "PresignedPart",
       "field": "partNumber"
     },
     {
-      "line": 3951,
+      "line": 4227,
       "keyword": "maximum",
       "value": 10000,
       "schema": "PresignedPart",
       "field": "partNumber"
     },
     {
-      "line": 3955,
+      "line": 4231,
       "keyword": "format",
       "value": "uri",
       "schema": "PresignedPart",
       "field": "url"
     },
     {
-      "line": 3956,
+      "line": 4232,
       "keyword": "maxLength",
       "value": 2048,
       "schema": "PresignedPart",
       "field": "url"
     },
     {
-      "line": 3961,
+      "line": 4237,
       "keyword": "format",
       "value": "date-time",
       "schema": "PresignedPart",
       "field": "expiresAt"
     },
     {
-      "line": 3979,
+      "line": 4255,
       "keyword": "format",
       "value": "uuid",
       "schema": "UploadInitData",
       "field": "documentId"
     },
     {
-      "line": 3983,
+      "line": 4259,
       "keyword": "format",
       "value": "uuid",
       "schema": "UploadInitData",
       "field": "uploadId"
     },
     {
-      "line": 3994,
+      "line": 4270,
       "keyword": "minimum",
       "value": 5242880,
       "schema": "UploadInitData",
       "field": "partSize"
     },
     {
-      "line": 3995,
+      "line": 4271,
       "keyword": "maximum",
       "value": 5242880,
       "schema": "UploadInitData",
       "field": "partSize"
     },
     {
-      "line": 4000,
+      "line": 4276,
       "keyword": "minimum",
       "value": 0,
       "schema": "UploadInitData",
       "field": "partCount"
     },
     {
-      "line": 4001,
+      "line": 4277,
       "keyword": "maximum",
       "value": 10,
       "schema": "UploadInitData",
       "field": "partCount"
     },
     {
-      "line": 4006,
+      "line": 4282,
       "keyword": "format",
       "value": "date-time",
       "schema": "UploadInitData",
       "field": "expiresAt"
     },
     {
-      "line": 4007,
+      "line": 4283,
       "keyword": "nullable",
       "value": true,
       "schema": "UploadInitData",
       "field": "expiresAt"
     },
     {
-      "line": 4012,
+      "line": 4288,
       "keyword": "maxItems",
       "value": 10,
       "schema": "UploadInitData",
       "field": "parts"
     },
     {
-      "line": 4032,
+      "line": 4308,
       "keyword": "additionalProperties",
       "value": false,
       "schema": "CompleteUploadRequest",
       "field": ""
     },
     {
-      "line": 4038,
+      "line": 4314,
       "keyword": "minItems",
       "value": 1,
       "schema": "CompleteUploadRequest",
       "field": "parts"
     },
     {
-      "line": 4039,
+      "line": 4315,
       "keyword": "maxItems",
       "value": 10,
       "schema": "CompleteUploadRequest",
       "field": "parts"
     },
     {
-      "line": 4046,
+      "line": 4322,
       "keyword": "additionalProperties",
       "value": false,
       "schema": "CompletedPart",
       "field": ""
     },
     {
-      "line": 4053,
+      "line": 4329,
       "keyword": "minimum",
       "value": 1,
       "schema": "CompletedPart",
       "field": "partNumber"
     },
     {
-      "line": 4054,
+      "line": 4330,
       "keyword": "maximum",
       "value": 10000,
       "schema": "CompletedPart",
       "field": "partNumber"
     },
     {
-      "line": 4058,
+      "line": 4334,
       "keyword": "minLength",
       "value": 1,
       "schema": "CompletedPart",
       "field": "etag"
     },
     {
-      "line": 4059,
+      "line": 4335,
       "keyword": "maxLength",
       "value": 128,
       "schema": "CompletedPart",
       "field": "etag"
     },
     {
-      "line": 4075,
+      "line": 4351,
       "keyword": "format",
       "value": "uuid",
       "schema": "CompleteUploadData",
       "field": "documentId"
     },
     {
-      "line": 4078,
+      "line": 4354,
       "keyword": "format",
       "value": "uuid",
       "schema": "CompleteUploadData",
       "field": "uploadId"
     },
     {
-      "line": 4083,
+      "line": 4359,
       "keyword": "format",
       "value": "date-time",
       "schema": "CompleteUploadData",
       "field": "parseRequestedAt"
     },
     {
-      "line": 4087,
+      "line": 4363,
       "keyword": "minimum",
       "value": 0,
       "schema": "CompleteUploadData",
       "field": "retryCount"
     },
     {
-      "line": 4088,
+      "line": 4364,
       "keyword": "maximum",
       "value": 3,
       "schema": "CompleteUploadData",
       "field": "retryCount"
     },
     {
-      "line": 4104,
+      "line": 4380,
       "keyword": "enum",
       "value": "",
       "schema": "DocumentStatus",
       "field": ""
     },
     {
-      "line": 4130,
+      "line": 4406,
       "keyword": "format",
       "value": "uuid",
       "schema": "DocumentStatusData",
       "field": "documentId"
     },
     {
-      "line": 4133,
+      "line": 4409,
       "keyword": "maxLength",
       "value": 255,
       "schema": "DocumentStatusData",
       "field": "fileName"
     },
     {
-      "line": 4137,
+      "line": 4413,
       "keyword": "maxLength",
       "value": 120,
       "schema": "DocumentStatusData",
       "field": "title"
     },
     {
-      "line": 4138,
+      "line": 4414,
       "keyword": "nullable",
       "value": true,
       "schema": "DocumentStatusData",
       "field": "title"
     },
     {
-      "line": 4142,
+      "line": 4418,
       "keyword": "maxItems",
       "value": 20,
       "schema": "DocumentStatusData",
       "field": "tags"
     },
     {
-      "line": 4145,
+      "line": 4421,
       "keyword": "maxLength",
       "value": 24,
       "schema": "DocumentStatusData",
       "field": "tags"
     },
     {
-      "line": 4153,
+      "line": 4429,
       "keyword": "minimum",
       "value": 0,
       "schema": "DocumentStatusData",
       "field": "retryCount"
     },
     {
-      "line": 4154,
+      "line": 4430,
       "keyword": "maximum",
       "value": 3,
       "schema": "DocumentStatusData",
       "field": "retryCount"
     },
     {
-      "line": 4157,
+      "line": 4433,
       "keyword": "minimum",
       "value": 1,
       "schema": "DocumentStatusData",
       "field": "maxRetry"
     },
     {
-      "line": 4158,
+      "line": 4434,
       "keyword": "maximum",
       "value": 10,
       "schema": "DocumentStatusData",
       "field": "maxRetry"
     },
     {
-      "line": 4161,
+      "line": 4437,
       "keyword": "maxLength",
       "value": 64,
       "schema": "DocumentStatusData",
       "field": "errorCode"
     },
     {
-      "line": 4162,
+      "line": 4438,
       "keyword": "nullable",
       "value": true,
       "schema": "DocumentStatusData",
       "field": "errorCode"
     },
     {
-      "line": 4164,
+      "line": 4440,
       "keyword": "pattern",
       "value": "^[A-Z]{2,4}-[A-Z_]+-[0-9]{3}$",
       "schema": "DocumentStatusData",
       "field": "errorCode"
     },
     {
-      "line": 4167,
+      "line": 4443,
       "keyword": "maxLength",
       "value": 512,
       "schema": "DocumentStatusData",
       "field": "errorMessage"
     },
     {
-      "line": 4168,
+      "line": 4444,
       "keyword": "nullable",
       "value": true,
       "schema": "DocumentStatusData",
       "field": "errorMessage"
     },
     {
-      "line": 4172,
+      "line": 4448,
       "keyword": "minLength",
       "value": 1,
       "schema": "DocumentStatusData",
       "field": "indexVersion"
     },
     {
-      "line": 4173,
+      "line": 4449,
       "keyword": "maxLength",
       "value": 32,
       "schema": "DocumentStatusData",
       "field": "indexVersion"
     },
     {
-      "line": 4178,
+      "line": 4454,
       "keyword": "minLength",
       "value": 1,
       "schema": "DocumentStatusData",
       "field": "pendingIndexVersion"
     },
     {
-      "line": 4179,
+      "line": 4455,
       "keyword": "maxLength",
       "value": 32,
       "schema": "DocumentStatusData",
       "field": "pendingIndexVersion"
     },
     {
-      "line": 4180,
+      "line": 4456,
       "keyword": "nullable",
       "value": true,
       "schema": "DocumentStatusData",
       "field": "pendingIndexVersion"
     },
     {
-      "line": 4185,
+      "line": 4461,
       "keyword": "minimum",
       "value": 0,
       "schema": "DocumentStatusData",
       "field": "chunkCount"
     },
     {
-      "line": 4189,
+      "line": 4465,
       "keyword": "minimum",
       "value": 0,
       "schema": "DocumentStatusData",
       "field": "vectorRows"
     },
     {
-      "line": 4190,
+      "line": 4466,
       "keyword": "nullable",
       "value": true,
       "schema": "DocumentStatusData",
       "field": "vectorRows"
     },
     {
-      "line": 4196,
+      "line": 4472,
       "keyword": "format",
       "value": "date-time",
       "schema": "DocumentStatusData",
       "field": "vectorConfirmedAt"
     },
     {
-      "line": 4197,
+      "line": 4473,
       "keyword": "nullable",
       "value": true,
       "schema": "DocumentStatusData",
       "field": "vectorConfirmedAt"
     },
     {
-      "line": 4203,
+      "line": 4479,
       "keyword": "format",
       "value": "date-time",
       "schema": "DocumentStatusData",
       "field": "indexedAt"
     },
     {
-      "line": 4204,
+      "line": 4480,
       "keyword": "nullable",
       "value": true,
       "schema": "DocumentStatusData",
       "field": "indexedAt"
     },
     {
-      "line": 4207,
+      "line": 4483,
       "keyword": "format",
       "value": "date-time",
       "schema": "DocumentStatusData",
       "field": "createdAt"
     },
     {
-      "line": 4210,
+      "line": 4486,
       "keyword": "format",
       "value": "date-time",
       "schema": "DocumentStatusData",
       "field": "updatedAt"
     },
     {
-      "line": 4214,
+      "line": 4490,
       "keyword": "enum",
       "value": "",
       "schema": "VectorConsistency",
       "field": ""
     },
     {
-      "line": 4237,
+      "line": 4513,
       "keyword": "additionalProperties",
       "value": false,
       "schema": "DocumentRenameRequest",
       "field": ""
     },
     {
-      "line": 4243,
+      "line": 4519,
       "keyword": "minLength",
       "value": 1,
       "schema": "DocumentRenameRequest",
       "field": "title"
     },
     {
-      "line": 4244,
+      "line": 4520,
       "keyword": "maxLength",
       "value": 120,
       "schema": "DocumentRenameRequest",
       "field": "title"
     },
     {
-      "line": 4255,
+      "line": 4531,
       "keyword": "additionalProperties",
       "value": false,
       "schema": "DocumentTagsUpdateRequest",
       "field": ""
     },
     {
-      "line": 4261,
+      "line": 4537,
       "keyword": "maxItems",
       "value": 20,
       "schema": "DocumentTagsUpdateRequest",
       "field": "tags"
     },
     {
-      "line": 4270,
+      "line": 4546,
       "keyword": "minLength",
       "value": 1,
       "schema": "DocumentTagsUpdateRequest",
       "field": "tags"
     },
     {
-      "line": 4271,
+      "line": 4547,
       "keyword": "maxLength",
       "value": 24,
       "schema": "DocumentTagsUpdateRequest",
       "field": "tags"
     },
     {
-      "line": 4278,
+      "line": 4554,
       "keyword": "additionalProperties",
       "value": false,
       "schema": "AskRequest",
       "field": ""
     },
     {
-      "line": 4285,
+      "line": 4561,
       "keyword": "minLength",
       "value": 1,
       "schema": "AskRequest",
       "field": "question"
     },
     {
-      "line": 4286,
+      "line": 4562,
       "keyword": "maxLength",
       "value": 4000,
       "schema": "AskRequest",
       "field": "question"
     },
     {
-      "line": 4296,
+      "line": 4572,
       "keyword": "minItems",
       "value": 1,
       "schema": "AskRequest",
       "field": "documentIds"
     },
     {
-      "line": 4297,
+      "line": 4573,
       "keyword": "maxItems",
       "value": 20,
       "schema": "AskRequest",
       "field": "documentIds"
     },
     {
-      "line": 4298,
+      "line": 4574,
       "keyword": "uniqueItems",
       "value": true,
       "schema": "AskRequest",
       "field": "documentIds"
     },
     {
-      "line": 4305,
+      "line": 4581,
       "keyword": "format",
       "value": "uuid",
       "schema": "AskRequest",
       "field": "documentIds"
     },
     {
-      "line": 4317,
+      "line": 4593,
       "keyword": "format",
       "value": "uuid",
       "schema": "Citation",
       "field": "documentId"
     },
     {
-      "line": 4320,
+      "line": 4596,
       "keyword": "minimum",
       "value": 0,
       "schema": "Citation",
       "field": "chunkIndex"
     },
     {
-      "line": 4323,
+      "line": 4599,
       "keyword": "format",
       "value": "double",
       "schema": "Citation",
       "field": "score"
     },
     {
-      "line": 4324,
+      "line": 4600,
       "keyword": "minimum",
       "value": 0,
       "schema": "Citation",
       "field": "score"
     },
     {
-      "line": 4325,
+      "line": 4601,
       "keyword": "maximum",
       "value": 1,
       "schema": "Citation",
       "field": "score"
     },
     {
-      "line": 4328,
+      "line": 4604,
       "keyword": "maxLength",
       "value": 200,
       "schema": "Citation",
       "field": "snippet"
     },
     {
-      "line": 4332,
+      "line": 4608,
       "keyword": "maxLength",
       "value": 255,
       "schema": "Citation",
       "field": "fileName"
     },
     {
-      "line": 4337,
+      "line": 4613,
       "keyword": "additionalProperties",
       "value": false,
       "schema": "PendingApproval",
       "field": ""
     },
     {
-      "line": 4344,
+      "line": 4620,
       "keyword": "minLength",
       "value": 1,
       "schema": "PendingApproval",
       "field": "tool"
     },
     {
-      "line": 4345,
+      "line": 4621,
       "keyword": "maxLength",
       "value": 200,
       "schema": "PendingApproval",
       "field": "tool"
     },
     {
-      "line": 4348,
+      "line": 4624,
       "keyword": "maxLength",
       "value": 2000,
       "schema": "PendingApproval",
       "field": "input"
     },
     {
-      "line": 4352,
+      "line": 4628,
       "keyword": "additionalProperties",
       "value": false,
       "schema": "ContentWarning",
       "field": ""
     },
     {
-      "line": 4361,
+      "line": 4637,
       "keyword": "enum",
       "value": "",
       "schema": "ContentWarning",
       "field": "level"
     },
     {
-      "line": 4367,
+      "line": 4643,
       "keyword": "minItems",
       "value": 1,
       "schema": "ContentWarning",
       "field": "citationIndexes"
     },
     {
-      "line": 4368,
+      "line": 4644,
       "keyword": "maxItems",
       "value": 20,
       "schema": "ContentWarning",
       "field": "citationIndexes"
     },
     {
-      "line": 4371,
+      "line": 4647,
       "keyword": "minimum",
       "value": 1,
       "schema": "ContentWarning",
       "field": "citationIndexes"
     },
     {
-      "line": 4372,
+      "line": 4648,
       "keyword": "maximum",
       "value": 20,
       "schema": "ContentWarning",
       "field": "citationIndexes"
     },
     {
-      "line": 4376,
+      "line": 4652,
       "keyword": "minItems",
       "value": 1,
       "schema": "ContentWarning",
       "field": "categories"
     },
     {
-      "line": 4377,
+      "line": 4653,
       "keyword": "maxItems",
       "value": 4,
       "schema": "ContentWarning",
       "field": "categories"
     },
     {
-      "line": 4380,
+      "line": 4656,
       "keyword": "enum",
       "value": "",
       "schema": "ContentWarning",
       "field": "categories"
     },
     {
-      "line": 4388,
+      "line": 4664,
       "keyword": "minLength",
       "value": 1,
       "schema": "ContentWarning",
       "field": "message"
     },
     {
-      "line": 4389,
+      "line": 4665,
       "keyword": "maxLength",
       "value": 500,
       "schema": "ContentWarning",
       "field": "message"
     },
     {
-      "line": 4394,
+      "line": 4670,
       "keyword": "enum",
       "value": "",
       "schema": "BudgetStatus",
       "field": ""
     },
     {
-      "line": 4421,
+      "line": 4697,
       "keyword": "format",
       "value": "uuid",
       "schema": "AskData",
       "field": "conversationId"
     },
     {
-      "line": 4424,
+      "line": 4700,
       "keyword": "format",
       "value": "uuid",
       "schema": "AskData",
       "field": "messageId"
     },
     {
-      "line": 4427,
+      "line": 4703,
       "keyword": "maxLength",
       "value": 8000,
       "schema": "AskData",
       "field": "answer"
     },
     {
-      "line": 4431,
+      "line": 4707,
       "keyword": "maxItems",
       "value": 20,
       "schema": "AskData",
       "field": "citations"
     },
     {
-      "line": 4436,
+      "line": 4712,
       "keyword": "format",
       "value": "double",
       "schema": "AskData",
       "field": "confidence"
     },
     {
-      "line": 4437,
+      "line": 4713,
       "keyword": "minimum",
       "value": 0,
       "schema": "AskData",
       "field": "confidence"
     },
     {
-      "line": 4438,
+      "line": 4714,
       "keyword": "maximum",
       "value": 1,
       "schema": "AskData",
       "field": "confidence"
     },
     {
-      "line": 4444,
+      "line": 4720,
       "keyword": "minimum",
       "value": 0,
       "schema": "AskData",
       "field": "tokenUsed"
     },
     {
-      "line": 4445,
+      "line": 4721,
       "keyword": "maximum",
       "value": 8000,
       "schema": "AskData",
       "field": "tokenUsed"
     },
     {
-      "line": 4448,
+      "line": 4724,
       "keyword": "minimum",
       "value": 0,
       "schema": "AskData",
       "field": "toolCallsMade"
     },
     {
-      "line": 4449,
+      "line": 4725,
       "keyword": "maximum",
       "value": 3,
       "schema": "AskData",
       "field": "toolCallsMade"
     },
     {
-      "line": 4452,
+      "line": 4728,
       "keyword": "minimum",
       "value": 0,
       "schema": "AskData",
       "field": "roundsUsed"
     },
     {
-      "line": 4453,
+      "line": 4729,
       "keyword": "maximum",
       "value": 3,
       "schema": "AskData",
       "field": "roundsUsed"
     },
     {
-      "line": 4465,
+      "line": 4741,
       "keyword": "format",
       "value": "date-time",
       "schema": "AskData",
       "field": "createdAt"
     },
     {
-      "line": 4467,
+      "line": 4743,
       "keyword": "nullable",
       "value": true,
       "schema": "AskData",
       "field": "pendingApproval"
     },
     {
-      "line": 4473,
+      "line": 4749,
       "keyword": "maxItems",
       "value": 10,
       "schema": "AskData",
       "field": "contentWarnings"
     },
     {
-      "line": 4500,
+      "line": 4776,
       "keyword": "enum",
       "value": "",
       "schema": "AskStreamMeta",
       "field": "event"
     },
     {
-      "line": 4512,
+      "line": 4788,
       "keyword": "format",
       "value": "uuid",
       "schema": "AskStreamMeta",
       "field": "data"
     },
     {
-      "line": 4515,
+      "line": 4791,
       "keyword": "format",
       "value": "uuid",
       "schema": "AskStreamMeta",
       "field": "data"
     },
     {
-      "line": 4519,
+      "line": 4795,
       "keyword": "pattern",
       "value": "^[0-9a-f]{32}$",
       "schema": "AskStreamMeta",
       "field": "data"
     },
     {
-      "line": 4533,
+      "line": 4809,
       "keyword": "enum",
       "value": "",
       "schema": "AskStreamDelta",
       "field": "event"
     },
     {
-      "line": 4555,
+      "line": 4831,
       "keyword": "enum",
       "value": "",
       "schema": "AskStreamDone",
       "field": "event"
     },
     {
-      "line": 4566,
+      "line": 4842,
       "keyword": "pattern",
       "value": "^[0-9a-f]{32}$",
       "schema": "AskStreamDone",
       "field": "data"
     },
     {
-      "line": 4580,
+      "line": 4856,
       "keyword": "enum",
       "value": "",
       "schema": "AskStreamError",
       "field": "event"
     },
     {
-      "line": 4587,
+      "line": 4863,
       "keyword": "additionalProperties",
       "value": false,
       "schema": "CreateConversationRequest",
       "field": ""
     },
     {
-      "line": 4591,
+      "line": 4867,
       "keyword": "minLength",
       "value": 1,
       "schema": "CreateConversationRequest",
       "field": "title"
     },
     {
-      "line": 4592,
+      "line": 4868,
       "keyword": "maxLength",
       "value": 200,
       "schema": "CreateConversationRequest",
       "field": "title"
     },
     {
-      "line": 4597,
+      "line": 4873,
       "keyword": "maxItems",
       "value": 20,
       "schema": "CreateConversationRequest",
       "field": "documentScopeIds"
     },
     {
-      "line": 4598,
+      "line": 4874,
       "keyword": "uniqueItems",
       "value": true,
       "schema": "CreateConversationRequest",
       "field": "documentScopeIds"
     },
     {
-      "line": 4602,
+      "line": 4878,
       "keyword": "format",
       "value": "uuid",
       "schema": "CreateConversationRequest",
       "field": "documentScopeIds"
     },
     {
-      "line": 4615,
+      "line": 4891,
       "keyword": "format",
       "value": "uuid",
       "schema": "ConversationData",
       "field": "conversationId"
     },
     {
-      "line": 4618,
+      "line": 4894,
       "keyword": "minLength",
       "value": 1,
       "schema": "ConversationData",
       "field": "title"
     },
     {
-      "line": 4619,
+      "line": 4895,
       "keyword": "maxLength",
       "value": 200,
       "schema": "ConversationData",
       "field": "title"
     },
     {
-      "line": 4622,
+      "line": 4898,
       "keyword": "maxItems",
       "value": 20,
       "schema": "ConversationData",
       "field": "documentScopeIds"
     },
     {
-      "line": 4625,
+      "line": 4901,
       "keyword": "format",
       "value": "uuid",
       "schema": "ConversationData",
       "field": "documentScopeIds"
     },
     {
-      "line": 4631,
+      "line": 4907,
       "keyword": "format",
       "value": "date-time",
       "schema": "ConversationData",
       "field": "createdAt"
     },
     {
-      "line": 4669,
+      "line": 4945,
       "keyword": "format",
       "value": "uuid",
       "schema": "DocumentListItemData",
       "field": "documentId"
     },
     {
-      "line": 4672,
+      "line": 4948,
       "keyword": "maxLength",
       "value": 255,
       "schema": "DocumentListItemData",
       "field": "fileName"
     },
     {
-      "line": 4675,
+      "line": 4951,
       "keyword": "maxLength",
       "value": 120,
       "schema": "DocumentListItemData",
       "field": "title"
     },
     {
-      "line": 4676,
+      "line": 4952,
       "keyword": "nullable",
       "value": true,
       "schema": "DocumentListItemData",
       "field": "title"
     },
     {
-      "line": 4680,
+      "line": 4956,
       "keyword": "maxItems",
       "value": 20,
       "schema": "DocumentListItemData",
       "field": "tags"
     },
     {
-      "line": 4683,
+      "line": 4959,
       "keyword": "maxLength",
       "value": 24,
       "schema": "DocumentListItemData",
       "field": "tags"
     },
     {
-      "line": 4690,
+      "line": 4966,
       "keyword": "maxLength",
       "value": 127,
       "schema": "DocumentListItemData",
       "field": "contentType"
     },
     {
-      "line": 4693,
+      "line": 4969,
       "keyword": "format",
       "value": "int64",
       "schema": "DocumentListItemData",
       "field": "sizeBytes"
     },
     {
-      "line": 4694,
+      "line": 4970,
       "keyword": "minimum",
       "value": 0,
       "schema": "DocumentListItemData",
       "field": "sizeBytes"
     },
     {
-      "line": 4695,
+      "line": 4971,
       "keyword": "maximum",
       "value": 52428800,
       "schema": "DocumentListItemData",
       "field": "sizeBytes"
     },
     {
-      "line": 4700,
+      "line": 4976,
       "keyword": "minimum",
       "value": 0,
       "schema": "DocumentListItemData",
       "field": "retryCount"
     },
     {
-      "line": 4701,
+      "line": 4977,
       "keyword": "maximum",
       "value": 3,
       "schema": "DocumentListItemData",
       "field": "retryCount"
     },
     {
-      "line": 4704,
+      "line": 4980,
       "keyword": "minimum",
       "value": 1,
       "schema": "DocumentListItemData",
       "field": "maxRetry"
     },
     {
-      "line": 4705,
+      "line": 4981,
       "keyword": "maximum",
       "value": 10,
       "schema": "DocumentListItemData",
       "field": "maxRetry"
     },
     {
-      "line": 4708,
+      "line": 4984,
       "keyword": "maxLength",
       "value": 64,
       "schema": "DocumentListItemData",
       "field": "errorCode"
     },
     {
-      "line": 4709,
+      "line": 4985,
       "keyword": "nullable",
       "value": true,
       "schema": "DocumentListItemData",
       "field": "errorCode"
     },
     {
-      "line": 4710,
+      "line": 4986,
       "keyword": "pattern",
       "value": "^[A-Z]{2,4}-[A-Z_]+-[0-9]{3}$",
       "schema": "DocumentListItemData",
       "field": "errorCode"
     },
     {
-      "line": 4714,
+      "line": 4990,
       "keyword": "minLength",
       "value": 1,
       "schema": "DocumentListItemData",
       "field": "indexVersion"
     },
     {
-      "line": 4715,
+      "line": 4991,
       "keyword": "maxLength",
       "value": 32,
       "schema": "DocumentListItemData",
       "field": "indexVersion"
     },
     {
-      "line": 4720,
+      "line": 4996,
       "keyword": "minimum",
       "value": 0,
       "schema": "DocumentListItemData",
       "field": "chunkCount"
     },
     {
-      "line": 4724,
+      "line": 5000,
       "keyword": "format",
       "value": "date-time",
       "schema": "DocumentListItemData",
       "field": "indexedAt"
     },
     {
-      "line": 4725,
+      "line": 5001,
       "keyword": "nullable",
       "value": true,
       "schema": "DocumentListItemData",
       "field": "indexedAt"
     },
     {
-      "line": 4728,
+      "line": 5004,
       "keyword": "format",
       "value": "date-time",
       "schema": "DocumentListItemData",
       "field": "createdAt"
     },
     {
-      "line": 4732,
+      "line": 5008,
       "keyword": "format",
       "value": "date-time",
       "schema": "DocumentListItemData",
       "field": "updatedAt"
     },
     {
-      "line": 4742,
+      "line": 5018,
       "keyword": "maxItems",
       "value": 100,
       "schema": "DocumentListData",
       "field": "items"
     },
     {
-      "line": 4747,
+      "line": 5023,
       "keyword": "maxLength",
       "value": 200,
       "schema": "DocumentListData",
       "field": "nextCursor"
     },
     {
-      "line": 4748,
+      "line": 5024,
       "keyword": "nullable",
       "value": true,
       "schema": "DocumentListData",
       "field": "nextCursor"
     },
     {
-      "line": 4752,
+      "line": 5028,
       "keyword": "minimum",
       "value": 1,
       "schema": "DocumentListData",
       "field": "limit"
     },
     {
-      "line": 4753,
+      "line": 5029,
       "keyword": "maximum",
       "value": 100,
       "schema": "DocumentListData",
       "field": "limit"
     },
     {
-      "line": 4796,
+      "line": 5072,
       "keyword": "format",
       "value": "uuid",
       "schema": "MessageHistoryItemData",
       "field": "messageId"
     },
     {
-      "line": 4799,
+      "line": 5075,
       "keyword": "enum",
       "value": "",
       "schema": "MessageHistoryItemData",
       "field": "role"
     },
     {
-      "line": 4809,
+      "line": 5085,
       "keyword": "minimum",
       "value": 0,
       "schema": "MessageHistoryItemData",
       "field": "tokenCount"
     },
     {
-      "line": 4812,
+      "line": 5088,
       "keyword": "pattern",
       "value": "^[0-9a-f]{32}$",
       "schema": "MessageHistoryItemData",
       "field": "traceId"
     },
     {
-      "line": 4816,
+      "line": 5092,
       "keyword": "format",
       "value": "date-time",
       "schema": "MessageHistoryItemData",
       "field": "createdAt"
     },
     {
-      "line": 4828,
+      "line": 5104,
       "keyword": "format",
       "value": "uuid",
       "schema": "MessageHistoryData",
       "field": "conversationId"
     },
     {
-      "line": 4831,
+      "line": 5107,
       "keyword": "maxItems",
       "value": 100,
       "schema": "MessageHistoryData",
       "field": "items"
     },
     {
-      "line": 4836,
+      "line": 5112,
       "keyword": "maxLength",
       "value": 200,
       "schema": "MessageHistoryData",
       "field": "nextCursor"
     },
     {
-      "line": 4837,
+      "line": 5113,
       "keyword": "nullable",
       "value": true,
       "schema": "MessageHistoryData",
       "field": "nextCursor"
     },
     {
-      "line": 4841,
+      "line": 5117,
       "keyword": "minimum",
       "value": 1,
       "schema": "MessageHistoryData",
       "field": "limit"
     },
     {
-      "line": 4842,
+      "line": 5118,
       "keyword": "maximum",
       "value": 100,
       "schema": "MessageHistoryData",
       "field": "limit"
     },
     {
-      "line": 4865,
+      "line": 5141,
       "keyword": "format",
       "value": "uuid",
       "schema": "ConversationListItemData",
       "field": "conversationId"
     },
     {
-      "line": 4868,
+      "line": 5144,
       "keyword": "maxLength",
       "value": 200,
       "schema": "ConversationListItemData",
       "field": "title"
     },
     {
-      "line": 4872,
+      "line": 5148,
       "keyword": "maxItems",
       "value": 20,
       "schema": "ConversationListItemData",
       "field": "documentScopeIds"
     },
     {
-      "line": 4878,
+      "line": 5154,
       "keyword": "format",
       "value": "uuid",
       "schema": "ConversationListItemData",
       "field": "documentScopeIds"
     },
     {
-      "line": 4881,
+      "line": 5157,
       "keyword": "format",
       "value": "date-time",
       "schema": "ConversationListItemData",
       "field": "lastMessageAt"
     },
     {
-      "line": 4882,
+      "line": 5158,
       "keyword": "nullable",
       "value": true,
       "schema": "ConversationListItemData",
       "field": "lastMessageAt"
     },
     {
-      "line": 4888,
+      "line": 5164,
       "keyword": "format",
       "value": "date-time",
       "schema": "ConversationListItemData",
       "field": "createdAt"
     },
     {
-      "line": 4898,
+      "line": 5174,
       "keyword": "maxItems",
       "value": 100,
       "schema": "ConversationListData",
       "field": "items"
     },
     {
-      "line": 4903,
+      "line": 5179,
       "keyword": "maxLength",
       "value": 200,
       "schema": "ConversationListData",
       "field": "nextCursor"
     },
     {
-      "line": 4904,
+      "line": 5180,
       "keyword": "nullable",
       "value": true,
       "schema": "ConversationListData",
       "field": "nextCursor"
     },
     {
-      "line": 4908,
+      "line": 5184,
       "keyword": "minimum",
       "value": 1,
       "schema": "ConversationListData",
       "field": "limit"
     },
     {
-      "line": 4909,
+      "line": 5185,
       "keyword": "maximum",
       "value": 100,
       "schema": "ConversationListData",
       "field": "limit"
     },
     {
-      "line": 4946,
+      "line": 5222,
       "keyword": "format",
       "value": "date-time",
       "schema": "KillSwitchState",
       "field": "updatedAt"
     },
     {
-      "line": 4947,
+      "line": 5223,
       "keyword": "nullable",
       "value": true,
       "schema": "KillSwitchState",
       "field": "updatedAt"
     },
     {
-      "line": 4952,
+      "line": 5228,
       "keyword": "format",
       "value": "uuid",
       "schema": "KillSwitchState",
       "field": "updatedBy"
     },
     {
-      "line": 4953,
+      "line": 5229,
       "keyword": "nullable",
       "value": true,
       "schema": "KillSwitchState",
       "field": "updatedBy"
     },
     {
-      "line": 4969,
+      "line": 5245,
       "keyword": "minimum",
       "value": 0,
       "schema": "ExperimentBudgetState",
       "field": "callsUsed"
     },
     {
-      "line": 4974,
+      "line": 5250,
       "keyword": "minimum",
       "value": 0,
       "schema": "ExperimentBudgetState",
       "field": "tokensUsed"
     },
     {
-      "line": 4979,
+      "line": 5255,
       "keyword": "minimum",
       "value": 0,
       "schema": "ExperimentBudgetState",
       "field": "callLimit"
     },
     {
-      "line": 4980,
+      "line": 5256,
       "keyword": "nullable",
       "value": true,
       "schema": "ExperimentBudgetState",
       "field": "callLimit"
     },
     {
-      "line": 4985,
+      "line": 5261,
       "keyword": "minimum",
       "value": 0,
       "schema": "ExperimentBudgetState",
       "field": "tokenLimit"
     },
     {
-      "line": 4986,
+      "line": 5262,
       "keyword": "nullable",
       "value": true,
       "schema": "ExperimentBudgetState",
       "field": "tokenLimit"
     },
     {
-      "line": 4996,
+      "line": 5272,
       "keyword": "additionalProperties",
       "value": false,
       "schema": "UpdateAiControlsRequest",
       "field": ""
     },
     {
-      "line": 5022,
+      "line": 5298,
       "keyword": "format",
       "value": "uuid",
       "schema": "AiQuota",
       "field": "userId"
     },
     {
-      "line": 5026,
+      "line": 5302,
       "keyword": "maxLength",
       "value": 100,
       "schema": "AiQuota",
       "field": "username"
     },
     {
-      "line": 5027,
+      "line": 5303,
       "keyword": "nullable",
       "value": true,
       "schema": "AiQuota",
       "field": "username"
     },
     {
-      "line": 5032,
+      "line": 5308,
       "keyword": "minimum",
       "value": 1,
       "schema": "AiQuota",
       "field": "dailyQuestionLimit"
     },
     {
-      "line": 5033,
+      "line": 5309,
       "keyword": "maximum",
       "value": 4294967295,
       "schema": "AiQuota",
       "field": "dailyQuestionLimit"
     },
     {
-      "line": 5034,
+      "line": 5310,
       "keyword": "nullable",
       "value": true,
       "schema": "AiQuota",
       "field": "dailyQuestionLimit"
     },
     {
-      "line": 5039,
+      "line": 5315,
       "keyword": "minimum",
       "value": 1,
       "schema": "AiQuota",
       "field": "dailyTokenLimit"
     },
     {
-      "line": 5040,
+      "line": 5316,
       "keyword": "maximum",
       "value": 4294967295,
       "schema": "AiQuota",
       "field": "dailyTokenLimit"
     },
     {
-      "line": 5041,
+      "line": 5317,
       "keyword": "nullable",
       "value": true,
       "schema": "AiQuota",
       "field": "dailyTokenLimit"
     },
     {
-      "line": 5046,
+      "line": 5322,
       "keyword": "format",
       "value": "date-time",
       "schema": "AiQuota",
       "field": "updatedAt"
     },
     {
-      "line": 5050,
+      "line": 5326,
       "keyword": "format",
       "value": "uuid",
       "schema": "AiQuota",
       "field": "updatedBy"
     },
     {
-      "line": 5051,
+      "line": 5327,
       "keyword": "nullable",
       "value": true,
       "schema": "AiQuota",
       "field": "updatedBy"
     },
     {
-      "line": 5057,
+      "line": 5333,
       "keyword": "additionalProperties",
       "value": false,
       "schema": "UpdateAiQuotaRequest",
       "field": ""
     },
     {
-      "line": 5067,
+      "line": 5343,
       "keyword": "minimum",
       "value": 1,
       "schema": "UpdateAiQuotaRequest",
       "field": "dailyQuestionLimit"
     },
     {
-      "line": 5068,
+      "line": 5344,
       "keyword": "maximum",
       "value": 4294967295,
       "schema": "UpdateAiQuotaRequest",
       "field": "dailyQuestionLimit"
     },
     {
-      "line": 5069,
+      "line": 5345,
       "keyword": "nullable",
       "value": true,
       "schema": "UpdateAiQuotaRequest",
       "field": "dailyQuestionLimit"
     },
     {
-      "line": 5073,
+      "line": 5349,
       "keyword": "minimum",
       "value": 1,
       "schema": "UpdateAiQuotaRequest",
       "field": "dailyTokenLimit"
     },
     {
-      "line": 5074,
+      "line": 5350,
       "keyword": "maximum",
       "value": 4294967295,
       "schema": "UpdateAiQuotaRequest",
       "field": "dailyTokenLimit"
     },
     {
-      "line": 5075,
+      "line": 5351,
       "keyword": "nullable",
       "value": true,
       "schema": "UpdateAiQuotaRequest",
       "field": "dailyTokenLimit"
     },
     {
-      "line": 5095,
+      "line": 5371,
       "keyword": "format",
       "value": "uuid",
       "schema": "AuditEventItem",
       "field": "eventId"
     },
     {
-      "line": 5099,
+      "line": 5375,
       "keyword": "pattern",
       "value": "^[0-9a-f]{32}$",
       "schema": "AuditEventItem",
       "field": "traceId"
     },
     {
-      "line": 5103,
+      "line": 5379,
       "keyword": "format",
       "value": "uuid",
       "schema": "AuditEventItem",
       "field": "userId"
     },
     {
-      "line": 5108,
+      "line": 5384,
       "keyword": "pattern",
       "value": "^[A-Z][A-Z0-9_]{0,63}$",
       "schema": "AuditEventItem",
       "field": "eventType"
     },
     {
-      "line": 5112,
+      "line": 5388,
       "keyword": "maxLength",
       "value": 64,
       "schema": "AuditEventItem",
       "field": "agentName"
     },
     {
-      "line": 5113,
+      "line": 5389,
       "keyword": "nullable",
       "value": true,
       "schema": "AuditEventItem",
       "field": "agentName"
     },
     {
-      "line": 5117,
+      "line": 5393,
       "keyword": "enum",
       "value": "",
       "schema": "AuditEventItem",
       "field": "source"
     },
     {
-      "line": 5123,
+      "line": 5399,
       "keyword": "enum",
       "value": "",
       "schema": "AuditEventItem",
       "field": "severity"
     },
     {
-      "line": 5130,
+      "line": 5406,
       "keyword": "additionalProperties",
       "value": true,
       "schema": "AuditEventItem",
       "field": "payload"
     },
     {
-      "line": 5138,
+      "line": 5414,
       "keyword": "format",
       "value": "date-time",
       "schema": "AuditEventItem",
       "field": "occurredAt"
     },
     {
-      "line": 5156,
+      "line": 5432,
       "keyword": "minimum",
       "value": 0,
       "schema": "UsageTotals",
       "field": "questions"
     },
     {
-      "line": 5161,
+      "line": 5437,
       "keyword": "minimum",
       "value": 0,
       "schema": "UsageTotals",
       "field": "success"
     },
     {
-      "line": 5165,
+      "line": 5441,
       "keyword": "minimum",
       "value": 0,
       "schema": "UsageTotals",
       "field": "budgetExhausted"
     },
     {
-      "line": 5170,
+      "line": 5446,
       "keyword": "minimum",
       "value": 0,
       "schema": "UsageTotals",
       "field": "failed"
     },
     {
-      "line": 5175,
+      "line": 5451,
       "keyword": "minimum",
       "value": 0,
       "schema": "UsageTotals",
       "field": "tokens"
     },
     {
-      "line": 5180,
+      "line": 5456,
       "keyword": "minimum",
       "value": 0,
       "schema": "UsageTotals",
       "field": "toolCalls"
     },
     {
-      "line": 5185,
+      "line": 5461,
       "keyword": "minimum",
       "value": 0,
       "schema": "UsageTotals",
       "field": "rounds"
     },
     {
-      "line": 5190,
+      "line": 5466,
       "keyword": "minimum",
       "value": 0,
       "schema": "UsageTotals",
       "field": "cacheHits"
     },
     {
-      "line": 5194,
+      "line": 5470,
       "keyword": "minimum",
       "value": 0,
       "schema": "UsageTotals",
       "field": "avgLatencyMs"
     },
     {
-      "line": 5195,
+      "line": 5471,
       "keyword": "nullable",
       "value": true,
       "schema": "UsageTotals",
       "field": "avgLatencyMs"
     },
     {
-      "line": 5209,
+      "line": 5485,
       "keyword": "pattern",
       "value": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
       "schema": "UsageDayPoint",
       "field": "date"
     },
     {
-      "line": 5214,
+      "line": 5490,
       "keyword": "minimum",
       "value": 0,
       "schema": "UsageDayPoint",
       "field": "questions"
     },
     {
-      "line": 5218,
+      "line": 5494,
       "keyword": "minimum",
       "value": 0,
       "schema": "UsageDayPoint",
       "field": "tokens"
     },
     {
-      "line": 5222,
+      "line": 5498,
       "keyword": "minimum",
       "value": 0,
       "schema": "UsageDayPoint",
       "field": "failed"
     },
     {
-      "line": 5233,
+      "line": 5509,
       "keyword": "enum",
       "value": "",
       "schema": "UsageStatusCount",
       "field": "status"
     },
     {
-      "line": 5241,
+      "line": 5517,
       "keyword": "minimum",
       "value": 0,
       "schema": "UsageStatusCount",
       "field": "count"
     },
     {
-      "line": 5253,
+      "line": 5529,
       "keyword": "format",
       "value": "uuid",
       "schema": "UsageTopUser",
       "field": "userId"
     },
     {
-      "line": 5257,
+      "line": 5533,
       "keyword": "maxLength",
       "value": 100,
       "schema": "UsageTopUser",
       "field": "username"
     },
     {
-      "line": 5258,
+      "line": 5534,
       "keyword": "nullable",
       "value": true,
       "schema": "UsageTopUser",
       "field": "username"
     },
     {
-      "line": 5262,
+      "line": 5538,
       "keyword": "minimum",
       "value": 0,
       "schema": "UsageTopUser",
       "field": "questions"
     },
     {
-      "line": 5266,
+      "line": 5542,
       "keyword": "minimum",
       "value": 0,
       "schema": "UsageTopUser",
       "field": "tokens"
     },
     {
-      "line": 5283,
+      "line": 5559,
       "keyword": "format",
       "value": "date-time",
       "schema": "UsageSummary",
       "field": "from"
     },
     {
-      "line": 5287,
+      "line": 5563,
       "keyword": "format",
       "value": "date-time",
       "schema": "UsageSummary",
       "field": "to"
     },
     {
-      "line": 5291,
+      "line": 5567,
       "keyword": "enum",
       "value": "",
       "schema": "UsageSummary",
       "field": "bucket"
     },
     {
-      "line": 5298,
+      "line": 5574,
       "keyword": "maxItems",
       "value": 32,
       "schema": "UsageSummary",
       "field": "byDay"
     },
     {
-      "line": 5303,
+      "line": 5579,
       "keyword": "maxItems",
       "value": 4,
       "schema": "UsageSummary",
       "field": "byStatus"
     },
     {
-      "line": 5308,
+      "line": 5584,
       "keyword": "maxItems",
       "value": 50,
       "schema": "UsageSummary",
       "field": "topUsers"
     },
     {
-      "line": 5352,
+      "line": 5628,
       "keyword": "maxItems",
       "value": 200,
       "schema": "AiQuotaListData",
       "field": "items"
     },
     {
-      "line": 5357,
+      "line": 5633,
       "keyword": "nullable",
       "value": true,
       "schema": "AiQuotaListData",
       "field": "nextCursor"
     },
     {
-      "line": 5358,
+      "line": 5634,
       "keyword": "maxLength",
       "value": 200,
       "schema": "AiQuotaListData",
       "field": "nextCursor"
     },
     {
-      "line": 5363,
+      "line": 5639,
       "keyword": "minimum",
       "value": 1,
       "schema": "AiQuotaListData",
       "field": "limit"
     },
     {
-      "line": 5364,
+      "line": 5640,
       "keyword": "maximum",
       "value": 200,
       "schema": "AiQuotaListData",
       "field": "limit"
     },
     {
-      "line": 5387,
+      "line": 5663,
       "keyword": "maxItems",
       "value": 500,
       "schema": "AuditEventListData",
       "field": "items"
     },
     {
-      "line": 5392,
+      "line": 5668,
       "keyword": "nullable",
       "value": true,
       "schema": "AuditEventListData",
       "field": "nextCursor"
     },
     {
-      "line": 5393,
+      "line": 5669,
       "keyword": "maxLength",
       "value": 200,
       "schema": "AuditEventListData",
       "field": "nextCursor"
     },
     {
-      "line": 5398,
+      "line": 5674,
       "keyword": "minimum",
       "value": 1,
       "schema": "AuditEventListData",
       "field": "limit"
     },
     {
-      "line": 5399,
+      "line": 5675,
       "keyword": "maximum",
       "value": 500,
       "schema": "AuditEventListData",
       "field": "limit"
     },
     {
-      "line": 5421,
+      "line": 5697,
       "keyword": "maxLength",
       "value": 2048,
       "schema": "ObservabilityData",
       "field": "langfuseBaseUrl"
     },
     {
-      "line": 5459,
+      "line": 5735,
       "keyword": "format",
       "value": "uri",
       "schema": "ProblemDetail",
       "field": "type"
     },
     {
-      "line": 5464,
+      "line": 5740,
       "keyword": "minLength",
       "value": 1,
       "schema": "ProblemDetail",
       "field": "title"
     },
     {
-      "line": 5465,
+      "line": 5741,
       "keyword": "maxLength",
       "value": 200,
       "schema": "ProblemDetail",
       "field": "title"
     },
     {
-      "line": 5469,
+      "line": 5745,
       "keyword": "minimum",
       "value": 400,
       "schema": "ProblemDetail",
       "field": "status"
     },
     {
-      "line": 5470,
+      "line": 5746,
       "keyword": "maximum",
       "value": 599,
       "schema": "ProblemDetail",
       "field": "status"
     },
     {
-      "line": 5475,
+      "line": 5751,
       "keyword": "minLength",
       "value": 1,
       "schema": "ProblemDetail",
       "field": "detail"
     },
     {
-      "line": 5476,
+      "line": 5752,
       "keyword": "maxLength",
       "value": 1000,
       "schema": "ProblemDetail",
       "field": "detail"
     },
     {
-      "line": 5485,
+      "line": 5761,
       "keyword": "pattern",
       "value": "^[A-Z]{2,4}-[A-Z_]+-[0-9]{3}$",
       "schema": "ProblemDetail",
       "field": "code"
     },
     {
-      "line": 5502,
+      "line": 5778,
       "keyword": "pattern",
       "value": "^[0-9a-f]{32}$",
       "schema": "ProblemDetail",
       "field": "traceId"
     },
     {
-      "line": 5506,
+      "line": 5782,
       "keyword": "maxItems",
       "value": 20,
       "schema": "ProblemDetail",
       "field": "errors"
     },
     {
-      "line": 5519,
+      "line": 5795,
       "keyword": "minLength",
       "value": 1,
       "schema": "FieldError",
       "field": "field"
     },
     {
-      "line": 5520,
+      "line": 5796,
       "keyword": "maxLength",
       "value": 200,
       "schema": "FieldError",
       "field": "field"
     },
     {
-      "line": 5524,
+      "line": 5800,
       "keyword": "minLength",
       "value": 1,
       "schema": "FieldError",
       "field": "message"
     },
     {
-      "line": 5525,
+      "line": 5801,
       "keyword": "maxLength",
       "value": 300,
       "schema": "FieldError",
       "field": "message"
     },
     {
-      "line": 5551,
+      "line": 5827,
       "keyword": "format",
       "value": "uuid",
       "schema": "ModelConnection",
       "field": "id"
     },
     {
-      "line": 5555,
+      "line": 5831,
       "keyword": "maxLength",
       "value": 64,
       "schema": "ModelConnection",
       "field": "name"
     },
     {
-      "line": 5560,
+      "line": 5836,
       "keyword": "maxLength",
       "value": 32,
       "schema": "ModelConnection",
       "field": "presetId"
     },
     {
-      "line": 5561,
+      "line": 5837,
       "keyword": "nullable",
       "value": true,
       "schema": "ModelConnection",
       "field": "presetId"
     },
     {
-      "line": 5566,
+      "line": 5842,
       "keyword": "maxLength",
       "value": 512,
       "schema": "ModelConnection",
       "field": "baseUrl"
     },
     {
-      "line": 5571,
+      "line": 5847,
       "keyword": "maxLength",
       "value": 64,
       "schema": "ModelConnection",
       "field": "model"
     },
     {
-      "line": 5585,
+      "line": 5861,
       "keyword": "enum",
       "value": "",
       "schema": "ModelConnection",
       "field": "probeStatus"
     },
     {
-      "line": 5592,
+      "line": 5868,
       "keyword": "format",
       "value": "date-time",
       "schema": "ModelConnection",
       "field": "lastProbedAt"
     },
     {
-      "line": 5593,
+      "line": 5869,
       "keyword": "nullable",
       "value": true,
       "schema": "ModelConnection",
       "field": "lastProbedAt"
     },
     {
-      "line": 5597,
+      "line": 5873,
       "keyword": "format",
       "value": "date-time",
       "schema": "ModelConnection",
       "field": "createdAt"
     },
     {
-      "line": 5601,
+      "line": 5877,
       "keyword": "format",
       "value": "date-time",
       "schema": "ModelConnection",
       "field": "updatedAt"
     },
     {
-      "line": 5605,
+      "line": 5881,
       "keyword": "format",
       "value": "uuid",
       "schema": "ModelConnection",
       "field": "updatedBy"
     },
     {
-      "line": 5606,
+      "line": 5882,
       "keyword": "nullable",
       "value": true,
       "schema": "ModelConnection",
       "field": "updatedBy"
     },
     {
-      "line": 5620,
+      "line": 5896,
       "keyword": "maxItems",
       "value": 20,
       "schema": "ModelConnectionListData",
       "field": "items"
     },
     {
-      "line": 5657,
+      "line": 5933,
       "keyword": "minLength",
       "value": 1,
       "schema": "CreateModelConnectionRequest",
       "field": "name"
     },
     {
-      "line": 5658,
+      "line": 5934,
       "keyword": "maxLength",
       "value": 64,
       "schema": "CreateModelConnectionRequest",
       "field": "name"
     },
     {
-      "line": 5662,
+      "line": 5938,
       "keyword": "maxLength",
       "value": 32,
       "schema": "CreateModelConnectionRequest",
       "field": "presetId"
     },
     {
-      "line": 5663,
+      "line": 5939,
       "keyword": "nullable",
       "value": true,
       "schema": "CreateModelConnectionRequest",
       "field": "presetId"
     },
     {
-      "line": 5664,
+      "line": 5940,
       "keyword": "pattern",
       "value": "^[a-z0-9][a-z0-9-]{0,31}$",
       "schema": "CreateModelConnectionRequest",
       "field": "presetId"
     },
     {
-      "line": 5668,
+      "line": 5944,
       "keyword": "minLength",
       "value": 1,
       "schema": "CreateModelConnectionRequest",
       "field": "baseUrl"
     },
     {
-      "line": 5669,
+      "line": 5945,
       "keyword": "maxLength",
       "value": 512,
       "schema": "CreateModelConnectionRequest",
       "field": "baseUrl"
     },
     {
-      "line": 5674,
+      "line": 5950,
       "keyword": "minLength",
       "value": 1,
       "schema": "CreateModelConnectionRequest",
       "field": "model"
     },
     {
-      "line": 5675,
+      "line": 5951,
       "keyword": "maxLength",
       "value": 64,
       "schema": "CreateModelConnectionRequest",
       "field": "model"
     },
     {
-      "line": 5679,
+      "line": 5955,
       "keyword": "nullable",
       "value": true,
       "schema": "CreateModelConnectionRequest",
       "field": "enabled"
     },
     {
-      "line": 5692,
+      "line": 5968,
       "keyword": "minLength",
       "value": 1,
       "schema": "AuthorizeModelConnectionRequest",
       "field": "secret"
     },
     {
-      "line": 5693,
+      "line": 5969,
       "keyword": "maxLength",
       "value": 512,
       "schema": "AuthorizeModelConnectionRequest",
       "field": "secret"
     },
     {
-      "line": 5713,
+      "line": 5989,
       "keyword": "enum",
       "value": "",
       "schema": "ModelProbeFailure",
       "field": ""
     },
     {
-      "line": 5738,
+      "line": 6018,
       "keyword": "maxItems",
       "value": 200,
       "schema": "ModelProbeData",
       "field": "models"
     },
     {
-      "line": 5741,
+      "line": 6021,
       "keyword": "maxLength",
       "value": 128,
       "schema": "ModelProbeData",
       "field": "models"
     },
     {
-      "line": 5744,
+      "line": 6024,
       "keyword": "nullable",
       "value": true,
       "schema": "ModelProbeData",
       "field": "failureReason"
     },
     {
-      "line": 5749,
+      "line": 6029,
       "keyword": "maxLength",
       "value": 200,
       "schema": "ModelProbeData",
       "field": "detail"
     },
     {
-      "line": 5750,
+      "line": 6030,
       "keyword": "nullable",
       "value": true,
       "schema": "ModelProbeData",
       "field": "detail"
     },
     {
-      "line": 5767,
+      "line": 6047,
       "keyword": "enum",
       "value": "",
       "schema": "ModelPresetGroup",
       "field": ""
     },
     {
-      "line": 5796,
+      "line": 6076,
       "keyword": "maxLength",
       "value": 32,
       "schema": "ModelPreset",
       "field": "id"
     },
     {
-      "line": 5797,
+      "line": 6077,
       "keyword": "pattern",
       "value": "^[a-z0-9][a-z0-9-]{0,31}$",
       "schema": "ModelPreset",
       "field": "id"
     },
     {
-      "line": 5801,
+      "line": 6081,
       "keyword": "maxLength",
       "value": 64,
       "schema": "ModelPreset",
       "field": "vendor"
     },
     {
-      "line": 5805,
+      "line": 6085,
       "keyword": "maxLength",
       "value": 2,
       "schema": "ModelPreset",
       "field": "mark"
     },
     {
-      "line": 5810,
+      "line": 6090,
       "keyword": "maxLength",
       "value": 64,
       "schema": "ModelPreset",
       "field": "label"
     },
     {
-      "line": 5814,
+      "line": 6094,
       "keyword": "maxLength",
       "value": 64,
       "schema": "ModelPreset",
       "field": "model"
     },
     {
-      "line": 5819,
+      "line": 6099,
       "keyword": "maxItems",
       "value": 20,
       "schema": "ModelPreset",
       "field": "models"
     },
     {
-      "line": 5822,
+      "line": 6102,
       "keyword": "maxLength",
       "value": 128,
       "schema": "ModelPreset",
       "field": "models"
     },
     {
-      "line": 5826,
+      "line": 6106,
       "keyword": "maxLength",
       "value": 512,
       "schema": "ModelPreset",
       "field": "baseUrl"
     },
     {
-      "line": 5830,
+      "line": 6110,
       "keyword": "maxLength",
       "value": 512,
       "schema": "ModelPreset",
       "field": "keyUrl"
     },
     {
-      "line": 5835,
+      "line": 6115,
       "keyword": "maxLength",
       "value": 120,
       "schema": "ModelPreset",
       "field": "keyHint"
     },
     {
-      "line": 5841,
+      "line": 6121,
       "keyword": "maxLength",
       "value": 32,
       "schema": "ModelPreset",
       "field": "tag"
     },
     {
-      "line": 5842,
+      "line": 6122,
       "keyword": "nullable",
       "value": true,
       "schema": "ModelPreset",
       "field": "tag"
     },
     {
-      "line": 5846,
+      "line": 6126,
       "keyword": "maxLength",
       "value": 200,
       "schema": "ModelPreset",
       "field": "note"
     },
     {
-      "line": 5863,
+      "line": 6143,
       "keyword": "maxItems",
       "value": 50,
       "schema": "ModelPresetListData",
       "field": "items"
     },
     {
-      "line": 5889,
+      "line": 6169,
       "keyword": "format",
       "value": "uuid",
       "schema": "MemoryItem",
       "field": "key"
     },
     {
-      "line": 5893,
+      "line": 6173,
       "keyword": "maxLength",
       "value": 4000,
       "schema": "MemoryItem",
       "field": "text"
     },
     {
-      "line": 5898,
+      "line": 6178,
       "keyword": "format",
       "value": "date-time",
       "schema": "MemoryItem",
       "field": "createdAt"
     },
     {
-      "line": 5911,
+      "line": 6191,
       "keyword": "maxItems",
       "value": 50,
       "schema": "MemoryListData",
       "field": "items"
     },
     {
-      "line": 6342,
+      "line": 6622,
       "keyword": "minimum",
       "value": 1,
       "schema": "",
       "field": ""
     },
     {
-      "line": 6366,
+      "line": 6646,
       "keyword": "minimum",
       "value": 1,
+      "schema": "",
+      "field": ""
+    },
+    {
+      "line": 6794,
+      "keyword": "minLength",
+      "value": 1,
+      "schema": "",
+      "field": ""
+    },
+    {
+      "line": 6795,
+      "keyword": "maxLength",
+      "value": 256,
+      "schema": "",
+      "field": ""
+    },
+    {
+      "line": 6808,
+      "keyword": "format",
+      "value": "uuid",
+      "schema": "",
+      "field": ""
+    },
+    {
+      "line": 6811,
+      "keyword": "maxLength",
+      "value": 4000,
+      "schema": "",
+      "field": ""
+    },
+    {
+      "line": 6814,
+      "keyword": "format",
+      "value": "date-time",
+      "schema": "",
+      "field": ""
+    },
+    {
+      "line": 6815,
+      "keyword": "nullable",
+      "value": true,
+      "schema": "",
+      "field": ""
+    },
+    {
+      "line": 6824,
+      "keyword": "maxItems",
+      "value": 50,
+      "schema": "",
+      "field": ""
+    },
+    {
+      "line": 6865,
+      "keyword": "format",
+      "value": "uuid",
+      "schema": "",
+      "field": ""
+    },
+    {
+      "line": 6868,
+      "keyword": "format",
+      "value": "uuid",
+      "schema": "",
+      "field": ""
+    },
+    {
+      "line": 6871,
+      "keyword": "format",
+      "value": "uuid",
+      "schema": "",
+      "field": ""
+    },
+    {
+      "line": 6874,
+      "keyword": "pattern",
+      "value": "^[0-9a-f]{32}$",
+      "schema": "",
+      "field": ""
+    },
+    {
+      "line": 6879,
+      "keyword": "maxItems",
+      "value": 20,
+      "schema": "",
+      "field": ""
+    },
+    {
+      "line": 6882,
+      "keyword": "format",
+      "value": "uuid",
+      "schema": "",
+      "field": ""
+    },
+    {
+      "line": 6885,
+      "keyword": "maxLength",
+      "value": 128,
+      "schema": "",
+      "field": ""
+    },
+    {
+      "line": 6888,
+      "keyword": "nullable",
+      "value": true,
+      "schema": "",
+      "field": ""
+    },
+    {
+      "line": 6891,
+      "keyword": "enum",
+      "value": "",
+      "schema": "",
+      "field": ""
+    },
+    {
+      "line": 6899,
+      "keyword": "format",
+      "value": "uuid",
+      "schema": "",
+      "field": ""
+    },
+    {
+      "line": 6900,
+      "keyword": "nullable",
+      "value": true,
+      "schema": "",
+      "field": ""
+    },
+    {
+      "line": 6903,
+      "keyword": "format",
+      "value": "date-time",
+      "schema": "",
+      "field": ""
+    },
+    {
+      "line": 6904,
+      "keyword": "nullable",
+      "value": true,
+      "schema": "",
+      "field": ""
+    },
+    {
+      "line": 6907,
+      "keyword": "format",
+      "value": "date-time",
+      "schema": "",
+      "field": ""
+    },
+    {
+      "line": 6917,
+      "keyword": "maxItems",
+      "value": 100,
+      "schema": "",
+      "field": ""
+    },
+    {
+      "line": 6922,
+      "keyword": "minimum",
+      "value": 1,
+      "schema": "",
+      "field": ""
+    },
+    {
+      "line": 6923,
+      "keyword": "maximum",
+      "value": 100,
+      "schema": "",
+      "field": ""
+    },
+    {
+      "line": 6954,
+      "keyword": "minimum",
+      "value": 0,
+      "schema": "",
+      "field": ""
+    },
+    {
+      "line": 6957,
+      "keyword": "minimum",
+      "value": 0,
+      "schema": "",
+      "field": ""
+    },
+    {
+      "line": 6960,
+      "keyword": "minimum",
+      "value": 0,
+      "schema": "",
+      "field": ""
+    },
+    {
+      "line": 6986,
+      "keyword": "format",
+      "value": "uuid",
+      "schema": "",
+      "field": ""
+    },
+    {
+      "line": 6989,
+      "keyword": "maxLength",
+      "value": 32,
+      "schema": "",
+      "field": ""
+    },
+    {
+      "line": 6992,
+      "keyword": "format",
+      "value": "date-time",
+      "schema": "",
+      "field": ""
+    },
+    {
+      "line": 6995,
+      "keyword": "format",
+      "value": "date-time",
+      "schema": "",
+      "field": ""
+    },
+    {
+      "line": 6998,
+      "keyword": "enum",
+      "value": "",
+      "schema": "",
+      "field": ""
+    },
+    {
+      "line": 7040,
+      "keyword": "format",
+      "value": "date-time",
+      "schema": "",
+      "field": ""
+    },
+    {
+      "line": 7043,
+      "keyword": "format",
+      "value": "uuid",
+      "schema": "",
+      "field": ""
+    },
+    {
+      "line": 7046,
+      "keyword": "format",
+      "value": "uuid",
+      "schema": "",
+      "field": ""
+    },
+    {
+      "line": 7049,
+      "keyword": "maxLength",
+      "value": 32,
+      "schema": "",
+      "field": ""
+    },
+    {
+      "line": 7058,
+      "keyword": "format",
+      "value": "date-time",
+      "schema": "",
+      "field": ""
+    },
+    {
+      "line": 7061,
+      "keyword": "format",
+      "value": "date-time",
+      "schema": "",
+      "field": ""
+    },
+    {
+      "line": 7062,
+      "keyword": "nullable",
+      "value": true,
+      "schema": "",
+      "field": ""
+    },
+    {
+      "line": 7064,
+      "keyword": "nullable",
+      "value": true,
       "schema": "",
       "field": ""
     }

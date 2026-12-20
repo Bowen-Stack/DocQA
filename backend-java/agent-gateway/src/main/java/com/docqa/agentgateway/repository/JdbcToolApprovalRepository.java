@@ -153,6 +153,38 @@ public class JdbcToolApprovalRepository implements ToolApprovalRepository {
                 limit);
     }
 
+    @Override
+    public int deleteTerminalBefore(Instant cutoff, int limit) {
+        return jdbcTemplate.update("""
+                        DELETE FROM tool_approval
+                        WHERE status <> 'PENDING' AND created_at < ?
+                        ORDER BY created_at, id
+                        LIMIT ?
+                        """,
+                Timestamp.from(cutoff),
+                limit);
+    }
+
+    @Override
+    public long countTerminalBefore(Instant cutoff) {
+        Long count = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM tool_approval WHERE status <> 'PENDING' AND created_at < ?",
+                Long.class,
+                Timestamp.from(cutoff));
+        return count == null ? 0L : count;
+    }
+
+    @Override
+    public Instant oldestTerminalBefore(Instant cutoff) {
+        Timestamp oldest = jdbcTemplate.queryForObject("""
+                        SELECT MIN(created_at) FROM tool_approval
+                        WHERE status <> 'PENDING' AND created_at < ?
+                        """,
+                Timestamp.class,
+                Timestamp.from(cutoff));
+        return oldest == null ? null : oldest.toInstant();
+    }
+
     private String documentIdsJson(List<UUID> documentIds) {
         if (documentIds == null || documentIds.isEmpty()) {
             return null;

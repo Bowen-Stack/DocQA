@@ -73,6 +73,24 @@ public class ObjectCleanupTaskRepository {
                 limit);
     }
 
+    public long countPending(Instant updatedBefore) {
+        Long count = jdbcTemplate.queryForObject("""
+                        SELECT COUNT(*) FROM object_cleanup_task WHERE updated_at <= ?
+                        """,
+                Long.class,
+                Timestamp.from(updatedBefore));
+        return count == null ? 0L : count;
+    }
+
+    public Instant oldestPending(Instant updatedBefore) {
+        Timestamp oldest = jdbcTemplate.queryForObject("""
+                        SELECT MIN(updated_at) FROM object_cleanup_task WHERE updated_at <= ?
+                        """,
+                Timestamp.class,
+                Timestamp.from(updatedBefore));
+        return oldest == null ? null : oldest.toInstant();
+    }
+
     /** 记录一次删除尝试（失败后重试间隔依靠 updated_at 推进）。 */
     public void markAttempted(long id, Instant now) {
         jdbcTemplate.update("""
