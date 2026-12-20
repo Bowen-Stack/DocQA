@@ -290,7 +290,7 @@ public class AskService {
             PiiMaskingResult masked = piiMasker.mask(question);
             List<QaCacheService.PythonHistoryMessageMask> history = loadHistory(tenantId, conversationId);
             Optional<CachedAnswer> usable = qaCacheService
-                    .find(userId, documents, history, masked.masked())
+                    .find(tenantId, userId, documents, history, masked.masked())
                     .filter(AskService.this::isUsable);
             // 命中口径取「过滤之后」：查到了但不可用（过期/置信度不足）的条目对使用者等同于
             // 未命中，若把这种记成 hit，缓存命中率会虚高而实际几乎没有缓存收益。
@@ -762,6 +762,7 @@ public class AskService {
     private void cacheResult(PreparedAsk prepared, PythonAskResponse response, ValidatedAnswer validated) {
         try {
             qaCacheService.put(
+                    prepared.tenantId(),
                     prepared.userId(),
                     prepared.documents(),
                     prepared.history(),

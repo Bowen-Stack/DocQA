@@ -5,6 +5,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.docqa.agentgateway.config.AgentProperties;
 import com.docqa.agentgateway.config.PythonProperties;
 import com.docqa.agentgateway.dto.AuthorizedDocument;
+import com.docqa.agentgateway.repository.ModelConnectionRepository;
+import com.docqa.agentgateway.repository.ModelConnectionRow;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
@@ -29,26 +31,31 @@ public class QaCacheService {
     private final AgentProperties agentProperties;
     private final PythonProperties pythonProperties;
     private final PiiMasker piiMasker;
+    private final ModelConnectionRepository modelConnectionRepository;
 
     public QaCacheService(
             StringRedisTemplate redisTemplate,
             ObjectMapper objectMapper,
             AgentProperties agentProperties,
             PythonProperties pythonProperties,
-            PiiMasker piiMasker) {
+            PiiMasker piiMasker,
+            ModelConnectionRepository modelConnectionRepository) {
         this.redisTemplate = redisTemplate;
         this.objectMapper = objectMapper;
         this.agentProperties = agentProperties;
         this.pythonProperties = pythonProperties;
         this.piiMasker = piiMasker;
+        this.modelConnectionRepository = modelConnectionRepository;
     }
 
     public Optional<CachedAnswer> find(
+            UUID tenantId,
             UUID userId,
             List<AuthorizedDocument> documents,
             List<PythonHistoryMessageMask> history,
             String piiMaskedQuestion) {
-        String value = redisTemplate.opsForValue().get(key(userId, documents, history, piiMaskedQuestion));
+        String value = redisTemplate.opsForValue().get(
+                key(tenantId, userId, documents, history, piiMaskedQuestion, modelScope(tenantId)));
         if (value == null) {
             return Optional.empty();
         }
@@ -61,6 +68,7 @@ public class QaCacheService {
     }
 
     public void put(
+            UUID tenantId,
             UUID userId,
             List<AuthorizedDocument> documents,
             List<PythonHistoryMessageMask> history,
@@ -68,7 +76,7 @@ public class QaCacheService {
             CachedAnswer answer) {
         try {
             redisTemplate.opsForValue().set(
-                    key(userId, documents, history, piiMaskedQuestion),
+                    key(tenantId, userId, documents, history, piiMaskedQuestion, modelScope(tenantId)),
                     objectMapper.writeValueAsString(answer),
                     agentProperties.getQaCacheTtl());
         } catch (JsonProcessingException ex) {
@@ -76,27 +84,47 @@ public class QaCacheService {
         }
     }
 
-    /** 语义相关配置（模型连接、prompt 版本）变更后整批失效，避免旧口径答案继续命中。 */
-    public void evictAll() {
+    /**
+     * 只清理受影响的租户：键以 {@code qa:{tenantId}:} 开头，SCAN 匹配租户前缀即可，
+     * 不会像旧实现那样在全库范围删除其他租户的缓存（DQ-14）。
+     */
+    public void evictTenant(UUID tenantId) {
+        if (tenantId == null) {
+            return;
+        }
         try {
             Set<String> keys = new HashSet<>();
             try (Cursor<String> cursor = redisTemplate.scan(
-                    ScanOptions.scanOptions().match("qa:*").count(200).build())) {
+                    ScanOptions.scanOptions().match(tenantPrefix(tenantId) + "*").count(200).build())) {
                 cursor.forEachRemaining(keys::add);
             }
             if (!keys.isEmpty()) {
                 redisTemplate.delete(keys);
             }
         } catch (RuntimeException ex) {
-            LOGGER.warn("Unable to evict QA cache after semantic configuration change");
+            LOGGER.warn("Unable to evict QA cache for tenant: tenantId={}", tenantId);
         }
     }
 
+    /** 模型连接标识与版本（updatedAt 毫秒，与 Redis 分发载荷的 revision 同口径）；无生效连接记为 env。 */
+    private String modelScope(UUID tenantId) {
+        Optional<ModelConnectionRow> active = modelConnectionRepository.findActive(tenantId);
+        return active
+                .map(row -> row.id() + "@" + (row.updatedAt() == null ? 0L : row.updatedAt().toEpochMilli()))
+                .orElse("env");
+    }
+
+    private static String tenantPrefix(UUID tenantId) {
+        return "qa:" + tenantId + ":";
+    }
+
     private String key(
+            UUID tenantId,
             UUID userId,
             List<AuthorizedDocument> documents,
             List<PythonHistoryMessageMask> history,
-            String piiMaskedQuestion) {
+            String piiMaskedQuestion,
+            String modelScope) {
         String documentScope = documents.stream()
                 .sorted(Comparator.comparing(AuthorizedDocument::documentId))
                 .map(document -> document.documentId() + ":" + document.indexVersion())
@@ -105,12 +133,13 @@ public class QaCacheService {
                 .map(message -> message.role() + ":" + message.piiMaskedContent())
                 .collect(Collectors.joining("\n"));
         String normalizedQuestion = piiMasker.normalize(piiMaskedQuestion).trim().replaceAll("\\s+", " ");
-        return "qa:" + userId
+        return tenantPrefix(tenantId) + userId
                 + ":" + Hashing.sha256(documentScope)
                 + ":" + Hashing.sha256(historyValue)
                 + ":" + Hashing.sha256(normalizedQuestion)
                 + ":" + pythonProperties.getPromptVersion()
-                + ":" + pythonProperties.getAgentGraphMode();
+                + ":" + pythonProperties.getAgentGraphMode()
+                + ":" + modelScope;
     }
 
     public record PythonHistoryMessageMask(String role, String piiMaskedContent) {

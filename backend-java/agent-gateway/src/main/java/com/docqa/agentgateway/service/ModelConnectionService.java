@@ -118,6 +118,7 @@ public class ModelConnectionService {
         ModelConnectionRow row = repository.findByName(tenantId, name)
                 .orElseThrow(() -> new BusinessException(ErrorCode.COM_INTERNAL_001, "模型连接写入后重读失败。"));
         syncActive(tenantId);
+        qaCacheService.evictTenant(tenantId);
         LOGGER.info("Admin model connection upserted: tenantId={}, connectionId={}, model={}, enabled={}, "
                         + "creating={}, adminId={}, traceId={}",
                 tenantId, row.id(), row.model(), enabled, creating, adminId, traceId);
@@ -138,6 +139,7 @@ public class ModelConnectionService {
             audit(tenantId, adminId, traceId, EVENT_CREDENTIAL_SET, row.model(), now);
         });
         syncActive(tenantId);
+        qaCacheService.evictTenant(tenantId);
         LOGGER.info("Admin model connection credential set: tenantId={}, connectionId={}, keyId={}, "
                         + "adminId={}, traceId={}",
                 tenantId, connectionId, keyId, adminId, traceId);
@@ -192,8 +194,8 @@ public class ModelConnectionService {
             audit(tenantId, adminId, traceId, active ? EVENT_ACTIVATED : EVENT_DEACTIVATED, row.model(), now);
         });
         syncActive(tenantId);
-        // 生效模型变了，旧的 QA 缓存（按 promptVersion 分桶、不含模型维度）不再可信。
-        qaCacheService.evictAll();
+        // 生效模型/版本变了：新键包含连接标识与版本，同时按租户清理旧缓存（不波及其他租户）。
+        qaCacheService.evictTenant(tenantId);
         LOGGER.info("Admin model connection activation changed: tenantId={}, connectionId={}, active={}, "
                         + "adminId={}, traceId={}",
                 tenantId, connectionId, active, adminId, traceId);
@@ -209,6 +211,7 @@ public class ModelConnectionService {
             audit(tenantId, adminId, traceId, EVENT_DELETED, row.model(), now);
         });
         syncActive(tenantId);
+        qaCacheService.evictTenant(tenantId);
         LOGGER.info("Admin model connection deleted: tenantId={}, connectionId={}, adminId={}, traceId={}",
                 tenantId, connectionId, adminId, traceId);
     }

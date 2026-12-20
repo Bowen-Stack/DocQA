@@ -105,6 +105,7 @@ class ModelConnectionServiceTest {
         assertThat(entry.traceId()).matches("[0-9a-f]{32}");
         assertThat(result.hasCredential()).isFalse();
         verify(publisher).publish(eq(TENANT_ID), any());
+        verify(qaCacheService).evictTenant(TENANT_ID);
     }
 
     @Test
@@ -167,6 +168,7 @@ class ModelConnectionServiceTest {
         AdminAuditEntry entry = captureAudit();
         assertThat(entry.eventType()).isEqualTo(ModelConnectionService.EVENT_CREDENTIAL_SET);
         assertThat(entry.payload().toString()).doesNotContain(SECRET);
+        verify(qaCacheService).evictTenant(TENANT_ID);
     }
 
     @Test
@@ -239,6 +241,7 @@ class ModelConnectionServiceTest {
         order.verify(repository).clearActive(TENANT_ID, ADMIN_ID, NOW);
         order.verify(repository).markActive(TENANT_ID, CONNECTION_ID, ADMIN_ID, NOW);
         assertThat(captureAudit().eventType()).isEqualTo(ModelConnectionService.EVENT_ACTIVATED);
+        verify(qaCacheService).evictTenant(TENANT_ID);
     }
 
     @Test
@@ -274,6 +277,7 @@ class ModelConnectionServiceTest {
         verify(repository).delete(TENANT_ID, CONNECTION_ID);
         verify(publisher).publish(TENANT_ID, null);
         assertThat(captureAudit().eventType()).isEqualTo(ModelConnectionService.EVENT_DELETED);
+        verify(qaCacheService).evictTenant(TENANT_ID);
     }
 
     @Test

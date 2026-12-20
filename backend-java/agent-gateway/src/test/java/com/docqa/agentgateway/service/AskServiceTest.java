@@ -193,7 +193,7 @@ class AskServiceTest {
                 any(), any(), any(), any());
         verify(agentExecutionRepository).insert(any(), any(AgentExecution.class));
         verify(idempotencyStore).complete(eq(USER_ID), eq(CONVERSATION_ID), eq(KEY), anyString(), any(AskData.class), any());
-        verify(qaCacheService).put(eq(USER_ID), anyList(), anyList(), eq(QUESTION), any(CachedAnswer.class));
+        verify(qaCacheService).put(eq(TENANT_ID), eq(USER_ID), anyList(), anyList(), eq(QUESTION), any(CachedAnswer.class));
     }
 
     @Test
@@ -512,7 +512,7 @@ class AskServiceTest {
 
     @Test
     void returnsCachedAnswerWithoutCallingPython() {
-        when(qaCacheService.find(eq(USER_ID), anyList(), anyList(), eq(QUESTION)))
+        when(qaCacheService.find(eq(TENANT_ID), eq(USER_ID), anyList(), anyList(), eq(QUESTION)))
                 .thenReturn(Optional.of(new CachedAnswer("旧答案", List.of(CITATION), 0.9)));
         when(conversationLock.tryLock(eq(CONVERSATION_ID), anyString())).thenReturn(true);
         when(idempotencyStore.tryStart(eq(USER_ID), eq(CONVERSATION_ID), eq(KEY), anyString(), any()))
@@ -581,7 +581,7 @@ class AskServiceTest {
                 .isInstanceOf(BusinessException.class)
                 .extracting(ex -> ((BusinessException) ex).getErrorCode())
                 .isEqualTo(ErrorCode.AGT_UPSTREAM_004);
-        verify(qaCacheService, never()).put(any(), anyList(), anyList(), anyString(), any());
+        verify(qaCacheService, never()).put(any(), any(), anyList(), anyList(), anyString(), any());
     }
 
     @Test
@@ -596,7 +596,7 @@ class AskServiceTest {
                 new AskRequest(QUESTION, List.of(DOCUMENT_ID), null));
 
         assertThat(result.budgetStatus()).isEqualTo("LOW_CONFIDENCE");
-        verify(qaCacheService, never()).put(any(), anyList(), anyList(), anyString(), any());
+        verify(qaCacheService, never()).put(any(), any(), anyList(), anyList(), anyString(), any());
     }
 
     @Test
@@ -611,7 +611,7 @@ class AskServiceTest {
                 .extracting(ex -> ((BusinessException) ex).getErrorCode())
                 .isEqualTo(ErrorCode.AGT_INTERNAL_001);
 
-        verify(qaCacheService, never()).put(any(), anyList(), anyList(), anyString(), any());
+        verify(qaCacheService, never()).put(any(), any(), anyList(), anyList(), anyString(), any());
         verify(idempotencyStore).fail(
                 eq(USER_ID), eq(CONVERSATION_ID), eq(KEY), anyString(),
                 eq(ErrorCode.AGT_INTERNAL_001.code()), any());
@@ -814,7 +814,7 @@ class AskServiceTest {
         InOrder order = inOrder(killSwitch, quotaGuard, qaCacheService);
         order.verify(killSwitch).isActive();
         order.verify(quotaGuard).reserve(USER_ID);
-        order.verify(qaCacheService).find(eq(USER_ID), anyList(), anyList(), eq(QUESTION));
+        order.verify(qaCacheService).find(eq(TENANT_ID), eq(USER_ID), anyList(), anyList(), eq(QUESTION));
     }
 
     @Test
@@ -849,7 +849,7 @@ class AskServiceTest {
 
     @Test
     void cacheHitsConsumeOneQuestionButNoTokens() {
-        when(qaCacheService.find(eq(USER_ID), anyList(), anyList(), eq(QUESTION)))
+        when(qaCacheService.find(eq(TENANT_ID), eq(USER_ID), anyList(), anyList(), eq(QUESTION)))
                 .thenReturn(Optional.of(new CachedAnswer("旧答案", List.of(CITATION), 0.9)));
         when(conversationLock.tryLock(eq(CONVERSATION_ID), anyString())).thenReturn(true);
         when(idempotencyStore.tryStart(eq(USER_ID), eq(CONVERSATION_ID), eq(KEY), anyString(), any()))
@@ -881,7 +881,7 @@ class AskServiceTest {
                 .satisfies(ex -> assertThat(((QuotaExceededException) ex).getRetryAfterSeconds())
                         .isEqualTo(3600));
 
-        verify(qaCacheService, never()).find(any(), anyList(), anyList(), anyString());
+        verify(qaCacheService, never()).find(any(), any(), anyList(), anyList(), anyString());
         verify(pythonAgentClient, never()).ask(any(), anyString());
     }
 

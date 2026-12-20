@@ -270,7 +270,7 @@ class AskServiceStreamTest {
 
     @Test
     void cacheHitEmitsImmediateStreamAndPersistsCachedAnswer() throws Exception {
-        when(qaCacheService.find(eq(USER_ID), anyList(), anyList(), eq(QUESTION)))
+        when(qaCacheService.find(eq(TENANT_ID), eq(USER_ID), anyList(), anyList(), eq(QUESTION)))
                 .thenReturn(Optional.of(new CachedAnswer(
                         "旧答案",
                         List.of(new com.docqa.agentgateway.dto.Citation(DOCUMENT_ID, 0, 0.9, "片段")),
