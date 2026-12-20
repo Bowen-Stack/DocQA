@@ -14,7 +14,9 @@
 ## 1. 应用版本回退
 
 1. 网关摘流量；停机顺序：网关 → user / document → ai-python → parse-worker。
-2. 部署上一个 tag 的镜像（**按 digest，不用 latest**），完整可执行步骤见 §1.1。环境变量沿用当前值，但必须逐项比对新版本引入的变量。
+2. 部署上一个 tag 的镜像（**按 digest，不用 latest**），完整可执行步骤见 §1.1。环境变量沿用当前值，但必须逐项比对新版本引入的变量
+   （第二轮新增：`DOCQA_APPROVAL_REQUIRES_DISTINCT_APPROVER`、`DOCQA_APPROVAL_APPROVER_IDS`，以及
+   `docqa.retention.*` / `docqa.document.*` 保留期配置；旧版本不认识这些变量时会忽略，不阻塞回滚）。
 3. 跑 `flyway validate`：若报「已应用但本地缺失的迁移」，说明库结构比目标版本新，按第 2 节判断兼容性。
    **禁止 `flyway clean`、禁止删改 `schema_history` 行**。
 4. 反向启动：中间件 → ai-python / worker → Java 服务 → 网关。
@@ -55,11 +57,11 @@ for image in $(awk -F'@' '{print $1"@"$2}' ./rollback/digests.txt); do
   docker pull "$image"
 done
 
-# 权威核对：docker image inspect 的 RepoDigests 必须与清单一致
+# 权威核对：docker image inspect 的 RepoDigests 必须包含清单里的完整 repo:tag@digest
 for image in $(awk -F'@' '{print $1"@"$2}' ./rollback/digests.txt); do
-  got="$(docker image inspect "$image" --format '{{index .RepoDigests 0}}')"
-  printf '%s -> %s\n' "$image" "$got"
-  case "$got" in *@sha256:*) ;; *) echo "digest 缺失或不符: $image" >&2; exit 1 ;; esac
+  got="$(docker image inspect "$image" --format '{{range .RepoDigests}}{{println .}}{{end}}' | grep -Fx "$image" || true)"
+  printf '%s -> %s\n' "$image" "${got:-<missing>}"
+  [ -n "$got" ] || { echo "digest 缺失或不符: $image" >&2; exit 1; }
 done
 ```
 
@@ -69,19 +71,21 @@ done
 ### 1.1.3 把部署清单切到该 digest
 
 每个服务的 `image` 改成 `digests.txt` 里的 `repo:tag@sha256:...` 全串，**不要去掉 `@sha256:`**。
-生成覆盖文件（从真实清单抄值，不编造 digest）：
+使用仓库自带脚本生成覆盖文件：它把 `docqa-ai-python` 同时映射到 `ai-python`、`parse-worker`、
+`vector-worker` 三个服务（旧的手写片段会漏掉两个 worker，导致回滚后解析/向量化仍是新版本），
+并在任何必需镜像缺失或 digest 格式非法时拒绝生成：
 
 ```bash
-python - <<'PY' > ops/rollback/prev-version.override.yml
-from pathlib import Path
-lines = [l.strip() for l in Path('rollback/digests.txt').read_text().splitlines() if '@sha256:' in l]
-print('services:')
-for line in lines:
-    name = line.split('/')[-1].split(':')[0].removeprefix('docqa-')
-    print(f'  {name}:\n    image: {line}')
-PY
+python ops/rollback/render-image-override.py rollback/digests.txt ops/rollback/prev-version.override.yml
+cat ops/rollback/prev-version.override.yml
 
-docker compose -f <生产编排文件> -f ops/rollback/prev-version.override.yml up -d
+# 本仓库实际编排文件：infra + app（app 依赖 infra 的网络与服务）；再叠加 digest 覆盖
+docker compose -f ops/docker-compose.infra.yml -f ops/docker-compose.app.yml \
+  -f ops/rollback/prev-version.override.yml up -d
+
+# 确认实际生效镜像仍是完整 digest 串（不应出现 :latest 或本地 build 产物）
+docker compose -f ops/docker-compose.infra.yml -f ops/docker-compose.app.yml \
+  -f ops/rollback/prev-version.override.yml config | grep -E '^  (user-service|document-service|admin-service|audit-service|agent-gateway|ai-python|parse-worker|vector-worker|frontend):|image: ghcr.io'
 ```
 
 切换期间 readiness 未 200 不接流量：

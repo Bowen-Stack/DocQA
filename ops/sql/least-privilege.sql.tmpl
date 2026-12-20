@@ -29,7 +29,7 @@
 --    代价：新增表要同步加一行 GRANT（verify-least-privilege.ps1 会比对表清单，
 --    漏授权会被判为 GRANT_MISSING，而不是等运行时 500）。
 -- 3. migrator 只拿 DDL + flyway_schema_history 的 DML，**不拿业务表 DML**。
---    现有 V1–V17 迁移全部是纯 DDL（0 条 INSERT/UPDATE/DELETE/REPLACE），所以这条约束今天成立；
+--    现有 V1–V18 迁移全部是纯 DDL（0 条 INSERT/UPDATE/DELETE/REPLACE），所以这条约束今天成立；
 --    将来若需要回填数据，必须另开一次性 DML 授权，不得把 DML 常驻给 migrator。
 -- 4. 三个账号都不带 GRANT OPTION / SUPER / FILE / PROCESS：它们的权限一旦被拿，
 --    横向提权的路是断的。
