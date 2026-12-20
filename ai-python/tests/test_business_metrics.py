@@ -262,3 +262,137 @@ async def test_business_port_never_exposes_metrics_even_when_enabled() -> None:
         response = await client.get("/metrics")
 
     assert response.status_code == 404
+
+
+# ------------------------------------------------------------------ 运维补充指标
+
+
+def test_exports_tenant_isolation_pool_and_readiness_metrics() -> None:
+    business = BusinessMetrics()
+    business.tenant_isolation_rejected("vector", "missing_tenant")
+    business.tenant_isolation_rejected("lexical", "repository_not_tenant_aware")
+    business.set_pg_pool({"pool_size": 3, "pool_available": 1, "pool_max": 8, "requests_waiting": 2})
+    business.set_readiness(False, {"redis": True, "pg": False})
+
+    text = business.render().decode()
+    assert (
+        value_of(
+            text,
+            "docqa_tenant_isolation_rejected_total",
+            channel="vector",
+            reason="missing_tenant",
+        )
+        == 1.0
+    )
+    assert (
+        value_of(
+            text,
+            "docqa_tenant_isolation_rejected_total",
+            channel="lexical",
+            reason="repository_not_tenant_aware",
+        )
+        == 1.0
+    )
+    assert value_of(text, "docqa_pg_pool_present") == 1.0
+    assert value_of(text, "docqa_pg_pool_connections", state="size") == 3.0
+    assert value_of(text, "docqa_pg_pool_connections", state="available") == 1.0
+    assert value_of(text, "docqa_pg_pool_connections", state="max") == 8.0
+    assert value_of(text, "docqa_pg_pool_connections", state="waiting") == 2.0
+    assert value_of(text, "docqa_ready") == 0.0
+    assert value_of(text, "docqa_dependency_ready", dependency="redis") == 1.0
+    assert value_of(text, "docqa_dependency_ready", dependency="pg") == 0.0
+
+
+def test_direct_pg_fallback_reports_no_pool() -> None:
+    business = BusinessMetrics()
+    business.set_pg_pool(None)
+    business.set_readiness(True, {"pg": True})
+    text = business.render().decode()
+    assert value_of(text, "docqa_pg_pool_present") == 0.0
+    assert value_of(text, "docqa_ready") == 1.0
+
+
+async def test_retrieval_tenant_rejection_increments_metric() -> None:
+    business = BusinessMetrics()
+    service = RetrievalService(
+        InMemoryVectorRepository(),
+        OfflineEmbeddingProvider(),
+        business=business,
+        require_tenant_id=True,
+    )
+    with pytest.raises(RetrievalUnavailable):
+        await service.retrieve("alpha", [scope()], tenant_id=None)
+    text = business.render().decode()
+    assert (
+        value_of(
+            text,
+            "docqa_tenant_isolation_rejected_total",
+            channel="vector",
+            reason="missing_tenant",
+        )
+        == 1.0
+    )
+
+
+async def test_readiness_endpoint_updates_readiness_metrics() -> None:
+    from docqa_ai.agent.service import AgentAskService
+    from docqa_ai.business_metrics import BusinessMetrics as Metrics
+    from docqa_ai.governance.budget import BudgetSnapshot, InMemoryBudgetStore
+    from docqa_ai.governance.kill_switch import StaticKillSwitch
+    from docqa_ai.providers.planner import OfflinePlanner
+    from docqa_ai.tools.registry import ToolRegistry
+
+    metrics = Metrics()
+    budget = InMemoryBudgetStore(
+        BudgetSnapshot(
+            tokens_used=0,
+            tool_calls_made=0,
+            rounds_used=0,
+            token_budget=10,
+            max_tool_calls=1,
+            max_rounds=1,
+            deadline_at="2026-10-27T10:00:10Z",
+        )
+    )
+    service = AgentAskService(
+        make_settings(),
+        budget,
+        StaticKillSwitch(False),
+        RetrievalService(InMemoryVectorRepository(), OfflineEmbeddingProvider()),
+        OfflinePlanner(),
+        ToolRegistry([]),
+    )
+    app = create_app(make_settings(), agent_service=service, business_metrics=metrics)
+    async with client_for(app) as client:
+        response = await client.get("/health/ready")
+    assert response.status_code in (200, 503)
+    text = metrics.render().decode()
+    expected = 1.0 if response.status_code == 200 else 0.0
+    assert value_of(text, "docqa_ready") == expected
+
+
+def test_alert_rules_reference_exported_operations_metrics() -> None:
+    from pathlib import Path
+
+    rules = (Path(__file__).resolve().parents[2] / "scripts" / "drill_slo_alerts.rules.yml").read_text(encoding="utf-8")
+    business = BusinessMetrics()
+    business.tenant_isolation_rejected("vector", "missing_tenant")
+    business.set_pg_pool({"pool_size": 1, "pool_available": 1, "pool_max": 1, "requests_waiting": 0})
+    business.set_readiness(True, {"redis": True, "pg": True})
+    exported = business.render().decode()
+    for alert in (
+        "DocQATenantIsolationRejected",
+        "DocQAPgPoolWaiting",
+        "DocQAPgPoolSaturated",
+        "DocQAReadinessDown",
+        "DocQADependencyDown",
+    ):
+        assert alert in rules
+    for series in (
+        "docqa_tenant_isolation_rejected_total",
+        "docqa_pg_pool_connections",
+        "docqa_ready",
+        "docqa_dependency_ready",
+    ):
+        assert series in rules
+        assert series in exported

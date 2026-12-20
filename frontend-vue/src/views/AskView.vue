@@ -21,6 +21,9 @@ const { secondsLeft, waiting } = useRetryWindow(() => conversations.retryAfterSe
 
 const messagesRef = ref<HTMLOListElement | null>(null);
 const approvalRef = ref<HTMLDivElement | null>(null);
+/** 删除会话/单条消息的二次确认（就地展开，不引入浏览器原生对话框）。 */
+const pendingDeleteSessionId = ref<string | null>(null);
+const pendingDeleteMessageKey = ref<string | null>(null);
 /** 只在 done 后更新的一次性播报；流式 delta 不进这里，读屏不会被半行刷屏。 */
 const notice = ref('');
 let lastNoticedKey: string | null = null;
@@ -79,16 +82,29 @@ watch(
   },
 );
 
-// 审批是高风险人在回路：挂起即滚动到卡；aria-live="assertive" 负责读屏宣告。
+// 审批是高风险人在回路：挂起即滚动到卡并把焦点移到批准按钮；aria-live="assertive" 负责读屏宣告。
 watch(
   () => conversations.pendingApproval,
   async (pending) => {
     if (pending !== null) {
       await nextTick();
       scrollIntoView(approvalRef.value);
+      approvalRef.value?.querySelector<HTMLElement>('button')?.focus();
     }
   },
 );
+
+async function confirmDeleteSession(conversationId: string): Promise<void> {
+  if (await conversations.deleteConversation(conversationId)) {
+    pendingDeleteSessionId.value = null;
+  }
+}
+
+async function confirmDeleteMessage(messageId: string): Promise<void> {
+  if (await conversations.deleteMessage(messageId)) {
+    pendingDeleteMessageKey.value = null;
+  }
+}
 
 const submitLabel = computed(() => {
   if (conversations.streaming) {
@@ -161,6 +177,7 @@ onBeforeUnmount(() => {
           :key="item.conversationId"
         >
           <BaseButton
+            class="ask__session-open"
             variant="link"
             :disabled="!conversations.canSwitchConversation"
             @click="conversations.openConversation(item.conversationId)"
@@ -172,8 +189,46 @@ onBeforeUnmount(() => {
             class="ask__current"
           >当前</span>
           <span class="muted">{{ item.lastMessageAt === null ? '尚未发言' : formatDateTime(item.lastMessageAt) }}</span>
+          <span
+            v-if="conversations.conversationDeleteSupported !== false"
+            class="ask__session-actions"
+          >
+            <BaseButton
+              v-if="pendingDeleteSessionId !== item.conversationId"
+              variant="link"
+              :data-testid="`delete-conversation-${item.conversationId}`"
+              :disabled="conversations.streaming || conversations.submitting || conversations.deletingConversationId !== null"
+              @click="pendingDeleteSessionId = item.conversationId"
+            >
+              删除会话
+            </BaseButton>
+            <template v-else>
+              <span class="error-text">确认删除该会话及其全部消息？</span>
+              <BaseButton
+                variant="danger"
+                :data-testid="`confirm-delete-conversation-${item.conversationId}`"
+                :disabled="conversations.deletingConversationId !== null"
+                @click="confirmDeleteSession(item.conversationId)"
+              >
+                {{ conversations.deletingConversationId === item.conversationId ? '删除中…' : '确认删除' }}
+              </BaseButton>
+              <BaseButton
+                variant="link"
+                @click="pendingDeleteSessionId = null"
+              >
+                取消
+              </BaseButton>
+            </template>
+          </span>
         </li>
       </ul>
+      <p
+        v-if="conversations.conversationDeleteSupported === false"
+        class="muted"
+        data-testid="conversation-delete-unavailable"
+      >
+        当前服务端版本暂不支持删除会话。
+      </p>
       <EmptyState
         v-if="conversations.listLoaded && conversations.items.length === 0"
         :text="EMPTY_STATE_TEXT.askNoSessions"
@@ -211,6 +266,36 @@ onBeforeUnmount(() => {
             <p class="ask__message-head">
               <span class="ask__role">{{ ROLE_LABELS[row.role] }}</span>
               <span class="muted">{{ formatDateTime(row.createdAt) }}</span>
+              <template v-if="conversations.messageDeleteSupported !== false">
+                <template v-if="!row.key.startsWith('local:') && row.key !== conversations.streamKey && !row.failed">
+                  <BaseButton
+                    v-if="pendingDeleteMessageKey !== row.key"
+                    variant="link"
+                    :data-testid="`delete-message-${row.key}`"
+                    :disabled="conversations.streaming || conversations.submitting || conversations.deletingMessageId !== null"
+                    @click="pendingDeleteMessageKey = row.key"
+                  >
+                    删除这条
+                  </BaseButton>
+                  <template v-else>
+                    <span class="error-text">确认删除这条记录？</span>
+                    <BaseButton
+                      variant="danger"
+                      :data-testid="`confirm-delete-message-${row.key}`"
+                      :disabled="conversations.deletingMessageId !== null"
+                      @click="confirmDeleteMessage(row.key)"
+                    >
+                      {{ conversations.deletingMessageId === row.key ? '删除中…' : '确认删除' }}
+                    </BaseButton>
+                    <BaseButton
+                      variant="link"
+                      @click="pendingDeleteMessageKey = null"
+                    >
+                      取消
+                    </BaseButton>
+                  </template>
+                </template>
+              </template>
             </p>
             <!-- 消息正文按 pii-v2 脱敏后仍是不可信文本，只做文本插值。 -->
             <p class="ask__content">
@@ -257,6 +342,13 @@ onBeforeUnmount(() => {
           </li>
         </ol>
         <p
+          v-if="conversations.messageDeleteSupported === false"
+          class="muted"
+          data-testid="message-delete-unavailable"
+        >
+          当前服务端版本暂不支持删除单条消息。
+        </p>
+        <p
           class="visually-hidden"
           role="status"
           data-testid="ask-notice"
@@ -279,27 +371,48 @@ onBeforeUnmount(() => {
           <p class="muted mono">
             {{ conversations.pendingApproval.approval.input }}
           </p>
-          <p class="ask__approval-risk">
-            批准将按以上参数执行该工具调用；拒绝会终止本轮执行。
-          </p>
-          <div class="ask__approval-actions">
-            <BaseButton
-              class="ask__approval-approve"
-              data-testid="approval-approve"
-              :disabled="conversations.submitting"
-              @click="conversations.resumeApproval(true)"
+          <template v-if="conversations.approvalRequiresDistinctApprover">
+            <p
+              class="muted"
+              data-testid="approval-waiting"
             >
-              批准并继续
-            </BaseButton>
-            <BaseButton
-              class="ask__approval-deny"
-              data-testid="approval-deny"
-              :disabled="conversations.submitting"
-              @click="conversations.resumeApproval(false)"
-            >
-              拒绝
-            </BaseButton>
-          </div>
+              等待审批：本次高风险工具调用需要管理员或被授权审批人处理，发起人不能自行批准。
+              审批通过后，点击下方按钮以同一问题继续执行；审批人可在「审批」页处理。
+            </p>
+            <div class="ask__approval-actions">
+              <BaseButton
+                class="ask__approval-approve"
+                data-testid="approval-continue"
+                :disabled="conversations.submitting"
+                @click="conversations.resumeApproval(true)"
+              >
+                {{ conversations.submitting ? '提交中…' : '继续执行（审批通过后）' }}
+              </BaseButton>
+            </div>
+          </template>
+          <template v-else>
+            <p class="ask__approval-risk">
+              批准将按以上参数执行该工具调用；拒绝会终止本轮执行。
+            </p>
+            <div class="ask__approval-actions">
+              <BaseButton
+                class="ask__approval-approve"
+                data-testid="approval-approve"
+                :disabled="conversations.submitting"
+                @click="conversations.resumeApproval(true)"
+              >
+                批准并继续
+              </BaseButton>
+              <BaseButton
+                class="ask__approval-deny"
+                data-testid="approval-deny"
+                :disabled="conversations.submitting"
+                @click="conversations.resumeApproval(false)"
+              >
+                拒绝
+              </BaseButton>
+            </div>
+          </template>
         </div>
         <EmptyState
           v-if="conversations.currentId === null"
@@ -326,6 +439,31 @@ onBeforeUnmount(() => {
         <div class="ask__docs">
           <p class="muted">
             已选 {{ conversations.selected.length }}/{{ DOCUMENT_IDS_MAX }}，检索范围只来自已可检索的文档。
+          </p>
+          <div class="ask__docs-toolbar">
+            <BaseButton
+              variant="link"
+              data-testid="select-all-docs"
+              :disabled="conversations.submitting || conversations.pickerItems.length === 0"
+              @click="conversations.selectAllIndexed()"
+            >
+              全选已就绪
+            </BaseButton>
+            <BaseButton
+              variant="link"
+              data-testid="clear-doc-selection"
+              :disabled="conversations.submitting || conversations.selected.length === 0"
+              @click="conversations.clearSelection()"
+            >
+              清空选择
+            </BaseButton>
+          </div>
+          <p
+            v-if="conversations.pickerLoaded && conversations.indexedSelection.length === 0"
+            class="muted"
+            data-testid="no-docs-guidance"
+          >
+            还没有选择检索文档：请在下方勾选至少一份已可检索的文档，或点击「全选已就绪」。
           </p>
           <SkeletonBlock
             v-if="conversations.pickerLoading && !conversations.pickerLoaded"

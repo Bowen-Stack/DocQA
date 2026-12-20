@@ -177,3 +177,91 @@ def test_public_model_endpoints_reject_plain_http() -> None:
         experiment_token_budget=1000,
     )
     assert settings.llm_base_url == "http://127.0.0.1:11434/v1"
+
+
+class _MultiCursor:
+    def __init__(self, rows: list[tuple[object, ...]]) -> None:
+        self.rows = rows
+        self.statements: list[tuple[str, tuple[object, ...]]] = []
+
+    async def execute(self, sql: str, params: tuple[object, ...] | None = None) -> None:
+        self.statements.append((sql, tuple(params or ())))
+
+    async def fetchall(self) -> list[tuple[object, ...]]:
+        return self.rows
+
+    async def __aenter__(self) -> _MultiCursor:
+        return self
+
+    async def __aexit__(self, *args: object) -> bool:
+        return False
+
+
+class _MultiConnections:
+    def __init__(self, rows: list[tuple[object, ...]], fail_delete: bool = False) -> None:
+        self.cursor = _MultiCursor(rows)
+        self.fail_delete = fail_delete
+
+    def connection(self):
+        cursor = self.cursor
+        fail_delete = self.fail_delete
+
+        class _CursorProxy(_MultiCursor):
+            async def execute(self, sql: str, params: tuple[object, ...] | None = None) -> None:
+                if fail_delete and sql.lstrip().upper().startswith("DELETE"):
+                    raise RuntimeError("delete failed")
+                await cursor.execute(sql, params)
+
+            async def fetchall(self) -> list[tuple[object, ...]]:
+                return await cursor.fetchall()
+
+        class _Ctx:
+            async def __aenter__(self) -> _MultiConnections:
+                return self
+
+            async def __aexit__(self, *args: object) -> bool:
+                return False
+
+            def cursor(self) -> _MultiCursor:
+                return _CursorProxy([])
+
+        return _Ctx()
+
+
+async def test_auto_clean_removes_mismatched_vectors_only_when_opted_in() -> None:
+    from docqa_ai.rag.repository import verify_embedding_space
+
+    connections = _MultiConnections([("other-embedding-model",)])
+    found = await verify_embedding_space(
+        connections,
+        "document_chunk_vectors",
+        "current-model",
+        auto_clean=True,  # type: ignore[arg-type]
+    )
+    assert found == ("other-embedding-model",)
+    sqls = [sql for sql, _ in connections.cursor.statements]
+    assert any(sql.lstrip().upper().startswith("SELECT") for sql in sqls)
+    delete = [
+        (sql, params) for sql, params in connections.cursor.statements if sql.lstrip().upper().startswith("DELETE")
+    ]
+    assert len(delete) == 1
+    assert "metadata->>'embedding_model' <> %s" in delete[0][0]
+    assert delete[0][1] == ("current-model",)
+
+
+async def test_auto_clean_failure_is_sanitized_runtime_error() -> None:
+    from docqa_ai.rag.repository import verify_embedding_space
+
+    connections = _MultiConnections([("other-embedding-model",)], fail_delete=True)
+    with pytest.raises(RuntimeError, match="unable to clean mismatched vectors"):
+        await verify_embedding_space(
+            connections,
+            "document_chunk_vectors",
+            "current-model",
+            auto_clean=True,  # type: ignore[arg-type]
+        )
+
+
+def test_auto_clean_setting_defaults_off() -> None:
+    assert make_settings().auto_clean_mismatched_vectors is False
+    assert make_settings(auto_clean_mismatched_vectors=True).auto_clean_mismatched_vectors is True

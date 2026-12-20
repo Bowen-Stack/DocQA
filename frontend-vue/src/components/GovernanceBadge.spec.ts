@@ -62,6 +62,12 @@ describe('GovernanceBadge', () => {
     expect(wrapper.text()).not.toContain('trace');
   });
 
+  it('shows real-model vs offline mode only when the backend supplies model info', () => {
+    expect(mountBadge(askData()).find('[data-testid="model-mode"]').exists()).toBe(false);
+    expect(mountBadge(askData({ modelMode: 'offline', model: 'offline-extractive' })).text()).toContain('离线模式');
+    expect(mountBadge(askData({ modelMode: 'real', model: 'qwen-plus' })).text()).toContain('真实模型（qwen-plus）');
+  });
+
   it('explains what the low-confidence refused chip actually means', () => {
     const wrapper = mountBadge(askData({ budgetStatus: 'LOW_CONFIDENCE', refused: true }));
 

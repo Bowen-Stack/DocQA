@@ -16,6 +16,7 @@ import static org.mockito.Mockito.when;
 
 import com.docqa.agentgateway.config.ModelConnectionProperties;
 import com.docqa.agentgateway.dto.CreateModelConnectionRequest;
+import com.docqa.agentgateway.dto.CredentialRotationData;
 import com.docqa.agentgateway.dto.ModelConnection;
 import com.docqa.agentgateway.dto.ModelProbeData;
 import com.docqa.agentgateway.dto.ModelProbeFailure;
@@ -105,6 +106,7 @@ class ModelConnectionServiceTest {
         assertThat(entry.traceId()).matches("[0-9a-f]{32}");
         assertThat(result.hasCredential()).isFalse();
         verify(publisher).publish(eq(TENANT_ID), any());
+        verify(qaCacheService).evictTenant(TENANT_ID);
     }
 
     @Test
@@ -167,6 +169,7 @@ class ModelConnectionServiceTest {
         AdminAuditEntry entry = captureAudit();
         assertThat(entry.eventType()).isEqualTo(ModelConnectionService.EVENT_CREDENTIAL_SET);
         assertThat(entry.payload().toString()).doesNotContain(SECRET);
+        verify(qaCacheService).evictTenant(TENANT_ID);
     }
 
     @Test
@@ -191,7 +194,7 @@ class ModelConnectionServiceTest {
                 CredentialCipher.aad(CONNECTION_ID, TENANT_ID));
         when(repository.findById(TENANT_ID, CONNECTION_ID))
                 .thenReturn(Optional.of(rowWithCredential(sealed, cipher.keyId())));
-        when(probeClient.probe(BASE_URL, SECRET)).thenReturn(ModelProbeData.success(List.of("deepseek-chat")));
+        when(probeClient.probe(BASE_URL, SECRET, "deepseek-chat")).thenReturn(ModelProbeData.success(List.of("deepseek-chat")));
 
         ModelProbeData result = service.probe(TENANT_ID, ADMIN_ID, CONNECTION_ID);
 
@@ -213,14 +216,14 @@ class ModelConnectionServiceTest {
 
         assertThat(result.ok()).isFalse();
         assertThat(result.failureReason()).isEqualTo(ModelProbeFailure.CREDENTIAL_UNREADABLE);
-        verify(probeClient, never()).probe(any(), any());
+        verify(probeClient, never()).probe(any(), any(), any());
         verify(repository).updateProbeStatus(TENANT_ID, CONNECTION_ID, "FAILED", NOW, NOW);
     }
 
     @Test
     void probeWithoutCredentialKeepsTheNeverProbedState() {
         when(repository.findById(TENANT_ID, CONNECTION_ID)).thenReturn(Optional.of(row(true, false)));
-        when(probeClient.probe(BASE_URL, null))
+        when(probeClient.probe(BASE_URL, null, "deepseek-chat"))
                 .thenReturn(ModelProbeData.failure(ModelProbeFailure.CREDENTIAL_MISSING, "这条连接还没有保存 API Key"));
 
         ModelProbeData result = service.probe(TENANT_ID, ADMIN_ID, CONNECTION_ID);
@@ -239,6 +242,7 @@ class ModelConnectionServiceTest {
         order.verify(repository).clearActive(TENANT_ID, ADMIN_ID, NOW);
         order.verify(repository).markActive(TENANT_ID, CONNECTION_ID, ADMIN_ID, NOW);
         assertThat(captureAudit().eventType()).isEqualTo(ModelConnectionService.EVENT_ACTIVATED);
+        verify(qaCacheService).evictTenant(TENANT_ID);
     }
 
     @Test
@@ -274,6 +278,7 @@ class ModelConnectionServiceTest {
         verify(repository).delete(TENANT_ID, CONNECTION_ID);
         verify(publisher).publish(TENANT_ID, null);
         assertThat(captureAudit().eventType()).isEqualTo(ModelConnectionService.EVENT_DELETED);
+        verify(qaCacheService).evictTenant(TENANT_ID);
     }
 
     @Test
@@ -304,6 +309,65 @@ class ModelConnectionServiceTest {
                 new CreateModelConnectionRequest("DeepSeek", null, BASE_URL, "deepseek-chat", null)))
                 .isInstanceOf(IllegalStateException.class);
         verify(publisher, never()).publish(any(), any());
+    }
+
+    @Test
+    void reencryptCredentialsMovesOldKeyCiphertextToTheCurrentKey() {
+        String oldKey = base64Of(sha256("old-master-key"));
+        String newKey = base64Of(sha256("new-master-key"));
+        CredentialCipher oldCipher = new CredentialCipher(oldKey, List.of());
+        byte[] oldSealed = oldCipher.seal(SECRET.getBytes(StandardCharsets.UTF_8),
+                CredentialCipher.aad(CONNECTION_ID, TENANT_ID));
+        ModelConnectionRow oldRow = new ModelConnectionRow(
+                CONNECTION_ID, TENANT_ID, "DeepSeek", "deepseek", BASE_URL, "deepseek-chat",
+                true, false, oldSealed, oldCipher.keyId(), "UNKNOWN", null, NOW, NOW, ADMIN_ID);
+        when(repository.findAll(TENANT_ID)).thenReturn(List.of(oldRow));
+        properties.setMasterKey(newKey);
+        properties.setPreviousKeys(List.of(oldKey));
+
+        CredentialRotationData result = service.reencryptCredentials(TENANT_ID, ADMIN_ID);
+
+        assertThat(result.scanned()).isEqualTo(1);
+        assertThat(result.reencrypted()).isEqualTo(1);
+        assertThat(result.alreadyCurrent()).isZero();
+        ArgumentCaptor<byte[]> sealed = ArgumentCaptor.forClass(byte[].class);
+        ArgumentCaptor<String> keyId = ArgumentCaptor.forClass(String.class);
+        verify(repository).updateCredential(eq(TENANT_ID), eq(CONNECTION_ID), sealed.capture(), keyId.capture(),
+                eq(ADMIN_ID), eq(NOW));
+        CredentialCipher newCipher = new CredentialCipher(newKey, List.of());
+        assertThat(keyId.getValue()).isEqualTo(newCipher.keyId());
+        assertThat(new String(newCipher.open(sealed.getValue(),
+                CredentialCipher.aad(CONNECTION_ID, TENANT_ID), keyId.getValue()), StandardCharsets.UTF_8))
+                .isEqualTo(SECRET);
+        verify(publisher).publish(eq(TENANT_ID), any());
+        verify(qaCacheService).evictTenant(TENANT_ID);
+    }
+
+    @Test
+    void reencryptCredentialsSkipsRowsAlreadyOnTheCurrentKey() {
+        CredentialCipher cipher = new CredentialCipher(MASTER_KEY, List.of());
+        byte[] sealed = cipher.seal(SECRET.getBytes(StandardCharsets.UTF_8),
+                CredentialCipher.aad(CONNECTION_ID, TENANT_ID));
+        when(repository.findAll(TENANT_ID)).thenReturn(List.of(rowWithCredential(sealed, cipher.keyId())));
+
+        CredentialRotationData result = service.reencryptCredentials(TENANT_ID, ADMIN_ID);
+
+        assertThat(result.scanned()).isEqualTo(1);
+        assertThat(result.reencrypted()).isZero();
+        assertThat(result.alreadyCurrent()).isEqualTo(1);
+        verify(repository, never()).updateCredential(any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void reencryptCredentialsRefusesWhenAnyOldCiphertextIsUnreadable() {
+        byte[] sealed = new CredentialCipher(MASTER_KEY, List.of())
+                .seal(SECRET.getBytes(StandardCharsets.UTF_8), CredentialCipher.aad(CONNECTION_ID, TENANT_ID));
+        when(repository.findAll(TENANT_ID)).thenReturn(List.of(rowWithCredential(sealed, "ffffffffffff")));
+
+        assertThatThrownBy(() -> service.reencryptCredentials(TENANT_ID, ADMIN_ID))
+                .isInstanceOfSatisfying(BusinessException.class, ex ->
+                        assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.COM_INTERNAL_001));
+        verify(repository, never()).updateCredential(any(), any(), any(), any(), any(), any());
     }
 
     @Test

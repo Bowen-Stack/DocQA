@@ -113,6 +113,10 @@ class AskServiceStreamTest {
     private AuditEventValidator auditEventValidator;
     @Mock
     private TransactionRunner transactionRunner;
+    @Mock
+    private ToolApprovalService toolApprovalService;
+    @Mock
+    private ModelDisplayResolver modelDisplayResolver;
 
     private final ObjectMapper objectMapper = new ObjectMapper().findAndRegisterModules();
     private final AgentProperties agentProperties = new AgentProperties();
@@ -155,8 +159,12 @@ class AskServiceStreamTest {
                 agentProperties,
                 pythonProperties,
                 sseKeepAliveScheduler,
-                new BusinessMetrics(new SimpleMeterRegistry()));
+                new BusinessMetrics(new SimpleMeterRegistry()),
+                toolApprovalService,
+                modelDisplayResolver);
 
+        lenient().when(modelDisplayResolver.resolve(any()))
+                .thenReturn(new ModelDisplayResolver.ModelDisplay("test-model", "real"));
         lenient().when(piiMasker.mask(anyString()))
                 .thenAnswer(invocation -> new PiiMaskingResult(invocation.getArgument(0), List.of(), 0));
         doAnswer(invocation -> {
@@ -200,6 +208,9 @@ class AskServiceStreamTest {
                 .contains("event:done")
                 .contains("\"cacheHit\":false")
                 .contains(TRACE_ID)
+                .contains("\"model\":\"test-model\"")
+                .contains("\"modelMode\":\"real\"")
+                .contains("\"rerankTokens\":0")
                 .contains("\"tokenUsed\":120");
         InOrder order = inOrder(messageRepository, idempotencyStore);
         order.verify(messageRepository).insert(
@@ -208,7 +219,7 @@ class AskServiceStreamTest {
         order.verify(idempotencyStore).complete(
                 eq(USER_ID), eq(CONVERSATION_ID), eq(KEY), anyString(), any(), any());
         verify(conversationLock).unlock(eq(CONVERSATION_ID), anyString());
-        verify(quotaGuard).recordTokens(eq(USER_ID), eq(120L));
+        verify(quotaGuard).settle(eq(USER_ID), eq(120L), eq(0L));
         verify(agentStateStore).clear(anyString());
         ArgumentCaptor<PythonAskRequest> captor = ArgumentCaptor.forClass(PythonAskRequest.class);
         verify(pythonAgentClient).openStream(captor.capture(), anyString());
@@ -270,7 +281,7 @@ class AskServiceStreamTest {
 
     @Test
     void cacheHitEmitsImmediateStreamAndPersistsCachedAnswer() throws Exception {
-        when(qaCacheService.find(eq(USER_ID), anyList(), anyList(), eq(QUESTION)))
+        when(qaCacheService.find(eq(TENANT_ID), eq(USER_ID), anyList(), anyList(), eq(QUESTION)))
                 .thenReturn(Optional.of(new CachedAnswer(
                         "旧答案",
                         List.of(new com.docqa.agentgateway.dto.Citation(DOCUMENT_ID, 0, 0.9, "片段")),
@@ -357,6 +368,27 @@ class AskServiceStreamTest {
         attach(emitter);
 
         verify(quotaGuard, never()).refund(any());
+        verify(quotaGuard).release(USER_ID);
+    }
+
+    @Test
+    void activeClientStopAfterDeltaKeepsTheQuotaAndReleasesOnlyTheReservation() throws Exception {
+        stubFreshStream();
+        Sinks.Many<ServerSentEvent<String>> stream = Sinks.many().unicast().onBackpressureBuffer();
+        when(pythonAgentClient.openStream(any(), anyString())).thenReturn(stream.asFlux());
+
+        SseEmitter emitter = askStream();
+        CapturingHandler handler = attach(emitter);
+        assertThat(stream.tryEmitNext(event("delta", "{\"text\":\"片段\"}"))).isEqualTo(Sinks.EmitResult.OK);
+        assertThat(StringUtils.countOccurrencesOf(handler.joinedSends(), "event:")).isEqualTo(2);
+
+        handler.runCompletion();
+        emitter.complete();
+
+        verify(quotaGuard, never()).refund(any());
+        verify(quotaGuard).release(USER_ID);
+        verify(quotaGuard, never()).settle(any(), org.mockito.ArgumentMatchers.anyLong(),
+                org.mockito.ArgumentMatchers.anyLong());
     }
 
     @Test
@@ -405,6 +437,7 @@ class AskServiceStreamTest {
         verify(conversationLock).unlock(eq(CONVERSATION_ID), anyString());
         verify(agentStateStore).clear(anyString());
         verify(quotaGuard, never()).refund(any());
+        verify(quotaGuard).release(USER_ID);
     }
 
     @Test

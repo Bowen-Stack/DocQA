@@ -14,8 +14,8 @@ class ErrorCodeTest {
 
     @Test
     void registersExpectedCodes() {
-        assertThat(ErrorCode.values()).hasSize(34);
-        assertThat(Arrays.stream(ErrorCode.values()).map(ErrorCode::code).distinct()).hasSize(34);
+        assertThat(ErrorCode.values()).hasSize(39);
+        assertThat(Arrays.stream(ErrorCode.values()).map(ErrorCode::code).distinct()).hasSize(39);
     }
 
     @Test
@@ -28,7 +28,7 @@ class ErrorCodeTest {
                 "COM", 7L,
                 "USR", 10L,
                 "DOC", 6L,
-                "AGT", 11L));
+                "AGT", 16L));
     }
 
     @Test
@@ -46,6 +46,14 @@ class ErrorCodeTest {
     @Test
     void returnsEmptyForUnknownCode() {
         assertThat(ErrorCode.find("COM-UNKNOWN-999")).isEmpty();
+    }
+
+    @Test
+    void mapsModelNotFoundToDedicatedModelErrorCode() {
+        assertThat(ErrorCode.AGT_MODEL_004.code()).isEqualTo("AGT-MODEL-004");
+        assertThat(ErrorCode.AGT_MODEL_004.status().value()).isEqualTo(503);
+        assertThat(ErrorCode.AGT_MODEL_004.defaultDetail()).contains("模型不存在或不可用");
+        assertThat(ErrorCode.find("AGT-MODEL-004")).contains(ErrorCode.AGT_MODEL_004);
     }
 
     @Test

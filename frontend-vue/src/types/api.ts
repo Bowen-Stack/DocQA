@@ -19,6 +19,8 @@ export interface ProblemDetail {
   code: string;
   traceId: string;
   errors?: FieldError[];
+  /** 数据面透传的上游模型错误类别；普通错误缺省或为 null。 */
+  upstreamErrorKind?: string | null;
 }
 
 export interface LoginRequest {
@@ -31,6 +33,11 @@ export interface RegisterRequest {
   password: string;
   /** 仅 invite 注册模式需要；open 模式忽略，closed 模式不接受注册。 */
   inviteCode?: string;
+}
+
+/** 契约 `DeleteAccountRequest`：注销账号需要再次提供当前口令。 */
+export interface DeleteAccountRequest {
+  currentPassword: string;
 }
 
 /** 契约 `RegistrationMode`：当前部署的注册模式。 */

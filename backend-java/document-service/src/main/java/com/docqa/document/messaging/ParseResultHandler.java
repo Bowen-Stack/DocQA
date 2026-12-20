@@ -10,6 +10,7 @@ import com.docqa.document.domain.TenantDocument;
 import com.docqa.document.repository.ChunkRepository;
 import com.docqa.document.repository.DocumentRepository;
 import com.docqa.document.repository.VectorCleanupTaskRepository;
+import com.docqa.document.service.QuotaUsageRecorder;
 import com.docqa.document.support.SafeText;
 import com.docqa.document.support.TraceScope;
 import com.docqa.document.transaction.TransactionRunner;
@@ -45,6 +46,7 @@ public class ParseResultHandler {
     private final Clock clock;
     private final BusinessMetrics metrics;
     private final VectorCleanupTaskRepository cleanupTasks;
+    private final QuotaUsageRecorder quotaUsageRecorder;
 
     public ParseResultHandler(
             DocumentRepository documentRepository,
@@ -55,7 +57,8 @@ public class ParseResultHandler {
             ObjectMapper objectMapper,
             Clock clock,
             BusinessMetrics metrics,
-            VectorCleanupTaskRepository cleanupTasks) {
+            VectorCleanupTaskRepository cleanupTasks,
+            QuotaUsageRecorder quotaUsageRecorder) {
         this.documentRepository = documentRepository;
         this.chunkRepository = chunkRepository;
         this.documentEventPublisher = documentEventPublisher;
@@ -65,6 +68,7 @@ public class ParseResultHandler {
         this.clock = clock;
         this.metrics = metrics;
         this.cleanupTasks = cleanupTasks;
+        this.quotaUsageRecorder = quotaUsageRecorder;
     }
 
     public void handleCompleted(String messageId, byte[] body) {
@@ -183,6 +187,8 @@ public class ParseResultHandler {
             return;
         }
         LOGGER.info("Document indexed: documentId={}, chunks={}", document.id(), chunks.size());
+        long embeddingTokens = chunks.stream().mapToLong(ChunkEntry::tokenCount).sum();
+        quotaUsageRecorder.recordEmbeddingTokens(document.userId(), embeddingTokens);
         metrics.documentParse(parseDuration(document, now), "INDEXED");
         if (outcome.obsoleteIndexVersion() != null) {
             // outbox 已与提版本、删旧 chunk 同事务提交；这里只负责尽力首发。

@@ -18,4 +18,10 @@ public interface AiUsageRepository {
     List<UsageStatusCount> byStatus(UUID tenantId, Instant from, Instant to);
 
     List<UsageTopUser> topUsers(UUID tenantId, Instant from, Instant to, int limit);
+
+    UsageTotals totalsForUser(UUID tenantId, UUID userId, Instant from, Instant to);
+
+    List<UsageDayPoint> byDayForUser(UUID tenantId, UUID userId, Instant from, Instant to);
+
+    List<UsageStatusCount> byStatusForUser(UUID tenantId, UUID userId, Instant from, Instant to);
 }

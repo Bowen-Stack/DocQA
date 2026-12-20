@@ -208,6 +208,40 @@ public enum ErrorCode {
             "agent-protocol",
             "Agent protocol violation",
             "AI 服务返回了不符合治理契约的结果，请联系管理员并提供 traceId。"),
+    AGT_APPROVAL_001(
+            "AGT-APPROVAL-001",
+            HttpStatus.FORBIDDEN,
+            "approval-required",
+            "Separate approval required",
+            "高风险工具需要由管理员或被授权的审批人批准。"),
+    AGT_MODEL_001(
+            "AGT-MODEL-001",
+            HttpStatus.SERVICE_UNAVAILABLE,
+            "model-auth-failed",
+            "Model service authentication failed",
+            "模型服务鉴权失败：请联系管理员检查模型连接的 API Key 或权限。"),
+    AGT_MODEL_002(
+            "AGT-MODEL-002",
+            HttpStatus.SERVICE_UNAVAILABLE,
+            "model-quota-exhausted",
+            "Model service quota exhausted",
+            "模型服务余额不足或额度已用尽：请联系管理员充值或更换模型连接。"),
+    AGT_MODEL_003(
+            "AGT-MODEL-003",
+            HttpStatus.SERVICE_UNAVAILABLE,
+            "model-rate-limited",
+            "Model service rate limited",
+            "模型服务当前限流：请稍后重试。"),
+    /**
+     * 模型不存在或不可用（上游 404 / 模型名称错误）。属于确定性失败：重复提交同一请求不会恢复，
+     * 不得自动重试，需管理员修正模型名称或模型连接配置。
+     */
+    AGT_MODEL_004(
+            "AGT-MODEL-004",
+            HttpStatus.SERVICE_UNAVAILABLE,
+            "model-not-found",
+            "Model not found or unavailable",
+            "模型不存在或不可用：请联系管理员检查模型名称与模型连接配置。"),
     AGT_INTERNAL_001(
             "AGT-INTERNAL-001",
             HttpStatus.SERVICE_UNAVAILABLE,

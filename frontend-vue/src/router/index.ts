@@ -18,6 +18,8 @@ export const routes: RouteRecordRaw[] = [
   { path: '/', name: 'home', component: () => import('../views/HomeView.vue') },
   { path: '/documents', name: 'documents', component: () => import('../views/DocumentsView.vue') },
   { path: '/ask', name: 'ask', component: () => import('../views/AskView.vue') },
+  // 独立审批：管理员与被授权审批人共用；未授权用户得到后端 403 的可读提示。
+  { path: '/approvals', name: 'approvals', component: () => import('../views/ApprovalsView.vue') },
   // 管理端页面各自一个 URL：审计查询的游标与用量窗口要能进 query，塞进一个 /admin 的 tab 就做不到。
   { path: '/admin/ai-controls', name: 'admin-ai-controls', component: () => import('../views/admin/AdminControlsView.vue'), meta: { requiresAdmin: true } },
   { path: '/admin/tenant-controls', name: 'admin-tenant-controls', component: () => import('../views/admin/AdminTenantControlsView.vue'), meta: { requiresAdmin: true } },
@@ -28,6 +30,8 @@ export const routes: RouteRecordRaw[] = [
   { path: '/admin/memories', name: 'admin-memories', component: () => import('../views/admin/AdminMemoriesView.vue'), meta: { requiresAdmin: true } },
   { path: '/admin/users', name: 'admin-users', component: () => import('../views/admin/AdminUsersView.vue'), meta: { requiresAdmin: true } },
   { path: '/admin/invite-codes', name: 'admin-invite-codes', component: () => import('../views/admin/AdminInviteCodesView.vue'), meta: { requiresAdmin: true } },
+  { path: '/admin/reindex', name: 'admin-reindex', component: () => import('../views/admin/AdminReindexView.vue'), meta: { requiresAdmin: true } },
+  { path: '/admin/user-data', name: 'admin-user-data', component: () => import('../views/admin/AdminUserDataView.vue'), meta: { requiresAdmin: true } },
   { path: '/login', name: 'login', component: () => import('../views/LoginView.vue'), meta: { requiresAuth: false } },
   { path: '/:pathMatch(.*)*', name: 'not-found', component: () => import('../views/NotFoundView.vue') },
 ];

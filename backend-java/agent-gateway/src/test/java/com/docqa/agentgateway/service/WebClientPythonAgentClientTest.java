@@ -119,6 +119,57 @@ class WebClientPythonAgentClientTest {
     }
 
     @Test
+    void mapsModelAuthenticationQuotaAndRateLimitErrorsSeparately() {
+        WebClientPythonAgentClient auth = client(request ->
+                Mono.just(json(HttpStatus.SERVICE_UNAVAILABLE,
+                        "{\"code\":\"AGT-MODEL-001\",\"auditEvents\":[]}")));
+        WebClientPythonAgentClient quota = client(request ->
+                Mono.just(json(HttpStatus.SERVICE_UNAVAILABLE,
+                        "{\"code\":\"AGT-UPSTREAM-001\",\"upstreamErrorKind\":\"INSUFFICIENT_QUOTA\"}")));
+        WebClientPythonAgentClient rate = client(request ->
+                Mono.just(json(HttpStatus.SERVICE_UNAVAILABLE,
+                        "{\"detail\":\"Model rate limit exceeded\"}")));
+
+        assertThatThrownBy(() -> auth.ask(request(), TRACE_ID))
+                .isInstanceOf(PythonCallException.class)
+                .extracting(ex -> ((PythonCallException) ex).getErrorCode())
+                .isEqualTo(ErrorCode.AGT_MODEL_001);
+        assertThatThrownBy(() -> quota.ask(request(), TRACE_ID))
+                .isInstanceOf(PythonCallException.class)
+                .extracting(ex -> ((PythonCallException) ex).getErrorCode())
+                .isEqualTo(ErrorCode.AGT_MODEL_002);
+        assertThatThrownBy(() -> rate.ask(request(), TRACE_ID))
+                .isInstanceOf(PythonCallException.class)
+                .extracting(ex -> ((PythonCallException) ex).getErrorCode())
+                .isEqualTo(ErrorCode.AGT_MODEL_003);
+    }
+
+    @Test
+    void mapsModelNotFoundKindAndCodeToModel004() {
+        WebClientPythonAgentClient viaKind = client(request ->
+                Mono.just(json(HttpStatus.SERVICE_UNAVAILABLE,
+                        "{\"code\":\"AGT-UPSTREAM-001\",\"upstreamErrorKind\":\"MODEL_NOT_FOUND\",\"auditEvents\":[]}")));
+        WebClientPythonAgentClient viaCode = client(request ->
+                Mono.just(json(HttpStatus.SERVICE_UNAVAILABLE,
+                        "{\"code\":\"AGT-MODEL-004\",\"auditEvents\":[]}")));
+        WebClientPythonAgentClient viaDetail = client(request ->
+                Mono.just(json(HttpStatus.SERVICE_UNAVAILABLE, "{\"detail\":\"model not found\"}")));
+
+        assertThatThrownBy(() -> viaKind.ask(request(), TRACE_ID))
+                .isInstanceOf(PythonCallException.class)
+                .extracting(ex -> ((PythonCallException) ex).getErrorCode())
+                .isEqualTo(ErrorCode.AGT_MODEL_004);
+        assertThatThrownBy(() -> viaCode.ask(request(), TRACE_ID))
+                .isInstanceOf(PythonCallException.class)
+                .extracting(ex -> ((PythonCallException) ex).getErrorCode())
+                .isEqualTo(ErrorCode.AGT_MODEL_004);
+        assertThatThrownBy(() -> viaDetail.ask(request(), TRACE_ID))
+                .isInstanceOf(PythonCallException.class)
+                .extracting(ex -> ((PythonCallException) ex).getErrorCode())
+                .isEqualTo(ErrorCode.AGT_MODEL_004);
+    }
+
+    @Test
     void maps503ToUnavailable() {
         WebClientPythonAgentClient client = client(request ->
                 Mono.just(json(HttpStatus.SERVICE_UNAVAILABLE, "{\"code\":\"AGT-UPSTREAM-001\"}")));

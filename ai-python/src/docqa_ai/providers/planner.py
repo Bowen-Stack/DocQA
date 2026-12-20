@@ -15,6 +15,7 @@ import httpx
 from docqa_ai.logging_setup import log_event
 from docqa_ai.pii.masker import mask_text
 from docqa_ai.providers.tokens import estimate_messages_tokens, estimate_tokens
+from docqa_ai.providers.upstream import classify_model_error
 
 if TYPE_CHECKING:
     from docqa_ai.tools.base import ToolSpec
@@ -92,7 +93,16 @@ class PlannerTimeout(PlannerError):
 
 
 class PlannerUnavailable(PlannerError):
-    pass
+    def __init__(
+        self,
+        message: str = "llm provider unavailable",
+        *,
+        upstream_status: int | None = None,
+        upstream_error_kind: str | None = None,
+    ) -> None:
+        super().__init__(message)
+        self.upstream_status = upstream_status
+        self.upstream_error_kind = upstream_error_kind
 
 
 class PlannerOutputInvalid(PlannerError):
@@ -114,6 +124,9 @@ class ContextBlock:
     score: float
     # 证据置信度（与 score 解耦）；None 时消费端回退用 score。
     confidence: float | None = None
+    # 可选引用定位信息：来源 chunk 元数据里的页码 / 位置描述。
+    page_no: int | None = None
+    location: str | None = None
 
 
 @dataclass(frozen=True)
@@ -623,7 +636,13 @@ class OpenAIPlanner:
         except httpx.HTTPError as exc:
             raise PlannerUnavailable("llm request failed") from exc
         if response.status_code >= 400:
-            raise PlannerUnavailable(f"llm provider returned {response.status_code}")
+            # 只分类、不把上游响应原文放进异常/日志；用户只看到固定脱敏文案。
+            kind = classify_model_error(response.status_code, response.text)
+            raise PlannerUnavailable(
+                f"llm provider returned {response.status_code}",
+                upstream_status=response.status_code,
+                upstream_error_kind=kind,
+            )
         try:
             body = response.json()
             message = body["choices"][0]["message"]
@@ -755,7 +774,7 @@ class OpenAIPlanner:
         # 因此不存在两侧重试叠加（见 WebClientPythonAgentClient.openStream）。
         include_usage = True
         attempt = 0
-        last_failure: tuple[str, str] | None = None
+        last_failure: tuple[str, str, int | None, str | None] | None = None
         while True:
             attempt += 1
             chunks.clear()
@@ -776,11 +795,23 @@ class OpenAIPlanner:
                         # 不认识 stream_options 的兼容实现：去掉计量增强项重试一次。
                         include_usage = False
                         retry_reason = "stream_options_rejected"
-                    elif is_stream_retryable(status) and reader.emitted_chars == 0:
-                        retry_reason = f"http_{status}"
-                        last_failure = ("unavailable", f"llm provider returned {status}")
                     elif status >= 400:
-                        raise PlannerUnavailable(f"llm provider returned {status}")
+                        try:
+                            body_text = (await response.aread()).decode("utf-8", errors="replace")
+                        except Exception:  # noqa: BLE001 - body read is best-effort for classification
+                            body_text = ""
+                        kind = classify_model_error(status, body_text)
+                        message = f"llm provider returned {status}"
+                        fatal = kind in ("AUTH_FAILED", "INSUFFICIENT_QUOTA", "MODEL_NOT_FOUND")
+                        if is_stream_retryable(status) and reader.emitted_chars == 0 and not fatal:
+                            retry_reason = f"http_{status}"
+                            last_failure = ("unavailable", message, status, kind)
+                        else:
+                            raise PlannerUnavailable(
+                                message,
+                                upstream_status=status,
+                                upstream_error_kind=kind,
+                            )
                     else:
                         async for line in response.aiter_lines():
                             if not line.startswith("data:"):
@@ -825,22 +856,32 @@ class OpenAIPlanner:
                         last_failure = None
                         break
             except httpx.TimeoutException as exc:
-                last_failure = ("timeout", "llm stream timed out")
+                last_failure = ("timeout", "llm stream timed out", None, None)
                 if reader.emitted_chars or attempt >= _MAX_STREAM_ATTEMPTS:
                     raise PlannerTimeout("llm stream timed out") from exc
                 retry_reason = "timeout"
             except httpx.HTTPError as exc:
-                last_failure = ("unavailable", "llm stream failed")
+                last_failure = ("unavailable", "llm stream failed", None, None)
                 if reader.emitted_chars or attempt >= _MAX_STREAM_ATTEMPTS:
                     raise PlannerUnavailable("llm stream failed") from exc
                 retry_reason = "transport"
             if retry_reason is None:
                 break
             if attempt >= _MAX_STREAM_ATTEMPTS:
-                kind, message = last_failure or ("unavailable", "llm stream failed")
-                if kind == "timeout":
+                # A fresh name: ``kind`` above holds the classified literal for this attempt.
+                failure_kind, message, upstream_status, upstream_error_kind = last_failure or (
+                    "unavailable",
+                    "llm stream failed",
+                    None,
+                    None,
+                )
+                if failure_kind == "timeout":
                     raise PlannerTimeout(message)
-                raise PlannerUnavailable(message)
+                raise PlannerUnavailable(
+                    message,
+                    upstream_status=upstream_status,
+                    upstream_error_kind=upstream_error_kind,
+                )
             log_event(
                 LOGGER,
                 logging.WARNING,
@@ -853,13 +894,13 @@ class OpenAIPlanner:
         content = "".join(chunks)
         # 有真值用真值，没有则与 plan 同口径回退估算（供应商差异不改治理语义）。
         if self._tool_protocol == "native" and tool_acc:
-            message = {
+            tool_message = {
                 "tool_calls": [
                     {"function": {"name": tool_acc[idx]["name"], "arguments": tool_acc[idx]["arguments"]}}
                     for idx in sorted(tool_acc)
                 ]
             }
-            parsed = self._parse_message(message, context)
+            parsed = self._parse_message(tool_message, context)
             raw_out = content + "".join(tool_acc[idx]["arguments"] for idx in sorted(tool_acc))
         else:
             parsed = self._parse_content(content)

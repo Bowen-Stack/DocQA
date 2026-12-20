@@ -63,4 +63,20 @@ public interface DocumentRepository {
 
     List<DocumentRow> findUserPage(UUID tenantId, UUID userId, DocumentStatus status, String keyword, String normalizedTagName,
             Instant beforeCreatedAt, UUID beforeId, int limit);
+
+    /** 账号注销：取出该用户的全部文档（含已软删）以登记清理任务并匿名化。 */
+    List<DocumentRow> findByUser(UUID tenantId, UUID userId);
+
+    /** 账号注销：匿名化并软删该用户全部文档；返回影响行数。 */
+    int anonymizeAndSoftDeleteByUser(UUID tenantId, UUID userId, Instant now);
+
+    /** 保留期清理：已软删且向量/对象清理完成、超过截止时间的文档。 */
+    List<TenantDocument> findRetentionCandidates(Instant deletedBefore, int limit);
+
+    long countRetentionCandidates(Instant deletedBefore);
+
+    Instant oldestRetentionCandidate(Instant deletedBefore);
+
+    /** 保留期清理：物理删除单条已软删文档；条件不满足时返回 0。 */
+    int deleteSoftDeleted(UUID tenantId, UUID id, Instant deletedBefore);
 }

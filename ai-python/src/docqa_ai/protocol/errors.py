@@ -16,6 +16,39 @@ AGT_UPSTREAM_003 = "AGT-UPSTREAM-003"
 AGT_UPSTREAM_004 = "AGT-UPSTREAM-004"
 AGT_VALIDATION_003 = "AGT-VALIDATION-003"
 AGT_INTERNAL_001 = "AGT-INTERNAL-001"
+AGT_MODEL_001 = "AGT-MODEL-001"
+AGT_MODEL_002 = "AGT-MODEL-002"
+AGT_MODEL_003 = "AGT-MODEL-003"
+
+# kind -> (code, title, sanitized detail)。detail 是固定文案，绝不拼接上游响应。
+_MODEL_ERROR_SPECS: dict[str, tuple[str, str, str]] = {
+    "AUTH_FAILED": (
+        AGT_MODEL_001,
+        "Model service authentication failed",
+        "模型服务鉴权失败：请联系管理员检查模型连接的 API Key 或权限。",
+    ),
+    "INSUFFICIENT_QUOTA": (
+        AGT_MODEL_002,
+        "Model service quota exhausted",
+        "模型服务余额不足或额度已用尽：请联系管理员充值或更换模型连接。",
+    ),
+    "RATE_LIMITED": (
+        AGT_MODEL_003,
+        "Model service rate limited",
+        "模型服务当前限流：请稍后重试。",
+    ),
+    # Python 侧保持通用 AGT-UPSTREAM-001 + upstreamErrorKind=MODEL_NOT_FOUND；网关据此映射为
+    # 独立错误码 AGT-MODEL-004（模型不存在或不可用，不可重试）。
+    "MODEL_NOT_FOUND": (
+        AGT_UPSTREAM_001,
+        "Model not found",
+        "模型服务未找到指定模型：请检查模型名称或模型连接配置。",
+    ),
+}
+
+
+def model_error_code(kind: str) -> str:
+    return _MODEL_ERROR_SPECS.get(kind, (AGT_UPSTREAM_001, "", ""))[0]
 
 
 class AgentError(Exception):
@@ -31,6 +64,7 @@ class AgentError(Exception):
         audit_events: Sequence[AuditEvent] = (),
         trace_id: str | None = None,
         instance: str = "/agent/ask",
+        upstream_error_kind: str | None = None,
     ) -> None:
         super().__init__(detail)
         self.code = code
@@ -42,6 +76,7 @@ class AgentError(Exception):
         self.audit_events = tuple(audit_events)
         self.trace_id = trace_id
         self.instance = instance
+        self.upstream_error_kind = upstream_error_kind
 
     def to_problem(self, trace_id: str | None = None) -> ProblemDetail:
         return ProblemDetail(
@@ -54,6 +89,7 @@ class AgentError(Exception):
             traceId=trace_id or self.trace_id,
             errors=list(self.errors),
             auditEvents=list(self.audit_events),
+            upstreamErrorKind=self.upstream_error_kind,
         )
 
 
@@ -146,4 +182,28 @@ def internal_error(*, audit_events: Sequence[AuditEvent] = (), trace_id: str | N
         problem_type=PROBLEM_INTERNAL,
         audit_events=audit_events,
         trace_id=trace_id,
+    )
+
+
+def model_call_failed(
+    kind: str,
+    *,
+    audit_events: Sequence[AuditEvent] = (),
+    trace_id: str | None = None,
+) -> AgentError:
+    """Classified upstream model failure with sanitized public detail and stable kind."""
+
+    code, title, detail = _MODEL_ERROR_SPECS.get(
+        kind,
+        (AGT_UPSTREAM_001, "Agent upstream unavailable", "The AI service is temporarily unavailable."),
+    )
+    return AgentError(
+        code=code,
+        status=503,
+        title=title,
+        detail=detail,
+        problem_type=PROBLEM_UPSTREAM,
+        audit_events=audit_events,
+        trace_id=trace_id,
+        upstream_error_kind=kind,
     )

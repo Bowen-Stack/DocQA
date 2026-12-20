@@ -82,6 +82,26 @@ public class VectorCleanupTaskRepository {
                 limit);
     }
 
+    public long countPending(Instant updatedBefore) {
+        Long count = jdbcTemplate.queryForObject("""
+                        SELECT COUNT(*) FROM vector_cleanup_task WHERE updated_at <= ? AND attempts < ?
+                        """,
+                Long.class,
+                Timestamp.from(updatedBefore),
+                MAX_ATTEMPTS);
+        return count == null ? 0L : count;
+    }
+
+    public Instant oldestPending(Instant updatedBefore) {
+        Timestamp oldest = jdbcTemplate.queryForObject("""
+                        SELECT MIN(updated_at) FROM vector_cleanup_task WHERE updated_at <= ? AND attempts < ?
+                        """,
+                Timestamp.class,
+                Timestamp.from(updatedBefore),
+                MAX_ATTEMPTS);
+        return oldest == null ? null : oldest.toInstant();
+    }
+
     /** 记录一次重投（无论发布成功与否都要记，否则下一轮会立刻重复投递同一行）。 */
     public void markAttempted(long id, Instant now) {
         jdbcTemplate.update("""

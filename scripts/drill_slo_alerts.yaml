@@ -17,7 +17,9 @@
 #             docqa_agent_rounds / docqa_agent_tool_calls_total /
 #             docqa_agent_tokens_total / docqa_agent_budget_exhausted_total /
 #             docqa_rag_retrieval_latency_seconds /
-#             docqa_vector_search_latency_seconds / docqa_pii_blocked_total）
+#             docqa_vector_search_latency_seconds / docqa_pii_blocked_total /
+#             docqa_tenant_isolation_rejected_total / docqa_pg_pool_connections /
+#             docqa_pg_pool_present / docqa_ready / docqa_dependency_ready）
 #
 # 可被 Prometheus 直接加载的纯规则已拆到同目录：
 #   scripts/drill_slo_alerts.rules.yml（顶层 groups:）
@@ -83,14 +85,10 @@ error_budget:
     measured: false
     note: "未接入真实 Prometheus，无错误预算实测值"
 
-# 没有对应 docqa_* 时间序列的运维判据（不要伪造指标名，改用下列外部探针/SQL）：
-observability_gaps:
-  - name: tenant_isolation
-    reason: "代码未导出 tenant isolation 计数指标"
-    verify: "异租户引用检查与 SQL 断言（tenant_id='' 行数为 0）；任何一次异租户命中立即人工回滚"
-  - name: pg_pool_saturation
-    reason: "psycopg 连接池未导出 Prometheus 指标"
-    verify: "pg_stat_activity 应用连接峰值 <= pool_max_size + 余量；配合 /health/ready"
-  - name: redis_readiness
-    reason: "readiness 检查是 HTTP 状态而不是指标"
-    verify: "对 /health/ready 做 HTTP 探针（依赖 down 时返回 503）"
+# 第一轮审计指出的三项可观测性缺口已在第二轮补齐（Python 数据面导出）：
+#   - tenant_isolation -> docqa_tenant_isolation_rejected_total{channel,reason}
+#   - pg_pool_saturation -> docqa_pg_pool_connections{state} + docqa_pg_pool_present
+#   - readiness -> docqa_ready + docqa_dependency_ready{dependency}
+# 告警表达式见 scripts/drill_slo_alerts.rules.yml（DocQATenantIsolationRejected /
+# DocQAPgPoolWaiting / DocQAPgPoolSaturated / DocQAReadinessDown / DocQADependencyDown）。
+observability_gaps: []

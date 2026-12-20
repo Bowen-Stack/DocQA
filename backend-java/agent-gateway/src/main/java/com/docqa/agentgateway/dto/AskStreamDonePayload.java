@@ -20,6 +20,10 @@ public record AskStreamDonePayload(
         Instant createdAt,
         boolean refused,
         List<ContentWarningData> contentWarnings,
+        PendingApprovalData pendingApproval,
+        String model,
+        String modelMode,
+        Integer rerankTokens,
         String traceId) {
 
     public static AskStreamDonePayload of(AskData data, String traceId) {
@@ -38,6 +42,10 @@ public record AskStreamDonePayload(
                 data.createdAt(),
                 data.refused(),
                 data.contentWarnings(),
+                data.pendingApproval(),
+                data.model(),
+                data.modelMode(),
+                data.rerankTokens(),
                 traceId);
     }
 }

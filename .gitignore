@@ -59,7 +59,11 @@ tmp/
 .env.*
 !.env.example
 ops/env/local.env
-ops/backup/
+# ops/backup 只跟踪脚本与说明；备份产物（sql/dump/minio/SHA256SUMS/metadata）不入库
+ops/backup/*
+!ops/backup/backup.sh
+!ops/backup/restore.sh
+!ops/backup/cleanup-incomplete-uploads.sh
 *.pem
 *.key
 *.p12

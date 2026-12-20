@@ -31,11 +31,14 @@ async def verify_embedding_space(
     connections: PgConnectionProvider,
     table: str,
     expected_model: str,
+    *,
+    auto_clean: bool = False,
 ) -> tuple[str, ...]:
-    """启动期只读检查向量表里已记录的 embedding_model 是否与当前配置一致。
+    """启动期检查向量表里已记录的 embedding_model 是否与当前配置一致。
 
-    旧记录与新模型向量不可比，混写会静默污染排序；发现任何一个不一致的模型都拒绝启动。
-    仅执行一条有界 SELECT，不写库。
+    旧记录与新模型向量不可比，混写会静默污染排序；默认发现不一致即拒绝启动。
+    显式开启 ``auto_clean`` 时，改为删除不一致模型的向量行（用于运维已决定丢弃旧空间、
+    以当前模型重新灌入的场景），其余情况仍拒绝启动。检查本身先执行一条有界 SELECT。
     """
 
     if not _TABLE_NAME.fullmatch(table):
@@ -54,17 +57,28 @@ async def verify_embedding_space(
             async with connection.cursor() as cursor:
                 await cursor.execute(sql, (expected_model,))
                 rows = await cursor.fetchall()
-    except (psycopg.Error, OSError, TimeoutError) as exc:
+    except Exception as exc:  # noqa: BLE001 - driver/transport failures are sanitized below
         raise RuntimeError("unable to verify stored embedding model in vector table") from exc
     found = tuple(sorted({str(row[0]) for row in rows if row and row[0] is not None}))
-    if found:
-        raise EmbeddingSpaceMismatch(
-            f"vector table {table!r} contains vectors built with embedding_model={found!r}, "
-            f"but the configured model is {expected_model!r}. Refusing to start with mixed "
-            "embedding spaces; create a new vector space (point DOCQA_AI_PG_TABLE at a new table) "
-            "and rebuild the index with the configured model (新建向量空间并重建索引)."
+    if not found:
+        return found
+    if auto_clean:
+        cleanup_sql = (
+            f"DELETE FROM {table} WHERE metadata->>'embedding_model' IS NOT NULL AND metadata->>'embedding_model' <> %s"
         )
-    return found
+        try:
+            async with connections.connection() as connection:
+                async with connection.cursor() as cursor:
+                    await cursor.execute(cleanup_sql, (expected_model,))
+        except Exception as exc:  # noqa: BLE001 - driver/transport failures are sanitized below
+            raise RuntimeError("unable to clean mismatched vectors from vector table") from exc
+        return found
+    raise EmbeddingSpaceMismatch(
+        f"vector table {table!r} contains vectors built with embedding_model={found!r}, "
+        f"but the configured model is {expected_model!r}. Refusing to start with mixed "
+        "embedding spaces; create a new vector space (point DOCQA_AI_PG_TABLE at a new table) "
+        "and rebuild the index with the configured model (新建向量空间并重建索引)."
+    )
 
 
 @dataclass(frozen=True)

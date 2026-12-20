@@ -10,7 +10,7 @@ import BaseField from '../components/ui/BaseField.vue';
 import InkIcon from '../components/design/InkIcon.vue';
 import { safeInternalPath } from '../router/redirect';
 import { useAuthStore } from '../stores/auth';
-import { PASSWORD_CHANGED_NOTICE } from '../utils/display';
+import { ACCOUNT_DELETED_NOTICE, PASSWORD_CHANGED_NOTICE } from '../utils/display';
 import {
   INVITE_CODE_MAX_LENGTH,
   LOGIN_USERNAME_MAX_LENGTH,
@@ -55,9 +55,15 @@ const passwordMinLength = computed(() => (isRegister.value ? PASSWORD_MIN_LENGTH
  * 跨页提示只认这一个固定键：URL 里的其它值一律不渲染，
  * 提示语本体由 display.ts 单点持有，查询串只携带键名。
  */
-const noticeText = computed(() =>
-  route.query.notice === 'password-changed' ? PASSWORD_CHANGED_NOTICE : null,
-);
+const noticeText = computed(() => {
+  if (route.query.notice === 'password-changed') {
+    return PASSWORD_CHANGED_NOTICE;
+  }
+  if (route.query.notice === 'account-deleted') {
+    return ACCOUNT_DELETED_NOTICE;
+  }
+  return null;
+});
 
 const canSubmit = computed(
   () => !submitting.value

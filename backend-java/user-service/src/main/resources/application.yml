@@ -58,6 +58,8 @@ docqa:
     refresh-cookie-path: /api/v1/auth
     cookie-secure: ${DOCQA_COOKIE_SECURE:true}
     cookie-same-site: Lax
+    # 网关 → user-service 内部账号端点共享令牌；与网关 DOCQA_AI_INTERNAL_TOKEN 同值
+    internal-token: ${DOCQA_AI_INTERNAL_TOKEN:}
   tenant-bootstrap:
     # 租户供给端点的共享令牌；留空即禁用。引导第一个真实租户时由运维注入高熵值。
     token: ${DOCQA_TENANT_BOOTSTRAP_TOKEN:}

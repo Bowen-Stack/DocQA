@@ -2,7 +2,13 @@ package com.docqa.agentgateway.dto;
 
 /** 探测失败原因；与 AgentFlow 的 CONN-* 语义对齐，但用 DocQA 自己的枚举名。 */
 public enum ModelProbeFailure {
-    /** 端点返回 4xx：多半是 Base URL 路径或 API Key 填错。 */
+    /** 端点返回 401/403：密钥无效、过期或没有该模型的权限。 */
+    INVALID_CREDENTIAL,
+    /** 端点返回 402/429 或明确报余额/额度不足。 */
+    INSUFFICIENT_QUOTA,
+    /** 端点返回 404 或模型列表不含目标模型。 */
+    MODEL_NOT_FOUND,
+    /** 端点返回其它 4xx：多半是请求参数或模型名称不对。 */
     HTTP_4XX,
     /** 端点返回 5xx：对端暂不可用。 */
     HTTP_5XX,

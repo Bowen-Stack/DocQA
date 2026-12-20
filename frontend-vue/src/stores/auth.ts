@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia';
-import { fetchCurrentUser, login, logout, refreshSession, register } from '../api/auth';
-import { ApiError } from '../api/errors';
+import { deleteAccount as deleteAccountApi, fetchCurrentUser, login, logout, refreshSession, register } from '../api/auth';
+import { ApiError, isEndpointUnavailable } from '../api/errors';
 import type { CurrentUserData, LoginData, UserRole, UserStatus } from '../types/api';
 
 const LOGOUT_BLOCKED_COOKIE = 'docqa_logout_blocked';
@@ -39,6 +39,10 @@ interface AuthState {
   /** 服务端未确认退出时保持原会话并显示可重试警告，绝不伪装成已退出。 */
   logoutPending: boolean;
   logoutError: string | null;
+  /** 注销账号流程状态：成功后 clear()，后端未提供接口时标记为不可用。 */
+  accountDeletePending: boolean;
+  accountDeleteError: string | null;
+  accountDeleteSupported: boolean | null;
 }
 
 export const useAuthStore = defineStore('auth', {
@@ -53,6 +57,9 @@ export const useAuthStore = defineStore('auth', {
     refreshInFlight: null,
     logoutPending: false,
     logoutError: readLogoutBlock(),
+    accountDeletePending: false,
+    accountDeleteError: null,
+    accountDeleteSupported: null,
   }),
 
   getters: {
@@ -173,6 +180,36 @@ export const useAuthStore = defineStore('auth', {
         throw error;
       } finally {
         this.logoutPending = false;
+      }
+    },
+
+    /**
+     * 注销账号（契约 deleteAccount）。需要再次提供当前口令；成功后服务端吊销全部凭据，
+     * 本地会话必须立刻清空。接口尚不存在时保持登录并给出可读提示。
+     */
+    async deleteAccount(currentPassword: string): Promise<boolean> {
+      if (this.accountDeletePending) {
+        return false;
+      }
+      this.accountDeletePending = true;
+      this.accountDeleteError = null;
+      try {
+        await deleteAccountApi({ currentPassword });
+        this.clear();
+        this.accountDeleteError = null;
+        return true;
+      } catch (error) {
+        if (isEndpointUnavailable(error)) {
+          this.accountDeleteSupported = false;
+          this.accountDeleteError = '当前服务端版本暂不支持注销账号。';
+        } else if (error instanceof ApiError) {
+          this.accountDeleteError = error.detail;
+        } else {
+          this.accountDeleteError = '注销账号失败，请稍后重试。';
+        }
+        return false;
+      } finally {
+        this.accountDeletePending = false;
       }
     },
 

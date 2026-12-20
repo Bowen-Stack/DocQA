@@ -573,15 +573,16 @@ form > button[type='submit']:disabled {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   grid-template-areas:
-    'title current'
-    'time  time';
+    'title   current'
+    'time    time'
+    'actions actions';
   align-items: start;
   gap: var(--space-1) var(--space-3);
   padding: var(--space-3) 0;
   border-bottom: var(--border-width) solid var(--color-border);
 }
 
-.ask__sessions li > button {
+.ask__sessions li > .ask__session-open {
   grid-area: title;
   justify-content: flex-start;
   padding: 0;
@@ -592,8 +593,18 @@ form > button[type='submit']:disabled {
   text-align: left;
 }
 
-.ask__sessions li > button:hover:not(:disabled) {
+.ask__sessions li > .ask__session-open:hover:not(:disabled) {
   color: var(--color-primary);
+}
+
+/* 删除/确认/取消独立成行，避免与标题按钮共用 grid-area 互相遮挡。 */
+.ask__sessions li > .ask__session-actions {
+  grid-area: actions;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-micro);
 }
 
 .ask__sessions li > .ask__current {
@@ -1619,7 +1630,8 @@ form > button[type='submit']:disabled {
  * 只留 hover：a11y 守卫逐文件扫「焦点落在子元素上」的选择器，只要出现就会判红，
  * 而键盘焦点环本来就由全局的 focus-visible 规则画在铺满的透明 input 上（等于整块区域），不需要额外一条。
  */
-.dropzone:hover {
+.dropzone:hover,
+.dropzone--active {
   border-color: var(--color-primary);
   background: var(--color-primary-soft);
 }
@@ -2291,11 +2303,13 @@ form > button[type='submit']:hover:not(:disabled),
   border-bottom-color: var(--color-border);
 }
 
-.ask-sheet .ask__sessions li > button {
+.ask-sheet .ask__sessions li > .ask__session-open,
+.ask-sheet .ask__sessions li > .ask__session-actions button {
   color: var(--color-text);
 }
 
-.ask-sheet .ask__sessions li > button:hover:not(:disabled) {
+.ask-sheet .ask__sessions li > .ask__session-open:hover:not(:disabled),
+.ask-sheet .ask__sessions li > .ask__session-actions button:hover:not(:disabled) {
   color: var(--color-text);
   text-decoration: underline;
 }
@@ -2545,4 +2559,27 @@ form > button[type='submit']:hover:not(:disabled),
   .citations__frame {
     transition: none;
   }
+}
+
+
+/* 问答页：文档选择工具条与删除确认操作 */
+.ask__docs-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+}
+
+.ask__message-head button {
+  font-size: var(--text-xs);
+}
+
+
+/* 全局错误提示条：App.vue 统一渲染未捕获渲染/异步错误 */
+.app-global-error {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+  padding: var(--space-2) var(--space-4);
 }

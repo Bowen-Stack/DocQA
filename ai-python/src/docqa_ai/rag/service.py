@@ -24,6 +24,7 @@ from docqa_ai.providers.embeddings import (
     EmbeddingTimeout,
 )
 from docqa_ai.providers.rerank import RerankedItem, RerankError, RerankProvider
+from docqa_ai.providers.upstream import MODEL_ERROR_KINDS, ModelCallFailure
 from docqa_ai.rag.lexical_repository import (
     LexicalHit,
     LexicalRepository,
@@ -100,6 +101,8 @@ class RetrievalResult:
     pii_categories: tuple[str, ...]
     lexical_fallback: bool = False
     rerank_fallback: bool = False
+    # 本次检索中 rerank 上游报告的真实 token 用量（离线/noop/降级为 0）。
+    rerank_tokens: int = 0
 
     @classmethod
     def empty(cls) -> RetrievalResult:
@@ -228,8 +231,12 @@ class RetrievalService:
         if not self._require_tenant_id:
             return
         if tenant_id is None:
+            if self._business is not None:
+                self._business.tenant_isolation_rejected(channel, "missing_tenant")
             raise RetrievalUnavailable(f"tenant_id is required for {channel} retrieval")
         if not tenant_aware:
+            if self._business is not None:
+                self._business.tenant_isolation_rejected(channel, "repository_not_tenant_aware")
             raise RetrievalUnavailable(f"{channel} repository is not tenant-aware; refusing to query")
 
     async def retrieve(
@@ -318,7 +325,9 @@ class RetrievalService:
                 # 掩码提到名次决定之前发生。它本来就要对候选逐篇做，换的只是时机，
                 # 因此外发给第三方的每一串正文都已经过 `pii-v2`；落库与对外的 content 仍是掩码后的同一份。
                 masked_items = [mask_text(candidate.content) for candidate in kept]
-                order, rerank_fallback = await self._rerank(question, masked_items, rerank_span, deadline)
+                order, rerank_fallback, rerank_tokens = await self._rerank(
+                    question, masked_items, rerank_span, deadline
+                )
             if lexical.fallback:
                 span.set_attribute("lexical_fallback", True)
             if rerank_fallback:
@@ -358,6 +367,7 @@ class RetrievalService:
                 pii_categories=tuple(sorted(categories)),
                 lexical_fallback=lexical.fallback,
                 rerank_fallback=rerank_fallback,
+                rerank_tokens=rerank_tokens,
             )
 
     async def _search_vector(
@@ -479,8 +489,8 @@ class RetrievalService:
         masked_items: Sequence[MaskResult],
         span: Span,
         deadline: Deadline | None,
-    ) -> tuple[list[int], bool]:
-        """返回 `kept` 的下标顺序；Provider 只决定名次，永不改 `score`。
+    ) -> tuple[list[int], bool, int]:
+        """返回 `kept` 的下标顺序与 rerank token 用量；Provider 只决定名次，永不改 `score`。
 
         不注入 Provider 时这条通道根本不执行，默认配置与纯离线形态逐字节一致。
         """
@@ -488,7 +498,7 @@ class RetrievalService:
         provider = self._reranker
         size = len(masked_items)
         if provider is None or size == 0:
-            return list(range(size)), False
+            return list(range(size)), False, 0
         timeout = self._rerank_timeout_s
         if deadline is not None:
             timeout = min(timeout, deadline.remaining_seconds())
@@ -518,18 +528,21 @@ class RetrievalService:
                 f"rerank skipped to fused order ({type(exc).__name__})",
             )
         span.set_attribute("rerank.returned", len(items))
+        raw_tokens = getattr(items, "total_tokens", 0)
+        rerank_tokens = raw_tokens if isinstance(raw_tokens, int) and not isinstance(raw_tokens, bool) else 0
+        span.set_attribute("rerank.tokens", max(0, rerank_tokens))
         order = self._order_from_items(items, size)
         if order is None:
             return self._rerank_degrade(span, size, "rerank output was unusable")
-        return order, False
+        return order, False, max(0, rerank_tokens)
 
     @staticmethod
-    def _rerank_degrade(span: Span, size: int, reason: str) -> tuple[list[int], bool]:
+    def _rerank_degrade(span: Span, size: int, reason: str) -> tuple[list[int], bool, int]:
         """rerank 是增量能力：它挂掉等于退回融合次序，对外响应体一个字段都不变。"""
 
         span.set_attribute("rerank_fallback", True)
         log_event(LOGGER, logging.WARNING, reason, step="retrieval", operation="rerank", status="degraded")
-        return list(range(size)), True
+        return list(range(size)), True, 0
 
     @staticmethod
     def _order_from_items(items: Sequence[RerankedItem], size: int) -> list[int] | None:
@@ -612,6 +625,12 @@ class RetrievalService:
             except EmbeddingTimeout as exc:
                 raise RetrievalUnavailable("embedding timed out") from exc
             except EmbeddingError as exc:
+                kind = getattr(exc, "upstream_error_kind", None)
+                if isinstance(kind, str) and kind in MODEL_ERROR_KINDS:
+                    raise ModelCallFailure(
+                        kind,  # type: ignore[arg-type]
+                        upstream_status=getattr(exc, "upstream_status", None),
+                    ) from exc
                 raise RetrievalUnavailable("embedding failed") from exc
             except ExperimentBudgetExhausted as exc:
                 raise RetrievalUnavailable("experiment budget exhausted") from exc

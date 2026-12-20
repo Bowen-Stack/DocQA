@@ -48,7 +48,10 @@ export type ModelProbeFailure =
   | 'NOT_OPENAI_COMPATIBLE'
   | 'EGRESS_BLOCKED'
   | 'CREDENTIAL_MISSING'
-  | 'CREDENTIAL_UNREADABLE';
+  | 'CREDENTIAL_UNREADABLE'
+  | 'INVALID_CREDENTIAL'
+  | 'INSUFFICIENT_QUOTA'
+  | 'MODEL_NOT_FOUND';
 
 export const MODEL_PROBE_FAILURES: readonly ModelProbeFailure[] = [
   'HTTP_4XX',
@@ -59,6 +62,9 @@ export const MODEL_PROBE_FAILURES: readonly ModelProbeFailure[] = [
   'EGRESS_BLOCKED',
   'CREDENTIAL_MISSING',
   'CREDENTIAL_UNREADABLE',
+  'INVALID_CREDENTIAL',
+  'INSUFFICIENT_QUOTA',
+  'MODEL_NOT_FOUND',
 ];
 
 /** `ModelConnection.probeStatus` 的内联枚举：`UNKNOWN` 是「从未探测」，不是「探测失败」。 */
@@ -155,4 +161,11 @@ export interface ModelPreset {
 /** 预设目录；纯静态公开数据，不分页。 */
 export interface ModelPresetListData {
   items: ModelPreset[];
+}
+
+/** 契约 `CredentialRotationData`：主密钥轮换后重加密本租户凭据的计数。 */
+export interface CredentialRotationData {
+  scanned: number;
+  reencrypted: number;
+  alreadyCurrent: number;
 }

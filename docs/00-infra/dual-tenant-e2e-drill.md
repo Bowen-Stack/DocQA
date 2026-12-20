@@ -63,6 +63,8 @@ bash scripts/e2e-dual-tenant-drill.sh
 
 另有一组界面截图（真实登录态，非静态 mock）：[登录](demo/login.png) · [首页](demo/home.png) · [文档列表](demo/documents.png) · [问答](demo/ask.png) · [本租户 Kill Switch](demo/tenant-controls.png)。文档列表页显示 `tenant-a-handbook.pdf / 2.0 KiB / 已上传 / 索引版本 v1`；管理页显示有效状态、最近写入时刻与写入者。截图由 headless Chrome 经 CDP 真实登录并逐页导航生成。
 
+> **截图版本说明**：以上 5 张截图拍摄于 **2026-11-19（产品 2.2.x、旧版界面）**，用于记录当时的双租户演练证据；之后主分支与第二轮修复新增了删除入口、上传拖放/解析阶段提示、默认文档选择、引用定位、全局错误提示等交互（且另有未合并的界面改版分支），界面外观与文案已变化。这些截图尚未重拍，页面外观请以当前源码与最新 UI 为准；后续完整服务重新截图后再替换本组文件。
+
 ## 4. 关键结论
 
 1. **租户解析 → JWT → 业务谓词**这条链在真实 HTTP 上是闭合的：bootstrap 供给的 id 原样进入 JWT `tenant_id`，再原样成为文档 / 用户查询的过滤条件。

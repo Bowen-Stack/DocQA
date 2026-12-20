@@ -48,6 +48,12 @@ class ConversationServiceTest {
     private DocumentScopeService documentScopeService;
     @Mock
     private RateLimiter rateLimiter;
+    @Mock
+    private ConversationLock conversationLock;
+    @Mock
+    private CommandIdempotencyStore commandIdempotencyStore;
+    @Mock
+    private QaCacheService qaCacheService;
 
     private ConversationService service;
 
@@ -59,12 +65,82 @@ class ConversationServiceTest {
                 conversationRepository,
                 creationStore,
                 documentScopeService,
-                rateLimiter);
+                rateLimiter,
+                conversationLock,
+                commandIdempotencyStore,
+                qaCacheService);
     }
 
     @AfterEach
     void tearDown() {
         TenantContext.clear();
+    }
+
+    @Test
+    void deletesOwnedConversationWithMessagesClearsCacheAndReleasesLock() {
+        when(commandIdempotencyStore.find(eq(USER_ID), eq("CONVERSATION_DELETE"), eq(KEY))).thenReturn(Optional.empty());
+        when(commandIdempotencyStore.tryStart(eq(USER_ID), eq("CONVERSATION_DELETE"), eq(KEY), anyString(), eq(NOW)))
+                .thenReturn(true);
+        when(conversationLock.tryLock(eq(CONVERSATION_ID), anyString())).thenReturn(true);
+        when(conversationRepository.softDeleteWithMessages(TENANT_ID, CONVERSATION_ID, USER_ID, NOW)).thenReturn(1);
+
+        service.delete(USER_ID, CONVERSATION_ID, KEY);
+
+        verify(conversationRepository).softDeleteWithMessages(TENANT_ID, CONVERSATION_ID, USER_ID, NOW);
+        verify(qaCacheService).evictUser(TENANT_ID, USER_ID);
+        verify(commandIdempotencyStore).complete(eq(USER_ID), eq("CONVERSATION_DELETE"), eq(KEY), anyString(), eq(NOW));
+        verify(conversationLock).unlock(eq(CONVERSATION_ID), anyString());
+    }
+
+    @Test
+    void deleteReplayWithSameKeyAndConversationIsIdempotent() {
+        when(commandIdempotencyStore.find(eq(USER_ID), eq("CONVERSATION_DELETE"), eq(KEY))).thenReturn(Optional.of(
+                new CommandIdempotencyRecord(IdempotencyStatus.COMPLETED,
+                        Hashing.sha256("conversation-delete\n" + CONVERSATION_ID), null, NOW)));
+
+        service.delete(USER_ID, CONVERSATION_ID, KEY);
+
+        verify(conversationRepository, never()).softDeleteWithMessages(any(), any(), any(), any());
+        verify(conversationLock, never()).tryLock(any(), anyString());
+    }
+
+    @Test
+    void deleteRejectsSameKeyForDifferentConversation() {
+        when(commandIdempotencyStore.find(eq(USER_ID), eq("CONVERSATION_DELETE"), eq(KEY))).thenReturn(Optional.of(
+                new CommandIdempotencyRecord(IdempotencyStatus.COMPLETED, "other-fingerprint", null, NOW)));
+
+        assertThatThrownBy(() -> service.delete(USER_ID, CONVERSATION_ID, KEY))
+                .isInstanceOfSatisfying(BusinessException.class, ex ->
+                        assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.AGT_CONFLICT_001));
+    }
+
+    @Test
+    void deleteReturnsNotFoundForForeignOrMissingConversationAndReleasesLock() {
+        when(commandIdempotencyStore.find(eq(USER_ID), eq("CONVERSATION_DELETE"), eq(KEY))).thenReturn(Optional.empty());
+        when(commandIdempotencyStore.tryStart(eq(USER_ID), eq("CONVERSATION_DELETE"), eq(KEY), anyString(), eq(NOW)))
+                .thenReturn(true);
+        when(conversationLock.tryLock(eq(CONVERSATION_ID), anyString())).thenReturn(true);
+        when(conversationRepository.softDeleteWithMessages(TENANT_ID, CONVERSATION_ID, USER_ID, NOW)).thenReturn(0);
+
+        assertThatThrownBy(() -> service.delete(USER_ID, CONVERSATION_ID, KEY))
+                .isInstanceOfSatisfying(BusinessException.class, ex ->
+                        assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.AGT_NOT_FOUND_001));
+        verify(conversationLock).unlock(eq(CONVERSATION_ID), anyString());
+        verify(commandIdempotencyStore).fail(eq(USER_ID), eq("CONVERSATION_DELETE"), eq(KEY), anyString(),
+                eq(ErrorCode.AGT_NOT_FOUND_001.code()), eq(NOW));
+    }
+
+    @Test
+    void deleteInProgressReturnsConflictWithoutTouchingRepository() {
+        when(commandIdempotencyStore.find(eq(USER_ID), eq("CONVERSATION_DELETE"), eq(KEY))).thenReturn(Optional.empty());
+        when(commandIdempotencyStore.tryStart(eq(USER_ID), eq("CONVERSATION_DELETE"), eq(KEY), anyString(), eq(NOW)))
+                .thenReturn(true);
+        when(conversationLock.tryLock(eq(CONVERSATION_ID), anyString())).thenReturn(false);
+
+        assertThatThrownBy(() -> service.delete(USER_ID, CONVERSATION_ID, KEY))
+                .isInstanceOfSatisfying(BusinessException.class, ex ->
+                        assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.AGT_CONFLICT_001));
+        verify(conversationRepository, never()).softDeleteWithMessages(any(), any(), any(), any());
     }
 
     @Test

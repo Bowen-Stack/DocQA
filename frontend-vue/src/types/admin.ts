@@ -93,7 +93,7 @@ export interface UpdateAiControlsRequest {
 }
 
 /**
- * 一个用户的日配额覆盖。行不存在表示不设上限；两个维度各自为空表示该维度不设上限。
+ * 一个用户的日配额覆盖。行不存在表示使用系统默认配额；覆盖行内两个维度各自为 null 表示该维度不设上限。
  * `username` 实时取自 `app_user`，仅用于展示、不作为写入键；写入键只有 path 上的 `userId`。
  */
 export interface AiQuota {
@@ -193,6 +193,39 @@ export interface UsageSummary {
   byDay: UsageDayPoint[];
   byStatus: UsageStatusCount[];
   topUsers: UsageTopUser[];
+}
+
+/** 契约 `UserUsageSummary`：管理面按用户查看的 AI 用量汇总（GET /admin/users/{userId}/usage）。 */
+export interface UserUsageSummary {
+  userId: string;
+  username: string;
+  from: string;
+  to: string;
+  bucket: UsageBucket;
+  totals: UsageTotals;
+  byDay: UsageDayPoint[];
+  byStatus: UsageStatusCount[];
+}
+
+/**
+ * 契约 `UserDataExportData`：管理面用户数据导出（GET /admin/users/{userId}/export）。
+ * 不含口令哈希与刷新令牌摘要；明细数组为开放对象，界面按 JSON 展示/下载。
+ */
+export interface UserDataExportData {
+  exportedAt: string;
+  tenantId: string;
+  userId: string;
+  username: string;
+  status: string;
+  roles: string[];
+  createdAt: string;
+  lastLoginAt?: string | null;
+  quota: Record<string, unknown> | null;
+  usage: UsageTotals;
+  documents: Record<string, unknown>[];
+  conversations: Record<string, unknown>[];
+  memories: Record<string, unknown>[];
+  warnings: string[];
 }
 
 /** 配额列表的 keyset 信封；契约有意不返回 `total`。 */

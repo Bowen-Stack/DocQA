@@ -94,6 +94,8 @@ public class AskService {
     private final PythonProperties pythonProperties;
     private final ThreadPoolTaskScheduler sseKeepAliveScheduler;
     private final BusinessMetrics metrics;
+    private final ToolApprovalService toolApprovalService;
+    private final ModelDisplayResolver modelDisplayResolver;
 
     public AskService(
             Clock clock,
@@ -120,7 +122,9 @@ public class AskService {
             AgentProperties agentProperties,
             PythonProperties pythonProperties,
             ThreadPoolTaskScheduler sseKeepAliveScheduler,
-            BusinessMetrics metrics) {
+            BusinessMetrics metrics,
+            ToolApprovalService toolApprovalService,
+            ModelDisplayResolver modelDisplayResolver) {
         this.clock = clock;
         this.conversationRepository = conversationRepository;
         this.conversationService = conversationService;
@@ -146,6 +150,8 @@ public class AskService {
         this.pythonProperties = pythonProperties;
         this.sseKeepAliveScheduler = sseKeepAliveScheduler;
         this.metrics = metrics;
+        this.toolApprovalService = toolApprovalService;
+        this.modelDisplayResolver = modelDisplayResolver;
     }
 
     public AskData ask(UUID userId, UUID conversationId, String idempotencyKey, AskRequest request) {
@@ -280,6 +286,8 @@ public class AskService {
             }
             List<AuthorizedDocument> documents = documentScopeService.resolve(userId, documentIds);
             conversationService.ensureOwned(conversationId, userId, documentIds);
+            Boolean effectiveResumeApproved = toolApprovalService.resolveResumeApproved(
+                    tenantId, conversationId, userId, question, request.resumeApproved());
             if (killSwitch.isActive()) {
                 handleKillSwitch(tenantId, userId, conversationId, traceId, startedAt);
             }
@@ -290,7 +298,7 @@ public class AskService {
             PiiMaskingResult masked = piiMasker.mask(question);
             List<QaCacheService.PythonHistoryMessageMask> history = loadHistory(tenantId, conversationId);
             Optional<CachedAnswer> usable = qaCacheService
-                    .find(userId, documents, history, masked.masked())
+                    .find(tenantId, userId, documents, history, masked.masked())
                     .filter(AskService.this::isUsable);
             // 命中口径取「过滤之后」：查到了但不可用（过期/置信度不足）的条目对使用者等同于
             // 未命中，若把这种记成 hit，缓存命中率会虚高而实际几乎没有缓存收益。
@@ -298,7 +306,7 @@ public class AskService {
             return new PreparedAsk(
                     userId, tenantId, conversationId, key, fingerprint, question, documentIds,
                     documents, history, masked, traceId, startedAt, true, stream,
-                    Optional.empty(), usable, request.resumeApproved(), quotaCharge);
+                    Optional.empty(), usable, effectiveResumeApproved, quotaCharge);
         } catch (RuntimeException ex) {
             if (quotaCharge.claimRefund()) {
                 quotaGuard.refund(userId);
@@ -375,7 +383,9 @@ public class AskService {
             PythonAskResponse response = pythonAgentClient.ask(pythonRequest, prepared.traceId());
             contentGenerated = true;
             prepared.quotaCharge().markContentGenerated();
-            quotaGuard.recordTokens(prepared.userId(), response.tokenUsed());
+            if (prepared.quotaCharge().claimSettlement()) {
+                quotaGuard.settle(prepared.userId(), response.tokenUsed(), response.rerankTokens());
+            }
             BudgetSnapshot budget = budgetStore.snapshot(prepared.traceId()).orElse(null);
             ValidatedAnswer validated = responseValidator.validate(
                     response, prepared.traceId(), prepared.userId(), prepared.conversationId(),
@@ -417,6 +427,9 @@ public class AskService {
             }
             throw new BusinessException(ErrorCode.COM_INTERNAL_001, "Agent execution failed", ex);
         } finally {
+            if (prepared.quotaCharge().claimRelease()) {
+                quotaGuard.release(prepared.userId());
+            }
             clearState(prepared.traceId());
         }
     }
@@ -553,7 +566,8 @@ public class AskService {
                                 stored.confidence(), stored.budgetStatus(), stored.tokenUsed(), stored.toolCallsMade(),
                                 stored.roundsUsed(), stored.cacheHit(), false, message.createdAt(),
                                 stored.pendingApproval(), stored.refused(),
-                                stored.contentWarnings() == null ? List.of() : stored.contentWarnings());
+                                stored.contentWarnings() == null ? List.of() : stored.contentWarnings(),
+                                stored.model(), stored.modelMode(), stored.rerankTokens());
                     }
                 }
             } catch (JsonProcessingException | IllegalArgumentException ex) {
@@ -574,7 +588,10 @@ public class AskService {
                 false,
                 message.createdAt(),
                 null,
-                true);
+                true,
+                List.of(),
+                null,
+                null);
     }
 
     /** 沿历史游标定位同一条 assistant message，恢复持久化的真实 token_count。 */
@@ -621,6 +638,7 @@ public class AskService {
         UUID assistantMessageId = UUID.randomUUID();
         Instant userMessageAt = clock.instant();
         Instant assistantMessageAt = userMessageAt.plusMillis(1);
+        ModelDisplayResolver.ModelDisplay display = modelDisplayResolver.resolve(prepared.tenantId());
         AskData result = new AskData(
                 prepared.conversationId(),
                 assistantMessageId,
@@ -636,7 +654,10 @@ public class AskService {
                 assistantMessageAt,
                 null,
                 false,
-                cached.contentWarnings() == null ? List.of() : cached.contentWarnings());
+                cached.contentWarnings() == null ? List.of() : cached.contentWarnings(),
+                display.model(),
+                display.modelMode(),
+                0);
         List<AuditEvent> events = List.of(
                 auditEventFactory.cacheHit(prepared.traceId(), prepared.userId(), prepared.conversationId()),
                 auditEventFactory.completed(
@@ -667,7 +688,11 @@ public class AskService {
             });
         } catch (RuntimeException ex) {
             markIdempotencyFailed(prepared, ErrorCode.AGT_INTERNAL_001);
+            refundQuota(prepared);
             throw new BusinessException(ErrorCode.AGT_INTERNAL_001, "Unable to persist cached answer", ex);
+        }
+        if (prepared.quotaCharge().claimSettlement()) {
+            quotaGuard.settle(prepared.userId(), 0L, 0L);
         }
         completeIdempotency(prepared, result);
         return result;
@@ -720,6 +745,7 @@ public class AskService {
                 prepared.startedAt(),
                 assistantAt,
                 assistantAt);
+        ModelDisplayResolver.ModelDisplay display = modelDisplayResolver.resolve(prepared.tenantId());
         AskData result = new AskData(
                 prepared.conversationId(),
                 assistantMessageId,
@@ -734,9 +760,15 @@ public class AskService {
                 false,
                 assistantAt,
                 response.pendingApproval() == null ? null
-                        : new PendingApprovalData(response.pendingApproval().tool(), response.pendingApproval().input()),
+                        : new PendingApprovalData(
+                                response.pendingApproval().tool(),
+                                response.pendingApproval().input(),
+                                agentProperties.isApprovalRequiresDistinctApprover() ? Boolean.TRUE : null),
                 validated.refused(),
-                validated.contentWarnings());
+                validated.contentWarnings(),
+                display.model(),
+                display.modelMode(),
+                response.rerankTokens());
         try {
             transactionRunner.execute(() -> {
                 messageRepository.insert(
@@ -752,6 +784,10 @@ public class AskService {
                         assistantAt);
                 conversationRepository.touch(prepared.tenantId(), prepared.conversationId(), assistantAt);
                 agentExecutionRepository.insert(prepared.tenantId(), execution);
+                if (response.pendingApproval() != null
+                        && agentProperties.isApprovalRequiresDistinctApprover()) {
+                    toolApprovalService.recordPending(prepared, response.pendingApproval());
+                }
             });
         } catch (RuntimeException ex) {
             throw new BusinessException(ErrorCode.AGT_INTERNAL_001, "Unable to persist agent execution", ex);
@@ -762,6 +798,7 @@ public class AskService {
     private void cacheResult(PreparedAsk prepared, PythonAskResponse response, ValidatedAnswer validated) {
         try {
             qaCacheService.put(
+                    prepared.tenantId(),
                     prepared.userId(),
                     prepared.documents(),
                     prepared.history(),
@@ -992,7 +1029,10 @@ public class AskService {
                     original.createdAt(),
                     original.pendingApproval(),
                     original.refused(),
-                    original.contentWarnings() == null ? List.of() : original.contentWarnings());
+                    original.contentWarnings() == null ? List.of() : original.contentWarnings(),
+                    original.model(),
+                    original.modelMode(),
+                    original.rerankTokens());
         }
         String detail = record.status() == IdempotencyStatus.IN_PROGRESS
                 ? "The same Idempotency-Key is still in progress"
@@ -1187,7 +1227,9 @@ public class AskService {
             boolean committed = false;
             try {
                 PythonAskResponse response = pythonAgentClient.parseStreamPayload(data);
-                quotaGuard.recordTokens(prepared.userId(), response.tokenUsed());
+                if (prepared.quotaCharge().claimSettlement()) {
+                    quotaGuard.settle(prepared.userId(), response.tokenUsed(), response.rerankTokens());
+                }
                 BudgetSnapshot budget = budgetStore.snapshot(prepared.traceId()).orElse(null);
                 ValidatedAnswer validated = responseValidator.validate(
                         response, prepared.traceId(), prepared.userId(), prepared.conversationId(),
@@ -1381,6 +1423,9 @@ public class AskService {
             Disposable subscription = upstream;
             if (subscription != null) {
                 subscription.dispose();
+            }
+            if (prepared.quotaCharge().claimRelease()) {
+                quotaGuard.release(prepared.userId());
             }
             clearState(prepared.traceId());
             if (prepared.lockHeld()) {

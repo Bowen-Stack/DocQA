@@ -171,17 +171,17 @@ class MigrationOnRealMysqlTest {
     }
 
     @Test
-    @DisplayName("V1→V17 在真库上全量执行，账本无失败记录")
+    @DisplayName("V1→V18 在真库上全量执行，账本无失败记录")
     void appliesAllMigrationsOnRealMysql() throws SQLException {
         assertThat(appliedMigrations)
-                .as("V1–V17 共 17 份脚本，执行数不等于 17 说明 Flyway 跳过了或重复执行了某些脚本")
-                .isEqualTo(17);
+                .as("V1–V18 共 18 份脚本，执行数不等于 18 说明 Flyway 跳过了或重复执行了某些脚本")
+                .isEqualTo(18);
         assertThat(queryAsRoot("SELECT version FROM flyway_schema_history WHERE success = 0"))
                 .as("账本里出现 success=0 就是半迁移态，必须人工介入，绝不能被测试放过")
                 .isEmpty();
         assertThat(queryAsRoot("SELECT version FROM flyway_schema_history "
                 + "WHERE type = 'SQL' ORDER BY installed_rank"))
-                .containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17");
+                .containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17", "18");
     }
 
     @Test
@@ -193,7 +193,7 @@ class MigrationOnRealMysqlTest {
         // 给默认值反而会掩盖运行期漏传 tenantId（见 modelConnectionConstraintsOnRealMysql）。
         assertThat(queryAsRoot("SELECT table_name FROM information_schema.columns "
                 + "WHERE table_schema = '" + DATABASE + "' AND column_name = 'tenant_id' "
-                + "AND table_name NOT IN ('vector_cleanup_task', 'model_connection', 'invite_code', 'object_cleanup_task') "
+                + "AND table_name NOT IN ('vector_cleanup_task', 'model_connection', 'invite_code', 'object_cleanup_task', 'tool_approval') "
                 + "ORDER BY table_name"))
                 .containsExactlyInAnyOrderElementsOf(TENANT_TABLES);
 
@@ -377,6 +377,40 @@ class MigrationOnRealMysqlTest {
         repository.remove(tenantId, documentId, objectKey);
         assertThat(single(queryAsRoot("SELECT COUNT(*) FROM object_cleanup_task WHERE document_id = '"
                 + documentId + "'"))).isEqualTo("0");
+    }
+
+    @Test
+    @DisplayName("V18 审批表：tenant_id 显式写入，裁决状态与审批人/时间同生同死")
+    void toolApprovalConstraintsOnRealMysql() throws SQLException {
+        String tenantColumn = "WHERE table_schema = '" + DATABASE + "' AND table_name = 'tool_approval' "
+                + "AND column_name = 'tenant_id'";
+        assertThat(single(queryAsRoot("SELECT column_default FROM information_schema.columns " + tenantColumn)))
+                .isNull();
+        assertThat(single(queryAsRoot("SELECT is_nullable FROM information_schema.columns " + tenantColumn)))
+                .isEqualTo("NO");
+
+        String tenantId = "77777777-0000-0000-0000-000000000001";
+        insertTenant(tenantId, "approval-tenant");
+        String id = "77777777-0000-0000-0000-0000000000a1";
+        String insert = "INSERT INTO tool_approval (id, tenant_id, conversation_id, requester_id, trace_id, "
+                + "question_hash, question, tool_name, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'PENDING')";
+        JdbcTemplate jdbc = appJdbcTemplate();
+        jdbc.update(insert, id, tenantId, "77777777-0000-0000-0000-0000000000b1",
+                "77777777-0000-0000-0000-0000000000c1", "a".repeat(32), "b".repeat(64),
+                "删除文档", "delete_document");
+        assertThatThrownBy(() -> jdbc.update(
+                "UPDATE tool_approval SET status = 'APPROVED' WHERE id = ?", id))
+                .as("批准状态必须同时记录审批人与裁决时间")
+                .isInstanceOf(UncategorizedSQLException.class)
+                .hasMessageContaining("chk_tool_approval_decision");
+        jdbc.update("UPDATE tool_approval SET status = 'APPROVED', approver_id = ?, decided_at = CURRENT_TIMESTAMP(3) "
+                + "WHERE id = ?", "77777777-0000-0000-0000-0000000000d1", id);
+        assertThat(single(queryAsRoot("SELECT CONCAT(status, '|', approver_id) FROM tool_approval WHERE id = '" + id + "'")))
+                .isEqualTo("APPROVED|77777777-0000-0000-0000-0000000000d1");
+        assertThatThrownBy(() -> jdbc.update(
+                "UPDATE tool_approval SET status = 'BOGUS' WHERE id = ?", id))
+                .hasMessageContaining("chk_tool_approval_");
+        jdbc.update("DELETE FROM tool_approval WHERE id = ?", id);
     }
 
     @Test
@@ -635,7 +669,7 @@ class MigrationOnRealMysqlTest {
     private static void createAppAccount() throws SQLException {
         List<String> statements = new ArrayList<>();
         statements.add("CREATE USER '" + APP_USER + "'@'%' IDENTIFIED BY '" + APP_PASSWORD + "'");
-        for (String table : List.of("app_user", "app_user_role", "document", "chunk", "model_connection", "invite_code", "object_cleanup_task")) {
+        for (String table : List.of("app_user", "app_user_role", "document", "chunk", "model_connection", "invite_code", "object_cleanup_task", "tool_approval")) {
             statements.add("GRANT SELECT, INSERT, UPDATE, DELETE ON `" + DATABASE + "`.`" + table
                     + "` TO '" + APP_USER + "'@'%'");
         }

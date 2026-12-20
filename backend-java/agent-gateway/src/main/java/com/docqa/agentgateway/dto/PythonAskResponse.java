@@ -17,7 +17,41 @@ public record PythonAskResponse(
         Instant finishedAt,
         PythonPendingApproval pendingApproval,
         boolean refused,
-        List<PythonContentWarning> contentWarnings) {
+        List<PythonContentWarning> contentWarnings,
+        int rerankTokens) {
+
+    public PythonAskResponse(
+            String protocolVersion,
+            String traceId,
+            String answer,
+            List<PythonCitation> citations,
+            double confidence,
+            String budgetStatus,
+            int tokenUsed,
+            int toolCallsMade,
+            int roundsUsed,
+            List<PythonAuditEvent> auditEvents,
+            Instant finishedAt,
+            PythonPendingApproval pendingApproval,
+            boolean refused,
+            List<PythonContentWarning> contentWarnings) {
+        this(
+                protocolVersion,
+                traceId,
+                answer,
+                citations,
+                confidence,
+                budgetStatus,
+                tokenUsed,
+                toolCallsMade,
+                roundsUsed,
+                auditEvents,
+                finishedAt,
+                pendingApproval,
+                refused,
+                contentWarnings,
+                0);
+    }
 
     public PythonAskResponse(
             String protocolVersion,
@@ -47,6 +81,7 @@ public record PythonAskResponse(
                 finishedAt,
                 pendingApproval,
                 refused,
-                null);
+                null,
+                0);
     }
 }

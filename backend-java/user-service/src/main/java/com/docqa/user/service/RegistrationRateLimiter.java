@@ -20,7 +20,8 @@ import org.springframework.stereotype.Component;
  * 单一维度塌缩都不会把配额退化成全局。原始地址与用户名都不进 Redis，只写 SHA-256 前缀。
  *
  * <p>INCR 与 EXPIRE 放在同一段 Lua 里：非原子的「首次 INCR 成功、随后 EXPIRE 失败」会让
- * key 永远没有 TTL，注册配额被永久耗尽。
+ * key 永远没有 TTL，注册配额被永久耗尽。Redis 不可用时降级到进程内固定窗口计数（DQ-12），
+ * 不再直接放行匿名注册。
  */
 @Component
 public class RegistrationRateLimiter {
@@ -40,6 +41,7 @@ public class RegistrationRateLimiter {
     private final StringRedisTemplate redisTemplate;
     private final AuthProperties properties;
     private final Clock clock;
+    private final LocalWindowCounter localFallback = new LocalWindowCounter();
 
     public RegistrationRateLimiter(StringRedisTemplate redisTemplate, AuthProperties properties, Clock clock) {
         if (properties.getMaxRegistrationsPerWindow() < 1) {
@@ -70,8 +72,13 @@ public class RegistrationRateLimiter {
             long remainingMillis = windowStart + windowMillis - now;
             return RateLimitDecision.reject(Math.max(1, TimeUnit.MILLISECONDS.toSeconds(remainingMillis + 999)));
         } catch (DataAccessException ex) {
-            LOGGER.warn("Failing open on registration rate limit", ex);
-            return RateLimitDecision.permit();
+            LOGGER.warn("Redis unavailable on registration rate limit; using local fallback", ex);
+            long count = localFallback.increment(key, windowStart);
+            if (count <= properties.getMaxRegistrationsPerWindow()) {
+                return RateLimitDecision.permit();
+            }
+            long remainingMillis = windowStart + windowMillis - now;
+            return RateLimitDecision.reject(Math.max(1, TimeUnit.MILLISECONDS.toSeconds(remainingMillis + 999)));
         }
     }
 

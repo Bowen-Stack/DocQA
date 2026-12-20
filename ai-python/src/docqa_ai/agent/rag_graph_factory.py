@@ -55,6 +55,11 @@ class ProductionRagRetriever:
         self._scopes = tuple(scopes)
         self._deadline = deadline
         self._tenant_id = tenant_id
+        self._rerank_tokens = 0
+
+    @property
+    def rerank_tokens(self) -> int:
+        return self._rerank_tokens
 
     async def retrieve(self, query: str) -> Sequence[RagEvidence]:
         # 严格模式（生产装配 require_tenant_id=True）下缺租户标识会直接 503，
@@ -68,6 +73,9 @@ class ProductionRagRetriever:
             )
         else:
             result = await self._retrieval.retrieve(query, self._scopes, deadline=self._deadline)
+        raw_tokens = getattr(result, "rerank_tokens", 0)
+        if isinstance(raw_tokens, int) and not isinstance(raw_tokens, bool):
+            self._rerank_tokens += max(0, raw_tokens)
         evidences: list[RagEvidence] = []
         for position, chunk in enumerate(result.chunks, start=1):
             chunk_id = str(getattr(chunk, "chunk_id", "")) or (
@@ -229,7 +237,12 @@ def build_agentic_factory(settings: Settings) -> Callable[..., GraphPort]:
             checkpointer=checkpointer,
             deadline=deadline,
         )
-        return RAGGraphAdapter(graph, usage_source=chat, aclose=chat.aclose)
+        return RAGGraphAdapter(
+            graph,
+            usage_source=chat,
+            aclose=chat.aclose,
+            rerank_token_source=lambda: rag_retriever.rerank_tokens,
+        )
 
     return factory
 
@@ -281,7 +294,12 @@ def build_langchain_factory(settings: Settings) -> Callable[..., GraphPort]:
             checkpointer=checkpointer,
             deadline=deadline,
         )
-        return RAGGraphAdapter(graph, usage_source=chat, aclose=chat.aclose)
+        return RAGGraphAdapter(
+            graph,
+            usage_source=chat,
+            aclose=chat.aclose,
+            rerank_token_source=lambda: lc_retriever.rerank_tokens,
+        )
 
     return factory
 

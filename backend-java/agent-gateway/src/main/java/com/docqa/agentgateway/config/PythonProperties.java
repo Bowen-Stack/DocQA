@@ -48,6 +48,13 @@ public class PythonProperties {
     @NotBlank
     private String agentGraphMode = "baseline";
 
+    /** 数据面未配置界面模型连接时使用的回退生成模型与 provider（与 DOCQA_AI_LLM_* 同值），仅用于 AskData 展示。 */
+    @NotBlank
+    private String llmProvider = "offline";
+
+    @NotBlank
+    private String llmModel = "offline-extractive";
+
     @NotEmpty
     private List<String> allowedTools = new ArrayList<>(List.of(
             "document_search",
@@ -164,6 +171,22 @@ public class PythonProperties {
 
     public void setCircuitBreaker(CircuitBreaker circuitBreaker) {
         this.circuitBreaker = circuitBreaker;
+    }
+
+    public String getLlmProvider() {
+        return llmProvider;
+    }
+
+    public void setLlmProvider(String llmProvider) {
+        this.llmProvider = llmProvider;
+    }
+
+    public String getLlmModel() {
+        return llmModel;
+    }
+
+    public void setLlmModel(String llmModel) {
+        this.llmModel = llmModel;
     }
 
     public String getInternalHmacSecret() {

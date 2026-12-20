@@ -22,6 +22,7 @@ import com.docqa.agentgateway.dto.MessageHistoryData;
 import com.docqa.agentgateway.dto.MessageHistoryItemData;
 import com.docqa.agentgateway.service.ConversationHistoryService;
 import com.docqa.agentgateway.service.ConversationListService;
+import com.docqa.agentgateway.service.ConversationMessageService;
 import com.docqa.agentgateway.service.ConversationService;
 import com.docqa.agentgateway.web.AgentExceptionHandler;
 import com.docqa.agentgateway.web.JwtAuthenticationFilter;
@@ -64,6 +65,8 @@ class ConversationControllerTest {
     private ConversationListService conversationListService;
     @Mock
     private ConversationHistoryService conversationHistoryService;
+    @Mock
+    private ConversationMessageService conversationMessageService;
 
     private MockMvc mockMvc;
     private final ObjectMapper objectMapper = new ObjectMapper().findAndRegisterModules()
@@ -78,7 +81,8 @@ class ConversationControllerTest {
                 List.of(MediaType.APPLICATION_JSON, MediaType.APPLICATION_PROBLEM_JSON));
         mockMvc = MockMvcBuilders
                 .standaloneSetup(new ConversationController(
-                        conversationService, conversationListService, conversationHistoryService))
+                        conversationService, conversationListService, conversationHistoryService,
+                        conversationMessageService))
                 .setControllerAdvice(new AgentExceptionHandler(), new GlobalExceptionHandler())
                 .addFilters(new TraceIdFilter())
                 .setMessageConverters(converter)

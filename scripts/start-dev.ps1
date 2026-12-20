@@ -479,7 +479,8 @@ if ($pgHealth -ne 'healthy') { throw 'docqa-pg 未在 3 分钟内就绪；docker
 $migrations = Join-Path $root 'ai-python\migrations'
 foreach ($f in @('001_chunk_embedding_1024.sql', '002_chunk_lexical_index.sql',
                  '003_chunk_embedding_1024_text_embedding_v4.sql', '004_add_tenant_id.sql',
-                 '006_tenant_backfill_finalize.sql', '007_cjk_extended_lexical_index.sql')) {
+                 '006_tenant_backfill_finalize.sql', '007_cjk_extended_lexical_index.sql',
+                 '008_vector_reindex_job.sql')) {
     $src = Join-Path $migrations $f
     if (-not (Test-Path -LiteralPath $src)) { throw "缺少迁移文件 ai-python\migrations\$f" }
     docker cp $src "docqa-pg:/tmp/$f" 2>&1 | Out-Null

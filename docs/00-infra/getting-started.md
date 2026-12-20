@@ -50,7 +50,8 @@ Copy-Item ops/env/local.env.example ops/env/local.env
 
 首次数据搬迁时，当时的既有 `docqa` 库（16 张表、含 Flyway V1–V10 与 `default` 租户行；其中
 `reminder` / `reminder_trigger` 已在 v3.0.0 随提醒域移除）经 `mysqldump` 导入 `docqa-mysql` 容器卷；
-备份统一放在 `ops/backup/`（gitignored，不入库）。
+备份脚本在 `ops/backup/`（备份产物默认写入 `./backups/`，不入库），步骤见
+`docs/00-infra/backup-restore.md`。
 `start-dev.ps1` 每次启动会幂等重放 `ops/sql/least-privilege.sql.tmpl`（账号 host 为 `%`，因为
 Windows 侧经端口映射连入时 MySQL 看到的是 bridge 网关地址）。迁移仍由 document-service 启动时跑 Flyway。
 
@@ -66,12 +67,30 @@ Windows 侧经端口映射连入时 MySQL 看到的是 bridge 网关地址）。
 会在步骤 4 被推迟，等服务起来、Flyway 建表之后由 `[6b]` 补齐并做上面那道覆盖率对账。
 只跑 `-InfraOnly` 时服务不会启动，被推迟的授权也就不会下发，脚本会明确提示。
 
-向量库结构由 `start-dev.ps1` 的 `[4.5/8]` 幂等重放 `ai-python/migrations` 的 001–004、006、007。
+向量库结构由 `start-dev.ps1` 的 `[4.5/8]` 幂等重放 `ai-python/migrations` 的 001–004、006–008。
 PG 侧没有 Flyway 账本，只能这样补：首次搬迁只导回了 MySQL，`docqa_vec` 是空库，
 而 `/health/ready` 只做 `SELECT 1`，照报 `pg: ok`，故障要到问答检索撞上「表不存在」才现形。
 006 包含 005 的去默认值与 NOT NULL 收紧，并先检查两条向量空间是否还有空租户行；有则拒绝启动。
 存量环境先运行 `python -m docqa_ai.maintenance.backfill_tenant_id --mapping tenants.json --apply`，工具会在同一事务
 自动回填并收紧约束，无需再手工执行 005。007 重建扩展 CJK 表达式 GIN 索引，大表须安排低峰窗口（阻塞写、不阻塞读）。
+008 新建 `vector_reindex_job` 任务表，供数据面内部批量重建索引端点持久化进度、取消与重试状态。
+
+### 仓库内的 RocketMQ 离线安装包（ops/infra/）
+
+镜像构建阶段无法访问外网 / PyPI，而解析与向量 worker 的 `rocketmq-client-python` 依赖 C++ SDK
+`librocketmq.so`，因此仓库随源码跟踪了两个离线包，由根目录 `Dockerfile` 的 `ai-python` 阶段安装
+（`parse-worker` / `vector-worker` 复用同一镜像）：
+
+| 文件 | 来源与元数据 | 大小 | SHA-256（仓库内文件实测） |
+|---|---|---|---|
+| `ops/infra/librocketmq-2.2.0.amd64.deb` | Debian 包元数据：`Package: RocketMQ`、`Version: 2.2.0`、`Architecture: amd64`、`Maintainer: "Apache RocketMQ" <dev@rocketmq.apache.org>`，描述为 Apache RocketMQ C++ client 的 Debian/Ubuntu 安装包 | 5,446,596 字节 | `5e9c1a28a23af570578add29cd2e952fce5b7a8aef19c28293fce5ec25766100` |
+| `ops/infra/rocketmq-client-python-2.0.0.tar.gz` | PyPI sdist 元数据：`Name: rocketmq-client-python`、`Version: 2.0.0`、`Author: apache.rocketmq`、`Author-email: dev@rocketmq.apache.org`，基于 Apache rocketmq-client-cpp | 8,811 字节 | `692324adaa8107eebd0369117043871d90035ddb1562f9999c5681136f16f738` |
+
+**为什么需要它**：`rocketmq-client-python` 不是纯 Python 包，导入时需要 `librocketmq.so`；`Dockerfile`
+在构建阶段用 `dpkg -i` 安装 deb 并 `ldconfig`，再把 sdist 里的 `rocketmq/` 直接复制进 site-packages，
+绕过 PEP 517 构建时联网下载 setuptools 的步骤。deb 仅支持 `linux/amd64`，其他 `TARGETARCH` 会构建失败。
+以上哈希是对仓库文件的校验值；上游发布签名未在离线环境独立核对，重新获取或升级这两个包时应从
+Apache RocketMQ / PyPI 官方发布页核对校验值并更新本表与 Dockerfile。
 
 ### Python 数据面与前端
 
@@ -212,6 +231,8 @@ LangFuse v3 自托管追踪面由 compose 的 `langfuse` profile 承载（web / 
   记忆不改变可用工具与引用规则。
 - **管理页** `/admin/memories`（导航「记忆」，仅 ADMIN）：按用户 ID 查询清单、两步确认删除；
   没有写入口。网关经内部端点代理数据面，未启用记忆时页面如实报 503 而不是空清单。
+- **用户自己的记忆接口**：`GET /api/v1/memories` 查看、`DELETE /api/v1/memories/{memoryKey}` 删除；
+  按 JWT 中的 `(tenantId, userId)` 命名空间访问，无需管理员权限。管理员导出用户数据时也会尽量包含记忆清单。
 
 ### 回滚
 
@@ -219,7 +240,8 @@ LangFuse v3 自托管追踪面由 compose 的 `langfuse` profile 承载（web / 
 `local-stack.compose.yaml` / `install-wsl-autostart.sh` / `wsl-boot.sh` / `setup-parse-worker.sh` /
 `rocketmq-broker.conf`）已于 2026-11-24 **整体删除**：端口方案、凭据注入方式与 worker 运行位
 均与现行链冲突，保留只会误导克隆者。确需回滚时从 git 历史取回删除前的版本。
-数据库备份见 `ops/backup/`（gitignored）。
+数据库备份、恢复与未完成分片清理脚本见 `ops/backup/`，操作步骤与检查清单见
+`docs/00-infra/backup-restore.md`。
 
 ---
 
@@ -246,6 +268,7 @@ powershell -File scripts/verify-all.ps1 -Offline  # Windows PowerShell 5.1
 | 服务启动报 `Migration checksum mismatch for migration version N` | 已应用的迁移文件被改过（哪怕只改注释） | 本地库执行 Flyway repair：把 `flyway_schema_history` 该版本的 `checksum` 更新为当前文件的 CRC32（对每行内容做 CRC32，首行去 BOM）。生产环境应**禁止**修改已应用的迁移 |
 | `mvn clean verify` 删不掉 `target/*.jar` | jar 正被运行中的 JVM 占用 | 先 `.\scripts\stop-dev.ps1` |
 | CI 全绿、本机门禁假红 | 本机 `DOCQA_*` 污染了 Spring Boot 宽松绑定 / pydantic-settings | 门禁脚本已自动清理这些变量，无需手工处理 |
+| 高风险操作一直处于等待审批 | 独立审批人模式已开启（`DOCQA_APPROVAL_REQUIRES_DISTINCT_APPROVER=true`），发起人不能自行批准；或审批开关/检查点未同时开启、工具未列入高风险名单 | 确认 `DOCQA_AI_TOOL_APPROVAL_ENABLED=true`、`DOCQA_AI_CHECKPOINT_ENABLED=true`（缺一会拒绝启动）与 `DOCQA_AI_HIGH_RISK_TOOLS`；由另一名 `ADMIN` 账号或 `DOCQA_APPROVAL_APPROVER_IDS` 中列出的审批人在「审批」页处理；单一用户部署须先补充第二名管理员或指定审批人，否则高风险工具无法执行 |
 | `git push` / `fetch` 报 `Recv failure: Connection was reset` 或 `Could not connect to server`，而 `gh` 命令正常 | `github.com` 解析到的官方 IP 在部分网络不可达；`api.github.com` 不受影响 | 临时绑定一个可达 IP（只写本仓库 `.git/config`，不会提交）：`git config --local http.curloptResolve github.com:443:<可达IP>`。**IP 会轮换，默认解析恢复可达后要撤销**：`git config --local --unset http.curloptResolve`（绑死已失效的 IP 会反过来连不上）。或把 `~/.ssh/id_ed25519.pub` 加到 GitHub 后把远程换成 SSH |
 
 ## 数据库最小权限

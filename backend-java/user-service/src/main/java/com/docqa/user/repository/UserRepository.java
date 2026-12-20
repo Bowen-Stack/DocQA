@@ -37,4 +37,10 @@ public interface UserRepository {
     int updatePasswordHash(UUID tenantId, UUID id, String passwordHash, Instant updatedAt);
 
     int touchLastLogin(UUID tenantId, UUID id, Instant lastLoginAt);
+
+    /** 账号注销：物理删除用户行，角色/刷新令牌/配额覆盖随外键级联删除。 */
+    int deleteById(UUID tenantId, UUID id);
+
+    /** 除指定用户外，该租户仍处于 ACTIVE 状态的 ADMIN 数量；用于禁止注销最后一个管理员。 */
+    long countOtherActiveAdmins(UUID tenantId, UUID excludeUserId);
 }

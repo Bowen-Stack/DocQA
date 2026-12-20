@@ -1,5 +1,6 @@
 package com.docqa.agentgateway.service;
 
+import com.docqa.agentgateway.config.AgentProperties;
 import com.docqa.agentgateway.dto.AiQuota;
 import com.docqa.agentgateway.repository.AiQuotaRepository;
 import com.docqa.common.tenant.TenantContext;
@@ -21,55 +22,73 @@ public class QuotaGuard {
 
     private final AiQuotaRepository quotaRepository;
     private final QuotaUsageStore usageStore;
+    private final AgentProperties properties;
     private final Clock clock;
 
-    public QuotaGuard(AiQuotaRepository quotaRepository, QuotaUsageStore usageStore, Clock clock) {
+    public QuotaGuard(
+            AiQuotaRepository quotaRepository,
+            QuotaUsageStore usageStore,
+            AgentProperties properties,
+            Clock clock) {
         this.quotaRepository = quotaRepository;
         this.usageStore = usageStore;
+        this.properties = properties;
         this.clock = clock;
     }
 
     /**
-     * 问答准入闸：按主键读当日覆盖，再原子检查并计 1 次问答。缺行表示不设上限，
-     * 但仍累计当日用量，这样管理员当天中途设置配额时能看到之前已用的次数。
+     * 问答准入闸：按主键读当日覆盖；缺行时使用配置的默认配额（DQ-18），默认配额允许为空
+     * 表示不设上限。token 检查会预占本次请求的估算用量，并发请求在结算前也占用额度。
      */
     public void reserve(UUID userId) {
         AiQuota quota = quotaRepository.findByUserId(TenantContext.require(), userId).orElse(null);
-        boolean allowed = usageStore.tryConsume(
+        Long questionLimit = quota == null ? properties.getDefaultDailyQuestionLimit() : quota.dailyQuestionLimit();
+        Long tokenLimit = quota == null ? properties.getDefaultDailyTokenLimit() : quota.dailyTokenLimit();
+        boolean allowed = usageStore.tryReserve(
                 userId,
                 currentDay(),
-                quota == null ? null : quota.dailyQuestionLimit(),
-                quota == null ? null : quota.dailyTokenLimit());
+                questionLimit,
+                tokenLimit,
+                properties.getQuotaReservationTokens(),
+                properties.isAuxiliaryTokensCounted());
         if (!allowed) {
             throw new QuotaExceededException(secondsUntilNextUtcMidnight());
         }
     }
 
     /**
-     * token 是软闸：拿到真实 usage 后才累加。此时回答已经生成，计量写失败不能反过来吞掉回答，
+     * 成功结算：预占转为真实用量，并记录重排等辅助 token。计量写失败不能吞掉已经生成的回答，
      * 只记录告警（与缓存写失败同一姿态）。
      */
-    public void recordTokens(UUID userId, long tokens) {
-        if (tokens <= 0) {
-            return;
-        }
+    public void settle(UUID userId, long tokens, long rerankTokens) {
         try {
-            usageStore.addTokens(userId, currentDay(), tokens);
+            usageStore.settle(
+                    userId, currentDay(), properties.getQuotaReservationTokens(),
+                    Math.max(0L, tokens), Math.max(0L, rerankTokens));
         } catch (RuntimeException ex) {
             LOGGER.warn(
-                    "Unable to record quota token usage: traceId={}, tokens={}",
+                    "Unable to settle quota token usage: traceId={}, tokens={}",
                     TraceIdContext.current(),
                     tokens);
         }
     }
 
+    /** 只释放 token 预占，不退还问答次数（已生成内容后失败或客户端主动停止）。 */
+    public void release(UUID userId) {
+        try {
+            usageStore.release(userId, currentDay(), properties.getQuotaReservationTokens(), false);
+        } catch (RuntimeException ex) {
+            LOGGER.warn("Unable to release quota reservation: traceId={}", TraceIdContext.current());
+        }
+    }
+
     /**
-     * 请求在真正开始执行之前失败时退还预扣的 1 次问答。退还失败只记告警，
-     * 不能反过来覆盖调用方正在抛出的业务异常。
+     * 请求在真正开始执行之前失败（或尚未生成任何内容）时退还预扣的 1 次问答并释放预占。
+     * 退还失败只记告警，不能反过来覆盖调用方正在抛出的业务异常。
      */
     public void refund(UUID userId) {
         try {
-            usageStore.refundQuestion(userId, currentDay());
+            usageStore.release(userId, currentDay(), properties.getQuotaReservationTokens(), true);
         } catch (RuntimeException ex) {
             LOGGER.warn(
                     "Unable to refund quota question: traceId={}",

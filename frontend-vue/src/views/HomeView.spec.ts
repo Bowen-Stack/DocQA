@@ -286,6 +286,38 @@ describe('HomeView', () => {
     expect(callLog.passwordKeys[0]).not.toBeNull();
   });
 
+  it('deletes the account after password confirmation and navigates to login with the fixed notice', async () => {
+    server.use(mswHttp.delete('/api/v1/auth/account', () => new HttpResponse(null, { status: 204 })));
+    const { wrapper, replace, auth } = await mountView();
+    await wrapper.find('[data-testid="delete-account-password"]').setValue('current-pass-1');
+    await wrapper.find('[data-testid="delete-account-confirm"]').setValue(true);
+    await wrapper.findAll('form').at(-1)?.trigger('submit');
+    await vi.waitFor(() => expect(auth.token).toBeNull());
+
+    expect(replace).toHaveBeenCalledWith({ name: 'login', query: { notice: 'account-deleted' } });
+  });
+
+  it('explains that account deletion is unavailable when the backend lacks the endpoint', async () => {
+    server.use(
+      mswHttp.delete('/api/v1/auth/account', () =>
+        HttpResponse.json(problem({ status: 404, code: 'COM-NOT_FOUND-001', detail: '路径不存在。' }), {
+          status: 404,
+          headers: { 'Content-Type': 'application/problem+json' },
+        }),
+      ),
+    );
+    const { wrapper, auth } = await mountView();
+    await wrapper.find('[data-testid="delete-account-password"]').setValue('current-pass-1');
+    await wrapper.find('[data-testid="delete-account-confirm"]').setValue(true);
+    await wrapper.findAll('form').at(-1)?.trigger('submit');
+    await vi.waitFor(() => expect(auth.accountDeleteSupported).toBe(false));
+    await wrapper.vm.$nextTick();
+
+    expect(auth.token).toBe(DEMO_TOKEN);
+    expect(wrapper.find('[data-testid="account-delete-unavailable"]').exists()).toBe(true);
+    expect(auth.accountDeleteError).toContain('暂不支持注销账号');
+  });
+
   it('wipes both password fields and leaves nothing of them in browser storage', async () => {
     const { wrapper: view } = await mountView();
     await submitPasswords(view, 'rightpass123', 'brandnewpass1');

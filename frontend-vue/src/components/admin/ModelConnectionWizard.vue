@@ -7,7 +7,7 @@ import BaseField from '../ui/BaseField.vue';
 import { useAdminModelConnectionsStore } from '../../stores/adminModelConnections';
 import type { ModelPreset } from '../../types/modelConnections';
 import { MODEL_PRESET_GROUPS, MODEL_PRESET_GROUP_LABELS } from '../../types/modelConnections';
-import { hostOf } from '../../utils/modelConnection';
+import { baseUrlPolicyError, hostOf } from '../../utils/modelConnection';
 import {
   MODEL_CONNECTION_BASE_URL_MAX_LENGTH,
   MODEL_CONNECTION_MODEL_MAX_LENGTH,
@@ -110,15 +110,8 @@ function validate(): string | null {
   if (!model.value.trim()) return '请填写模型名';
   if (model.value.trim().length > MODEL_CONNECTION_MODEL_MAX_LENGTH) return `模型名不能超过 ${MODEL_CONNECTION_MODEL_MAX_LENGTH} 字`;
   if (baseUrl.value.trim().length > MODEL_CONNECTION_BASE_URL_MAX_LENGTH) return `Base URL 不能超过 ${MODEL_CONNECTION_BASE_URL_MAX_LENGTH} 字`;
-  let parsed: URL;
-  try {
-    parsed = new URL(baseUrl.value.trim());
-  } catch {
-    return 'Base URL 不是合法的 URL';
-  }
-  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return 'Base URL 只支持 http/https';
-  if (!parsed.hostname) return 'Base URL 缺少主机名';
-  if (parsed.username || parsed.password) return 'Base URL 不得内嵌账号口令';
+  const policyError = baseUrlPolicyError(baseUrl.value.trim());
+  if (policyError !== null) return policyError;
   if (!secret.value.trim() && !noKeyAllowed.value) return '请填写 API Key';
   if (secret.value.trim().length > MODEL_CONNECTION_SECRET_MAX_LENGTH) return `API Key 不能超过 ${MODEL_CONNECTION_SECRET_MAX_LENGTH} 字`;
   return null;
@@ -258,6 +251,9 @@ async function submit(): Promise<void> {
         <template #hint>
           <span class="muted">
             OpenAI 兼容端点根地址{{ host ? `，主机 ${host}` : '' }}；路径以服务商控制台为准。
+          </span>
+          <span class="muted">
+            公网地址必须使用 HTTPS；明文 http 仅允许 localhost 或内网地址。
           </span>
         </template>
       </BaseField>

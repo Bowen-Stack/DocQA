@@ -215,3 +215,53 @@ groups:
         annotations:
           summary: "PII 阻断次数出现突增"
           description: "统计源 docqa_pii_blocked_total（按 stage/category）；确认是业务输入还是脱敏回归。"
+
+      - alert: DocQATenantIsolationRejected
+        expr: increase(docqa_tenant_isolation_rejected_total[5m]) > 0
+        for: 0m
+        labels:
+          severity: critical
+          team: docqa
+        annotations:
+          summary: "出现租户隔离校验拒绝"
+          description: "统计源 docqa_tenant_isolation_rejected_total{channel,reason}。任何一次拒绝都需立即确认是否为跨租户探测或集成装配回归，必要时回滚。"
+
+      - alert: DocQAPgPoolWaiting
+        expr: max(docqa_pg_pool_connections{state="waiting"}) > 0
+        for: 2m
+        labels:
+          severity: warning
+          team: docqa
+        annotations:
+          summary: "PG 连接池出现等待请求"
+          description: "统计源 docqa_pg_pool_connections{state=\"waiting\"}；结合 state=size/max/available 与 docqa_pg_pool_present 判断是否需扩容或排查慢查询。"
+
+      - alert: DocQAPgPoolSaturated
+        expr: max(docqa_pg_pool_connections{state="available"}) == 0 and max(docqa_pg_pool_connections{state="max"}) > 0
+        for: 5m
+        labels:
+          severity: warning
+          team: docqa
+        annotations:
+          summary: "PG 连接池已无可用连接"
+          description: "统计源 docqa_pg_pool_connections{state=\"available|max\"}；检查连接泄漏、statement_timeout 与数据库负载。"
+
+      - alert: DocQAReadinessDown
+        expr: docqa_ready == 0
+        for: 2m
+        labels:
+          severity: critical
+          team: docqa
+        annotations:
+          summary: "Python 数据面就绪状态为 0"
+          description: "统计源 docqa_ready（由 /health/ready 与周期探针更新）；同时查看 docqa_dependency_ready。"
+
+      - alert: DocQADependencyDown
+        expr: docqa_dependency_ready == 0
+        for: 2m
+        labels:
+          severity: critical
+          team: docqa
+        annotations:
+          summary: "Python 数据面依赖不可用"
+          description: "统计源 docqa_dependency_ready{dependency}；按依赖检查 Redis 或 PostgreSQL 连通性。"

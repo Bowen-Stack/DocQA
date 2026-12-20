@@ -61,6 +61,10 @@ python -m docqa_ai.eval
 所有查询（含正例与负例）都在**全语料 scope** 上检索：候选池混入干扰文档，单文档 scope
 下永远撞不到它们，跨文档才暴露召回/排序是否被稀释。
 
+> 题集用途说明：本文件的 21 题小样本同时是 `.github/workflows/eval-nightly.yml` 的每日真模型冒烟题集；
+> README 重点介绍的 56 题 v2.1 人工核验集是 `eval/corpus_v2.json`（`live.py` / 闭环 / 三臂对照），
+> 两者题量、语料与用途不同，数字不得混算。
+
 指标（`eval/metrics.py`）：
 
 - **Recall@k**：前 k 个结果里命中相关块的比例（召回能力）；

@@ -1,6 +1,12 @@
 import type { ChangePasswordRequest } from '../types/users';
-import type { CurrentUserData, LoginData, RegisterRequest, RegistrationModeData } from '../types/api';
-import { get, post, postNoContent } from './http';
+import type {
+  CurrentUserData,
+  DeleteAccountRequest,
+  LoginData,
+  RegisterRequest,
+  RegistrationModeData,
+} from '../types/api';
+import { deleteNoContent, get, post, postNoContent } from './http';
 
 export function login(username: string, password: string): Promise<LoginData> {
   return post<LoginData>('/auth/login', { username, password });
@@ -39,4 +45,13 @@ export function fetchCurrentUser(): Promise<CurrentUserData> {
  */
 export function changePassword(request: ChangePasswordRequest): Promise<void> {
   return postNoContent('/auth/password', request);
+}
+
+
+/**
+ * 注销账号（契约 `deleteAccount`，204 无响应体）。服务端校验当前口令后吊销全部凭据并清理
+ * 个人数据；成功后调用方必须清空本地会话并跳转登录页。
+ */
+export function deleteAccount(request: DeleteAccountRequest): Promise<void> {
+  return deleteNoContent('/auth/account', undefined, request);
 }

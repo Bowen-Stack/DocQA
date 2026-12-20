@@ -9,6 +9,8 @@ import type {
   UpdateAiQuotaRequest,
   UsageBucket,
   UsageSummary,
+  UserDataExportData,
+  UserUsageSummary,
 } from '../types/admin';
 import { get, put } from './http';
 
@@ -84,13 +86,14 @@ export function updateTenantAiControls(request: UpdateAiControlsRequest): Promis
   return put<KillSwitchState>('/admin/ai/controls/tenant', request);
 }
 
-/** 只返回**存在覆盖行**的用户；不在列表里表示不设上限，而不是「查不到这个人」。 */
+/** 只返回**存在覆盖行**的用户；不在列表里表示使用系统默认配额，而不是「查不到这个人」。 */
 export function listAiQuotas(query: AiQuotaListQuery): Promise<AiQuotaListData> {
   return get<AiQuotaListData>('/admin/ai/quotas', { cursor: query.cursor, limit: query.limit });
 }
 
 /**
- * 全量替换某用户的日配额：两个字段都必须出现，`null` 表示该维度不设上限，
+ * 全量替换某用户的日配额：两个字段都必须出现，覆盖行内 `null` 表示该维度不设上限，
+ * 两项都为 `null` 表示清除覆盖并恢复系统默认配额，
  * 两项都为 `null` 即清除覆盖行。目标用户不存在返回 404 `USR-NOT_FOUND-001`。
  */
 export function updateAiQuota(userId: string, request: UpdateAiQuotaRequest): Promise<AiQuota> {
@@ -126,4 +129,25 @@ export function getAiUsage(query: AiUsageQuery): Promise<UsageSummary> {
 /** 可观测性入口：`langfuseBaseUrl` 空串 = 未部署 LangFuse，调用方不得渲染追踪链接。 */
 export function getObservability(): Promise<ObservabilityData> {
   return get<ObservabilityData>('/admin/observability');
+}
+
+
+/** 管理面按用户查看 AI 用量（契约 3.2.0 `getUserUsage`）。 */
+export interface UserUsageQuery {
+  from?: string;
+  to?: string;
+  bucket?: UsageBucket;
+}
+
+export function getUserUsage(userId: string, query: UserUsageQuery = {}): Promise<UserUsageSummary> {
+  return get<UserUsageSummary>(`/admin/users/${encodeURIComponent(userId)}/usage`, {
+    from: query.from,
+    to: query.to,
+    bucket: query.bucket,
+  });
+}
+
+/** 管理面导出用户数据（契约 3.2.0 `exportUserData`）；不含口令哈希与刷新令牌摘要。 */
+export function exportUserData(userId: string): Promise<UserDataExportData> {
+  return get<UserDataExportData>(`/admin/users/${encodeURIComponent(userId)}/export`);
 }

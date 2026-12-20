@@ -1,4 +1,6 @@
-"""9 项业务指标口径中发生在 Python 进程内的 9 项业务指标。
+"""9 项业务指标口径中发生在 Python 进程内的 9 项业务指标，以及运维告警补充指标。
+
+运维补充指标（第二轮）：租户隔离拒绝次数、PG 连接池状态、就绪状态与依赖就绪状态。
 
 为什么必须自建 Prometheus 端点：LLM 调用、Agent 轮次、token、PII 阻断、检索与向量查询
 耗时这九项**只存在于 Python 进程内**，Java 侧即使包一层也看不到真实的分段耗时与 token。
@@ -19,7 +21,9 @@
 
 from __future__ import annotations
 
-from prometheus_client import CollectorRegistry, Counter, Histogram, generate_latest
+from collections.abc import Mapping
+
+from prometheus_client import CollectorRegistry, Counter, Gauge, Histogram, generate_latest
 
 # Java 侧 BusinessMetrics 的 SLO 边界保持一致（8s / 12s 及其两侧）。
 _LATENCY_BUCKETS = (0.05, 0.1, 0.2, 0.5, 1.0, 2.0, 4.0, 8.0, 12.0)
@@ -97,6 +101,35 @@ class BusinessMetrics:
             ["stage", "category"],
             registry=self.registry,
         )
+        # 以下运维指标补齐第一轮报告中缺失的告警信号：租户隔离拒绝、PG 连接池与就绪状态。
+        self._tenant_isolation_rejected = Counter(
+            "docqa_tenant_isolation_rejected_total",
+            "租户隔离校验拒绝的次数",
+            ["channel", "reason"],
+            registry=self.registry,
+        )
+        self._pg_pool_connections = Gauge(
+            "docqa_pg_pool_connections",
+            "PG 连接池连接数（按状态）",
+            ["state"],
+            registry=self.registry,
+        )
+        self._pg_pool_present = Gauge(
+            "docqa_pg_pool_present",
+            "是否使用 psycopg 连接池（1=池，0=逐次直连）",
+            registry=self.registry,
+        )
+        self._ready = Gauge(
+            "docqa_ready",
+            "数据面就绪状态（1=就绪，0=未就绪）",
+            registry=self.registry,
+        )
+        self._dependency_ready = Gauge(
+            "docqa_dependency_ready",
+            "依赖就绪状态（1=可用，0=不可用）",
+            ["dependency"],
+            registry=self.registry,
+        )
 
     # ------------------------------------------------------------ LLM
 
@@ -141,6 +174,38 @@ class BusinessMetrics:
 
     def pii_blocked(self, stage: str, category: str) -> None:
         self._pii_blocked.labels(stage=_tag(stage), category=_tag(category)).inc()
+
+    def tenant_isolation_rejected(self, channel: str, reason: str) -> None:
+        self._tenant_isolation_rejected.labels(channel=_tag(channel), reason=_tag(reason)).inc()
+
+    # ------------------------------------------------------------ 运维健康
+
+    def set_pg_pool(self, stats: Mapping[str, object] | None) -> None:
+        """Update pool gauges from ``PgConnectionProvider.pool_stats()``."""
+
+        present = stats is not None
+        self._pg_pool_present.set(1 if present else 0)
+        if stats is None:
+            for state in ("size", "available", "max", "waiting"):
+                self._pg_pool_connections.labels(state=state).set(0)
+            return
+        mapping = {
+            "size": stats.get("pool_size", 0),
+            "available": stats.get("pool_available", 0),
+            "max": stats.get("pool_max", 0),
+            "waiting": stats.get("requests_waiting", 0),
+        }
+        for state, value in mapping.items():
+            try:
+                numeric = float(value) if isinstance(value, (int, float, str)) else None
+            except (TypeError, ValueError):
+                numeric = None
+            self._pg_pool_connections.labels(state=state).set(numeric or 0.0)
+
+    def set_readiness(self, ready: bool, dependencies: Mapping[str, bool] | None = None) -> None:
+        self._ready.set(1 if ready else 0)
+        for dependency, up in (dependencies or {}).items():
+            self._dependency_ready.labels(dependency=_tag(dependency)).set(1 if up else 0)
 
     # ------------------------------------------------------------ 导出
 

@@ -5,6 +5,7 @@ import com.docqa.adminservice.dto.UsageStatusCount;
 import com.docqa.adminservice.dto.UsageSummary;
 import com.docqa.adminservice.dto.UsageTopUser;
 import com.docqa.adminservice.dto.UsageTotals;
+import com.docqa.adminservice.dto.UserUsageSummary;
 import com.docqa.adminservice.repository.AiUsageRepository;
 import com.docqa.common.api.FieldViolation;
 import com.docqa.common.error.BusinessException;
@@ -58,6 +59,24 @@ public class AdminAiUsageService {
                 sortStatuses(usageRepository.byStatus(tenantId, window.from(), window.to()));
         List<UsageTopUser> top = usageRepository.topUsers(tenantId, window.from(), window.to(), topUsers);
         return new UsageSummary(window.from(), window.to(), BUCKET_DAY, totals, byDay, byStatus, top);
+    }
+
+    /** 单个用户在时间窗内的用量；tenantId/userId 均来自已验签 JWT 与路径参数。 */
+    public UserUsageSummary summarizeUser(
+            UUID tenantId, UUID userId, String username, String from, String to, String bucket) {
+        if (bucket != null && !bucket.isBlank() && !BUCKET_DAY.equals(bucket)) {
+            throw new BusinessException(
+                    ErrorCode.COM_VALIDATION_001,
+                    "unsupported bucket",
+                    List.of(FieldViolation.of("bucket", "only day is supported")));
+        }
+        AdminQueryWindow window = AdminQueryWindow.resolve(from, to, clock, true);
+        UsageTotals totals = usageRepository.totalsForUser(tenantId, userId, window.from(), window.to());
+        List<UsageDayPoint> byDay = usageRepository.byDayForUser(tenantId, userId, window.from(), window.to());
+        List<UsageStatusCount> byStatus = sortStatuses(
+                usageRepository.byStatusForUser(tenantId, userId, window.from(), window.to()));
+        return new UserUsageSummary(userId, username, window.from(), window.to(), BUCKET_DAY,
+                totals, byDay, byStatus);
     }
 
     private static List<UsageStatusCount> sortStatuses(List<UsageStatusCount> rows) {

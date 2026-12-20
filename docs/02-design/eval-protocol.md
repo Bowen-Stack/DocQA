@@ -23,6 +23,16 @@
 
 三层数字**不得混算**。任何对外陈述必须注明层与题量。
 
+### 1.1 夜间工作流使用的题集（与 56 题集不同）
+
+`.github/workflows/eval-nightly.yml` 每日运行的是**第一层离线 harness 的真实 provider 模式**：
+`eval/corpus.py` 的 12 文档 / 21 正例 + 3 负例小样本（含 2 份跨文档干扰），配真实 embedding/rerank
+与 `eval.judge`（评审模型 `qwen-max`，生成 `qwen-plus`）做 faithfulness 门禁（均值 ≥ 0.8）；
+检索门禁为 R@1 ≥ 0.92、MRR ≥ 0.95（2026-11-25 同口径基线 R@1 0.929 / MRR 0.976）。
+它的用途是**每日低成本冒烟**。README 与对外重点介绍的 56 题 v2.1 人工核验集
+（`eval/corpus_v2.json`，`human_verified` 56/56）用于 `live.py` / `closed_loop.py` / `three_arm_eval.py`
+的真实 PG 质量评测，需要手动运行，**不在夜间工作流中执行**；两者数字不可互相替代。
+
 ## 2. 标注规范
 
 每个语料块（`documents[].chunks[]`）：
@@ -104,7 +114,8 @@
 
 ## 6. 原始记录
 
-每次运行落盘 `src/docqa_ai/eval/runs/<UTC时间>-<commit7>/`：
+每次运行落盘 `src/docqa_ai/eval/runs/<UTC时间>-<commit7>/`（该目录是本机运行产物，**未纳入版本库**；
+引用记录时请写明它是本地产物，不要写成仓库内路径）：
 
 | 文件 | 内容 |
 |---|---|

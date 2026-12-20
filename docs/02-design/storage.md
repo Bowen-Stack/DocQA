@@ -148,6 +148,12 @@ CREATE TABLE conversation (
 
 `document_scope_ids` 保存的是候选文档范围，每次问答仍由 `agent-gateway` 查询 `document` 表校验 `user_id`、状态和 `index_version`，不能直接信任这个 JSON 或前端传入的文档 ID。
 
+> 现行结构以 Flyway 为准：V10 为 `conversation` 增加 `tenant_id` 与租户复合键，V18（§2.22）增加
+> `deleted_at` 与 `idx_conversation_deleted`。`DELETE /api/v1/conversations/{id}`（要求 `Idempotency-Key`）
+> 写软删除位并立即删除该会话的消息，同时清理该用户的问答缓存；会话列表、消息历史、问答入口一律过滤
+> `deleted_at IS NULL`，会话行的物理删除由 `DataRetentionJob` 在保留期到达后执行。
+> `DELETE /api/v1/conversations/{id}/messages/{messageId}`（同样要求 `Idempotency-Key`）删除单条消息。
+
 ### 2.5 message
 
 ```sql
@@ -176,6 +182,10 @@ CREATE TABLE message (
 ```
 
 `uk_message_client_request` 只允许用户消息写入 `client_request_id`，助手消息保持 `NULL`；MySQL 唯一索引允许多个 `NULL`，不会阻止多条助手消息。`metadata` 保存引用数组等展示数据，不保存完整 Prompt。
+
+> **明文与保留期**：`message.content` 目前以明文保存用户问题与模型回答；系统只提供按保留期清理的能力
+> （`docqa.retention.message-retention`，默认 365 天），不做字段级加密或匿名化。删除会话时消息随会话在保留期后
+> 物理删除；注销账号时会话与消息立即删除。需要更强保护时应结合数据库磁盘加密、访问控制与更短保留期。
 
 ### 2.6 reminder（已退役，v3.0.0 移除）
 
@@ -727,7 +737,10 @@ ALTER TABLE audit_event
 
 设计要点：
 
-- **缺行 = 不设上限**。清除覆盖用 `DELETE`，不保留空行；列表只展示真正配置了配额的用户。
+- **缺行 = 使用系统默认配额**（DQ-18）：`docqa.agent.default-daily-question-limit`（默认 100）与
+  `docqa.agent.default-daily-token-limit`（默认 500000）对新用户生效；两项均配置为空才表示不设上限。
+  已存在覆盖行时按行内两列取值，单列为 NULL 仍表示该维度不设上限。清除覆盖用 `DELETE`，不保留空行；
+  列表只展示真正配置了配额的用户。
 - 配额是业务约束而不是安全边界：Redis 日计数丢失时从 0 重新计，最坏后果是当日多放行若干次，不会造成越权或数据损坏。
 - 配额变更与 `audit_event` 的 INSERT 在同一 MySQL 事务内；审计写不进去则配额变更回滚。
 - 本表允许 UPDATE（与 §2.10 的追加写表不同），因为配额覆盖本身就是可修改的运营配置。
@@ -1104,10 +1117,11 @@ Redis 不是业务事实来源，所有关键数据在 MySQL 或 PGVector 有权
 | `upload:md5:{userId}:{md5}` | String（documentId） | 24 小时 | 秒传去重索引；命中后仍需校验数据库状态与用户所有权 | `document-service` | `document-service` | 秒传退化为数据库 `uk_document_user_md5` 查询；高并发时数据库压力上升，但不会越权或产生第二份文档 |
 | `upload:lock:{userId}:{md5}` | Redisson Lock（看门狗续期） | 租约 30 秒，任务完成释放 | 保护“查重 -> 建上传记录”的临界区，防止并发重复初始化 | `document-service` | `document-service` | 并发初始化可能同时到达数据库；唯一索引只允许一条成功，其余请求必须重读并返回已有 `documentId`，否则会出现 409 或重复解析风险 |
 | `upload:session:{uploadId}` | Hash（objectKey、partSize、minioUploadId、expiresAt） | 45 分钟 | 保存分片上传会话，支持完成与取消 | `document-service` | `document-service` | 正在上传的会话无法完成，用户重新初始化；已存在对象可能成为孤儿，由定时清理任务回收 |
-| `qa:{userId}:{docScopeHash}:{historyHash}:{questionHash}:{promptVersion}` | String（JSON） | 10 分钟 | 问答结果缓存；只缓存 `budgetStatus=OK` 且 `confidence>=0.55` 的答案 | `agent-gateway` | `agent-gateway` | 缓存命中率下降、延迟和 LLM 成本上升；答案正确性不受影响，因为下次会重新检索和生成 |
+| `qa:{tenantId}:{userId}:{docScopeHash}:{historyHash}:{questionHash}:{promptVersion}:{graphMode}:{modelScope}` | String（JSON） | 10 分钟 | 问答结果缓存；只缓存 `budgetStatus=OK` 且 `confidence>=0.55` 的答案。`modelScope` 为生效模型连接的 `id@updatedAt毫秒`（无生效连接为 `env`），键包含租户、模型连接标识与版本，语义配置变更后按租户前缀 `qa:{tenantId}:*` 失效 | `agent-gateway` | `agent-gateway` | 缓存命中率下降、延迟和 LLM 成本上升；答案正确性不受影响，因为下次会重新检索和生成 |
 | `auth:revoked:jti:{jti}` | String（`1`） | 该 access 令牌的剩余有效期，上限 15 分钟 | 主动登出时吊销单个 access 令牌；三处自验签点每次请求都要查它的存在性 | `user-service` | `agent-gateway`、`document-service`、`reminder-service` | 已登出的 access 令牌在其自然过期前仍可用，最坏多活 15 分钟；刷新令牌已吊销，因此该 access 过期后无法续期 |
 | `auth:revoked:user:{userId}` | String（允许的 `iat` 下界，UTC 毫秒） | 等于 access TTL（15 分钟） | 改密或管理员停用时的用户级批量吊销水位：`token.iat` 早于水位即拒绝，覆盖无法逐个枚举 `jti` 的在途 access | `user-service` | `agent-gateway`、`document-service`、`reminder-service` | 该用户在水位之前签发的 access 最多再存活 15 分钟；其刷新令牌已在数据库置为 `REVOKED`，续期一律失败，所以窗口结束后会话必然中断 |
-| `rate:ip:{ipHash}:{windowStart}` | String（原子计数） | 120 秒 | 注册接口的来源 IP 固定窗口限流，防止批量建号；key 中只写 IP 哈希，不写原始 IP | `user-service` | `user-service` | 短时间放行更多注册请求；用户名唯一键与口令强度策略仍然兜底，不产生越权或数据损坏 |
+| `rate:ip:{ipHash}:{usernameHash}:{windowStart}` | String（原子计数） | 120 秒 | 注册接口按（来源 IP + 用户名）固定窗口限流，防止批量建号；key 中只写哈希，不写原始 IP/用户名。Redis 不可用时降级到进程内固定窗口计数 | `user-service` | `user-service` | 多实例下每个实例各有一份额度，仍能限制单实例暴力注册；用户名唯一键与口令强度策略兜底 |
+| `rate:login:u:{usernameHash}:{windowStart}` / `rate:login:i:{ipHash}:{windowStart}` | String（原子计数） | 登录失败窗口（默认 60 秒） | 登录/改密/注销口令校验失败的用户维度与来源 IP 维度双键限流；Redis 不可用时降级到进程内固定窗口计数，不再直接放行 | `user-service` | `user-service` | 多实例下每个实例各有一份降级额度，单实例仍限制失败次数 |
 | `rate:user:{userId}:{windowStart}` | String（原子计数） | 120 秒 | 用户级固定窗口限流，覆盖问答、上传、提醒写操作 | `agent-gateway` / 各服务网关 | `agent-gateway` / 各服务网关 | 限流窗口重置，短时间允许额外请求；可能增加 LLM 成本，不直接导致数据损坏 |
 | `idem:{userId}:{operation}:{key}` | String（JSON：请求指纹、状态、原响应摘要） | 24 小时 | 写接口幂等结果；同一指纹返回原结果，不同指纹返回 409；`operation` 如 `UPLOAD_INIT`、`UPLOAD_COMPLETE`、`ASK`、`REMINDER_CREATE`、`USER_ROLE_UPDATE`、`USER_STATUS_UPDATE`、`CHANGE_PASSWORD`，S2 文档域补 `DOCUMENT_RENAME`、`DOCUMENT_TAG_UPDATE`、`DOCUMENT_DELETE`、`DOCUMENT_RETRY`、`DOCUMENT_REINDEX`，S3 课表导入补 `SCHEDULE_IMPORT`（请求指纹 `sha256(文件 SHA-256 \| fallbackTimezone \| leadMinutes)`，落库的 `reminder.idempotency_key` 另用 `sha256hex(requestKey \| uid)` 以覆盖一次导入的多行），S4 提醒状态变更补 `REMINDER_UPDATE`（指纹 `sha256(reminderId \| status \| version)`，同指纹重放**不重复推进 `version`**，同 key 不同指纹返回 409 `REM-CONFLICT-001`）；`REGISTER` 是唯一没有 `userId` 的匿名写接口，key 第一段改用归一化后的 `username`。**S2/S3/S4 都不新增 Redis key 类别**，只扩 `operation` 取值和下面 `mq:idem` 的 topic 前缀 | `agent-gateway`、`document-service`、`reminder-service`、`user-service` | 对应写接口 | 可能重复执行一次请求；数据库唯一键、文档状态机和消息 `client_request_id` 仍提供最终兜底，但上传初始化可能多创建一次会话，必须通过 `uk_document_user_md5` 收敛；重复注册会被 `uk_app_user_username` 拦成 409，不会建出两个账号 |
 | `mq:idem:{topic}:{messageId}` | String（`1`） | 7 天 | 消费者幂等标记；成功处理后写入，业务层仍用数据库唯一约束兜底。S2 新增两个 topic 前缀 `vector-change-requested`、`vector-change-completed`；S4 提醒消费者使用前缀 `reminder-due`，且**它只是加速层**——发布失败重投会给出新 `msgId`，同一次 occurrence 的最终收敛点是 `uk_reminder_trigger_planned` | `document-service`、`audit-service`、`reminder-service`、`ai-python` worker | 对应消费者 | 重复消费；解析分块、审计主键和消息唯一键会阻止重复业务写入；提醒触发仍可能重复，由 `reminder:fired` 补充 |
@@ -1116,7 +1130,7 @@ Redis 不是业务事实来源，所有关键数据在 MySQL 或 PGVector 有权
 | `agent:kill-switch` | String（`1` 为开；键不存在为关） | 无 TTL | 全局 AI 关闭开关；S9 起由管理 API 写入，读路径不变（Java 30s 缓存、Python 5s 缓存） | `agent-gateway`（管理 API） | `agent-gateway`、`ai-python` | 键丢失等于关闭 Kill Switch（流量恢复），因此依赖 Redis 持久化与运维权限；状态语义保持「键在即开」 |
 | `agent:kill-switch:meta` | Hash（`updatedAt` UTC 毫秒、`updatedBy` UUID） | 无 TTL | 记录最近一次管理 API 开关动作，供管理面展示「谁在何时改的」；**不是状态事实** | `agent-gateway`（管理 API） | `agent-gateway` | 丢失只影响展示；开关状态仍由 `agent:kill-switch` 决定 |
 | `agent:model-connection:tenant:{tenantId}` | String（JSON：`id`、`baseUrl`、`model`、`credentialB64`、`keyId`、`revision`） | 无 TTL | 生效模型连接的分发通道，**只承载 AES-256-GCM 密文**（AAD 绑定 `connectionId\|tenantId`）；Python 用同一把主密钥本地解密后按请求构造 planner，明文 Key 不过这条通道。MySQL `model_connection`（§2.19）才是权威副本，网关在每次写提交后与启动就绪时全量重发布 | `agent-gateway`（管理 API） | `ai-python` | 键丢失等于该租户没有界面配置的连接，回退到 env 配置的 provider（默认离线抽取式，零外呼），不越权也不绕过预算；下一次管理写或网关重启即恢复。Redis 不可达时与 kill switch 一致 fail-closed；密文解不开（未知 keyId / AAD 不匹配）则硬失败，绝不静默降级 |
-| `agent:quota:usage:{userId}:{yyyy-MM-dd}` | Hash（`questions`、`tokens`） | 48 小时 | S9 按用户日配额计数；`questions` 在准入时原子自增，`tokens` 在拿到真实用量后累加 | `agent-gateway` | `agent-gateway` | 丢失等于当日配额从 0 重新计；配额是业务约束而非安全边界，接受该退化 |
+| `agent:quota:usage:{userId}:{yyyy-MM-dd}` | Hash（`questions`、`tokens`、`embeddingTokens`、`rerankTokens`、`reservedTokens`） | 48 小时 | 按用户日配额计数：准入时原子自增 `questions` 并预占 `reservedTokens`（并发请求也占用额度）；结算时预占转为 `tokens` 并记录 `rerankTokens`；文档解析完成时记录 `embeddingTokens`；`auxiliary-tokens-counted=true` 时辅助成本参与上限检查，否则只记录 | `agent-gateway`、`document-service` | `agent-gateway` | 丢失等于当日配额从 0 重新计；配额是业务约束而非安全边界，接受该退化 |
 | `agent:state:{traceId}` | String（`RUNNING`/终态摘要） | 30 分钟 | 在途状态展示与排障；不替代 `agent_execution` 终态快照 | `agent-gateway` | `agent-gateway`、运维查询 | 运维看不到在途状态；终态执行、消息和审计仍可从事务数据和 MQ 中恢复 |
 | `audit:relay:cursor` | String（`recorded_at` + `id`） | 无 TTL | 审计 outbox relay 的扫描游标；`agent_execution.audit_outbox` 才是耐久事实 | `agent-gateway` relay | `agent-gateway` relay | 游标丢失后从保留窗口起点重放；`audit-service` 按 `eventId` 去重，不丢事件，只增加重复投递 |
 | `reminder:fired:{reminderId}:{occurrenceStartUtc}` | String（`1`） | 48 小时 | 提醒 occurrence 触发幂等，防止重复扫描产生重复 due 事件 | `reminder-service` | `reminder-service` | 可能重复发送 due 事件；消费者/前端需容忍至少一次重复，且不能把它当作用户数据丢失 |
@@ -1132,7 +1146,7 @@ Redis 不是业务事实来源，所有关键数据在 MySQL 或 PGVector 有权
 - 限流和审计投递属于可用性与合规权衡：限流短时可退化，审计丢失不可接受；审计依赖 `agent_execution.audit_outbox` 的耐久行与 MQ 重投，而不是只依赖 Redis。
 - 吊销检查读 Redis 失败时**有意 fail-open**：签名、有效期和状态都通过的 access 继续放行，同时打 WARN 和指标告警。理由是吊销的自然上限就是 access TTL（15 分钟），而 fail-closed 会让 Redis 抖动直接演变成全站 401；这个权衡成立的前提是 access TTL 已经压到分钟级，TTL 若拉长必须重新评估。
 - 与读取相反，吊销的**写入**不得静默失败：刷新令牌吊销以数据库 `status='REVOKED'` 为权威事实，Redis 水位只是加速在途 access 的收敛，写失败必须记 WARN 并可由重放或自然过期兜底。任何情况下都不能因为 Redis 写失败而回滚数据库吊销。
-- 登录失败限流当前是进程内 LRU（单机边界，已登记为缺陷）；注册限流必须走 Redis，因为它是匿名写接口、没有 `userId` 可归属，且多实例下进程内计数会各放一份额度。
+- 登录与注册限流以 Redis 为主；Redis 不可用时降级到进程内固定窗口计数（单实例仍限制失败次数，多实例各有一份额度），不再直接放行。
 - access 与 refresh 的生命周期是同一份配置的两侧取值，`auth:revoked:*` 的 TTL 必须由 access TTL 推导，不允许在服务和 Redis key 上各写一套硬编码时长。
 
 ## 4. PGVector 集合设计
@@ -1369,3 +1383,93 @@ mc ilm rule ls myminio/docqa-documents
 因此在正常与瞬时故障恢复场景下，1 分钟内对象存储中不再保留该对象。生命周期规则继续只负责
 未完成分片上传的兜底。标签关联、会话与消息的清理不属于对象存储生命周期，按业务保留期限
 单独治理。
+
+## 2.22 tool_approval 与会话保留期（V18）
+
+V18 迁移新增 `conversation.deleted_at` 软删除位与 `tool_approval` 审批记录表。事实源是
+`V18__retention_and_tool_approval.sql`，下面的片段与迁移逐字一致（契约测试
+`MigrationV18ContractTest` 对账）；改表必须先改迁移，再同步本节。
+
+```sql
+ALTER TABLE conversation
+  ADD COLUMN deleted_at DATETIME(3) NULL
+    COMMENT '软删除位；非空即对所有读路径不可见，保留期结束后由清理任务物理删除' AFTER last_message_at,
+  ADD KEY idx_conversation_deleted (deleted_at, id)
+    COMMENT '保留期清理扫描已软删会话';
+
+CREATE TABLE tool_approval (
+  id                   CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  tenant_id            CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  conversation_id      CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  requester_id         CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  trace_id             CHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  question_hash        CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  question             MEDIUMTEXT NOT NULL,
+  document_ids_json    JSON NULL,
+  tool_name            VARCHAR(128) NOT NULL,
+  tool_input           MEDIUMTEXT NULL,
+  status               VARCHAR(16) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT 'PENDING',
+  approver_id          CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NULL,
+  decided_at           DATETIME(3) NULL,
+  created_at           DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  updated_at           DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (id),
+  KEY idx_tool_approval_tenant_status_created (tenant_id, status, created_at, id)
+    COMMENT '审批人按租户查看待审批列表',
+  KEY idx_tool_approval_question (tenant_id, conversation_id, question_hash, status)
+    COMMENT '按会话与问题摘要查找已批准记录，供问答续跑校验',
+  CONSTRAINT fk_tool_approval_tenant FOREIGN KEY (tenant_id)
+    REFERENCES tenant (id) ON DELETE CASCADE,
+  CONSTRAINT chk_tool_approval_documents CHECK (
+    document_ids_json IS NULL OR JSON_TYPE(document_ids_json) = 'ARRAY'
+  ),
+  CONSTRAINT chk_tool_approval_status CHECK (
+    status IN ('PENDING', 'APPROVED', 'DENIED', 'CONSUMED', 'EXPIRED')
+  ),
+  CONSTRAINT chk_tool_approval_decision CHECK (
+    (status IN ('PENDING', 'EXPIRED') AND approver_id IS NULL AND decided_at IS NULL)
+    OR (status IN ('APPROVED', 'DENIED', 'CONSUMED') AND approver_id IS NOT NULL AND decided_at IS NOT NULL)
+  )
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  COMMENT='高风险工具审批记录；独立审批接口写入审批人，问答续跑消费批准结果';
+```
+
+设计要点：
+
+- `conversation.deleted_at` 非空后会话列表、消息历史与问答入口一律不可见；物理删除延迟到
+  `docqa.retention.deleted-conversation-retention`（默认 30 天），由 `DataRetentionJob` 批处理，
+  `message` 通过 `fk_message_tenant_conversation` 的 `ON DELETE CASCADE` 一并删除。
+- `tool_approval` 的 `tenant_id` 不设默认值，新建表没有存量行需要归属。审批记录绑定
+  `(tenant_id, conversation_id, question_hash)`，`requester_id` 与 `approver_id` 分开记录，
+  数据库约束要求 APPROVED / DENIED / CONSUMED 必须同时有审批人和裁决时间。
+- 审批模式由 `docqa.agent.approval-requires-distinct-approver` 控制，默认 `false` 保持兼容；
+  启用后只有 ADMIN 或 `docqa.agent.approver-user-ids` 中的用户可以通过独立接口裁决，
+  且审批人不能是发起人。问答续跑只接受已批准且审批人不同于发起人的记录。
+- 长期记忆仍由 Python 数据面按 `(tenantId, userId)` 命名空间保存；用户自己的查看与删除接口
+  由网关代理调 `/internal/memories`，管理员接口保留在 `/api/v1/admin/ai/memories`。
+
+## 2.24 用户数据删除、保留期与配额补充（第二轮）
+
+- **删除会话/消息**：`DELETE /api/v1/conversations/{id}` 与 `DELETE /api/v1/conversations/{id}/messages/{messageId}`
+  均要求 `Idempotency-Key`，只允许操作自己的会话/消息，写软删除/删除消息后立即不可见并清理该用户问答缓存；
+  正在问答的会话返回 409。会话行保留期到期后由 `DataRetentionJob` 物理删除。
+- **注销账号**：`DELETE /api/v1/auth/account`（要求 `Idempotency-Key`）需再次提供当前口令。网关先校验口令与管理员限制（租户最后一个活跃
+  ADMIN 不能注销），再依次删除会话与执行快照、软删并匿名化文档（切片删除、向量与原始对象异步清理）、
+  删除长期记忆，最后由 user-service 物理删除 `app_user`（级联角色/刷新令牌/配额覆盖）并吊销在途令牌。
+  任一步失败时账号尚未删除，可重试。长期记忆未启用视为无记忆可删。
+- **用户长期记忆接口**：`GET /api/v1/memories`、`DELETE /api/v1/memories/{memoryKey}` 按 JWT 命名空间访问自己的记忆；
+  管理员接口保留在 `/api/v1/admin/ai/memories`。
+- **保留期默认值**：已软删会话 30 天、问答消息 365 天、`agent_execution` 180 天、已结束审批记录 180 天、
+  已软删文档 30 天、零引用标签 30 天；均可通过 `docqa.retention.*` / `docqa.document.*` 配置。审计记录默认不清理，
+  只登记 `docqa.retention.audit-event-retention` 配置项（`audit_event` 对运行时账号无 DELETE 权限）。
+- **问答原文**：`message.content` 仍是明文业务数据；当前提供的是按保留期清理能力，未做字段级加密。
+- **配额**：未配置 `ai_quota` 覆盖行的用户使用可配置默认配额；准入时按估算 token 预占并在结算/失败时转换或释放；
+  `embeddingTokens`（解析侧记录）与 `rerankTokens`（数据面回传）无论是否计入上限都会记录，是否参与上限由
+  `docqa.agent.auxiliary-tokens-counted` 控制。
+- **审批与缓存**：`tool_approval`（§2.22）记录高风险工具审批与审批人；问答缓存键包含租户与生效模型连接的
+  `id@updatedAt` 版本，模型连接修改/轮换/切换/删除后按租户清理 `qa:{tenantId}:*`。
+- **问答展示字段**：`AskData` 增加可选 `model` / `modelMode`（有生效模型连接时取连接模型并标 `real`，否则取
+  数据面 env 的 provider/model）；`Citation` 增加可选 `pageNo` / `location`，数据面返回时由网关校验并透传
+  （当前 Python 引用模型尚未输出这两个字段，属于数据面后续补齐项）。
+- **管理员批量重建**：`/api/v1/admin/ai/reindex/jobs` 系列端点代理数据面 `/internal/reindex/jobs`，
+  租户取自 JWT，跨租户任务按 404 隐藏；支持按文档范围创建、查看、取消与重试。

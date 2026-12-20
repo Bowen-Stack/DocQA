@@ -15,6 +15,7 @@ import com.docqa.document.config.RocketMqProperties;
 import com.docqa.document.repository.ChunkRepository;
 import com.docqa.document.repository.DocumentRepository;
 import com.docqa.document.repository.VectorCleanupTaskRepository;
+import com.docqa.document.service.QuotaUsageRecorder;
 import com.docqa.document.transaction.TransactionRunner;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -82,7 +83,8 @@ class ParseResultConsumerTest {
                 new ObjectMapper().findAndRegisterModules(),
                 Clock.fixed(NOW, ZoneOffset.UTC),
                 new BusinessMetrics(new SimpleMeterRegistry()),
-                mock(VectorCleanupTaskRepository.class));
+                mock(VectorCleanupTaskRepository.class),
+                mock(QuotaUsageRecorder.class));
 
         RocketMqProperties properties = new RocketMqProperties();
         properties.setNamesrv("127.0.0.1:9876");

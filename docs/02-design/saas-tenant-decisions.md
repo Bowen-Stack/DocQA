@@ -133,7 +133,7 @@ D1 是 D2 / D4 的前置；D3 / D5 / D6 相互独立，可任意顺序插入。
 
 **状态更新（2026-11-19）**：A 档结论维持不变；另以一次性 `scripts/e2e-dual-tenant-drill.sh`
 在真实启动的全套服务上补了 HTTP 级、双租户证据（22 步断言全绿），报告与 5 张界面截图见
-`docs/00-infra/dual-tenant-e2e-drill.md`。演练**不进 CI、不改产品版本**，因此不增加维护面；
+`docs/00-infra/dual-tenant-e2e-drill.md`（截图拍摄于 2026-11-19 旧版界面，当前界面已变化，未重拍，仅作当时演练证据）。演练**不进 CI、不改产品版本**，因此不增加维护面；
 Windows 侧无 `librocketmq.so`，Parse / Vector Worker 跑不了，RAG 解析链路仍未覆盖。
 「真实多租户生产验证」依旧不成立——本地演练不等于生产部署。
 
@@ -206,3 +206,20 @@ Windows 侧无 `librocketmq.so`，Parse / Vector Worker 跑不了，RAG 解析�
 若后续要重新打开 D2 / D4 / D5 / D6，各小节的"影响 / 前置"与触发条件即为启动依据；
 其中 D4-B（user-service 单服务 HTTP e2e）与 D2 的域名映射均已在 D1 提供租户供给能力后
 具备前置条件，可随时按产品优先级插入。
+
+
+## 第二轮补充决策（2026-12-20）
+
+以下为第二轮修复中与租户/数据治理相关的补充口径，按「与现有实现一致」更新：
+
+| 事项 | 结论 | 说明 |
+|---|---|---|
+| 新用户默认配额 | 可配置默认日配额（默认 100 次问答 / 500000 token），`ai_quota` 行按维度覆盖 | 管理员仍可按用户覆盖或清除；配额检查预占 token 估算并区分并发请求 |
+| 向量化/重排成本 | 记录 `embeddingTokens` / `rerankTokens`，默认计入日 token 配额，可配置不参与上限 | 网关与文档服务共用 `agent:quota:usage:{userId}:{day}` 字段约定 |
+| 高风险工具审批 | 默认保持旧行为；新增 `docqa.agent.approval-requires-distinct-approver` 模式 | 启用后仅 ADMIN 或配置审批人可通过 `/api/v1/approvals` 裁决，审批人不能是发起人，记录 `tool_approval` |
+| 问答缓存 | 键包含 `tenantId` 与生效模型连接 `id@updatedAt` 版本 | 连接写操作后仅清理 `qa:{tenantId}:*`，不跨租户清理 |
+| 数据删除与保留 | 用户可删除自己的会话、注销账号；提供用户自己的长期记忆接口 | 软删数据按保留期清理；问答原文明文保存但可配置清理 |
+| 管理员导出与用量 | `/api/v1/admin/users/{userId}/export` 与 `/usage` | 仅租户 ADMIN；导出不含口令哈希与刷新令牌摘要 |
+| 限流降级 | 登录/注册限流 Redis 故障时降级为进程内固定窗口计数 | 不再 fail-open；多实例下每个实例各有一份降级额度 |
+| 凭据主密钥轮换 | `POST /api/v1/admin/ai/model-connections/reencrypt` | 用当前主密钥重加密本租户旧密文，之后可停用旧密钥 |
+| 批量重建索引 | `/api/v1/admin/ai/reindex/jobs`（创建/列表/详情/取消/重试） | 管理员代理数据面内部任务端点，租户取自 JWT，任务归属跨租户按 404 处理 |

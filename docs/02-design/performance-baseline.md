@@ -49,9 +49,9 @@ python scripts/benchmark_retrieval.py --iterations 2000 --warmup 100 --workers 1
 | 检查 | 状态 | 证据 |
 |---|---|---|
 | 全栈编排语法与环境变量插值 | 通过 | `docker compose -f ops/docker-compose.infra.yml -f ops/docker-compose.app.yml config -q` |
-| Java 控制面测试 | 1418 项通过 | `mvn verify` / CI `Java 17 / mvn verify` |
-| Python 数据面测试 | 896 项通过（5 跳过） | `pytest` / CI `Python / pytest + ruff` |
-| 前端类型、规范、单测与构建 | 696 项通过 | `npm run typecheck && lint && test && build` |
+| Java 控制面测试 | 1152 项通过（上次记录；本轮未改 Java） | `mvn -o test` / CI Java job；Java 侧另有并行修复任务 |
+| Python 数据面测试 | 1340 条（1324 passed / 16 skipped），覆盖率 86.70% | `pytest` / CI `Python / pytest + ruff`（统一口径见 `VERIFY.md`） |
+| 前端类型、规范、单测与构建 | 57 files / 652 tests 通过；typecheck / lint / build 通过 | `npm run typecheck && npm run lint && npm run test && npm run build` |
 | 跨语言契约与真库门禁 | 通过 | CI `跨服务边界 e2e（三条真实边界）` |
 | 双租户 HTTP 全链演练 | 见专项报告 | [dual-tenant-e2e-drill.md](../00-infra/dual-tenant-e2e-drill.md) |
 | 检索质量与回归基线 | 见专项报告 | [retrieval-eval.md](retrieval-eval.md) / [retrieval-golden-set.md](retrieval-golden-set.md) |

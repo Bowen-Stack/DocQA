@@ -43,7 +43,7 @@ class JdbcConversationRepositoryTest {
                 sqlCaptor.capture(), any(RowMapper.class), eq(TENANT_ID.toString()), eq(USER_ID.toString()), eq(21));
         String sql = sqlCaptor.getValue();
         assertThat(sql).contains("FROM conversation");
-        assertThat(sql).contains("WHERE tenant_id = ? AND user_id = ?");
+        assertThat(sql).contains("WHERE tenant_id = ? AND user_id = ? AND deleted_at IS NULL");
         assertThat(sql).contains("ORDER BY (last_message_at IS NULL) ASC, last_message_at DESC, id DESC LIMIT ?");
         assertThat(sql).doesNotContain("last_message_at < ?");
         assertThat(sql).doesNotContain("last_message_at IS NULL AND id < ?");

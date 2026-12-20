@@ -25,26 +25,58 @@
 - **检索**：PDF / Word / PPTX / TXT 异步解析分块写入 pgvector；向量与词法两路**并行**召回，RRF 融合后 rerank，引用带 chunk 溯源。
 - **作答与拒答**：LangGraph 决策循环（默认 `baseline` plan/tool 两节点；`agentic` 为六节点 Agentic RAG 闭环，`langchain` 为同流程换 `langchain-core` 组件）；证据为空或置信度低于阈值时返回 `refused=true`、空引用与固定拒答文案，不让模型硬编。
 - **治理**：Java 控制面（Spring Boot 多模块）+ Python 数据面（FastAPI）分离；MCP 与内置工具统一过白名单、PII 掩码、预算账本、限流、审计；租户隔离贯穿 JWT、业务表强过滤、pgvector 谓词与缓存键。
-- **数据/指令边界**：文档片段与改写证据都包进 `<untrusted source="…">` 并转义，系统提示声明区内是数据不是指令；MCP 工具参数按 `inputSchema` 在调用前做 JSON Schema 校验。
+- **数据/指令边界**：检索片段与改写证据在提示词中包进 `<untrusted source="…">` 并做转义，历史与记忆分别在 `<history>` / `<memory>` 中隔离，系统提示声明区内是数据不是指令；进入模型前还会做确定性的提示注入规则扫描并按需返回 `contentWarnings`（作用与局限见产品指南「文档内容提示注入防护」与 `docs/02-design/prompt-injection-defense.md`）。MCP 工具参数校验：仅对服务端声明了有效 object 类型 `inputSchema` 的工具，在调用前用 JSON Schema 校验参数；HTTP 与 stdio 两种传输走同一校验路径，未声明 schema 的工具不做结构校验。
 
-## 数字（2026-12-17 本机实测，方法与环境见 [docs/perf.md](docs/perf.md)）
+## 数字（2026-12-20 本机实测，统一口径见 [VERIFY.md](VERIFY.md)，方法与环境见 [docs/perf.md](docs/perf.md)）
 
 | 指标 | 数值 | 口径 |
 |---|---|---|
 | 检索两路并行 | 串行 61.8 ms → 并行 31.2 ms（p95 32.2 ms） | 两通道各 20 ms 桩延迟，30 次采样，`ai-python/benchmarks/bench_retrieval_parallel.py` |
-| Python 测试 / 覆盖率 | 1140 条用例（1125 passed / 15 skipped）；覆盖率 81.15% | 离线跑；需真 PG / Redis 的用例由 CI service container 跑；门槛 75% |
-| Java 测试 / 行覆盖率 | 1109 passed；行覆盖 75.41% | 离线跑，排除需 Docker 的真库迁移用例；模块门禁 0.50 |
-| 引用溯源与拒答 | 8/8 无答案题拒答、0 误拒答、citation_support_rate 0.9787 | 56 题人工核验集真实模型 run（2026-12-14，DashScope，仓库记录） |
-| 检索质量（同集） | R@1 0.8229、R@5 0.9792、MRR 0.9340、nDCG@5 0.9352 | 56 题 v2.1，`runs/20261214T120426Z-55e6b86/` |
+| Python 测试 / 覆盖率 | 1324 passed / 16 skipped（共 1340 条）；覆盖率 86.70% | 离线跑；需真 PG / Redis 的用例由 CI service container 跑；门槛 75% |
+| Java 测试 | 1152 passed（上次记录；本轮未改 Java，Java 侧另有并行任务） | 离线跑，排除需 Docker 的真库迁移用例；模块门禁 0.50 |
+| 前端测试 | 57 files / 652 tests passed；typecheck / lint / build 通过 | `npm run typecheck && npm run lint && npm run test && npm run build` |
+| 离线确定性基线 | retrieval 21 题 R@1 0.7857 / R@5 1.0 / MRR 0.8889；agent 9/9；injection 4/4 | `python -m docqa_ai.eval --suite all --check-baseline`（无网络无密钥） |
+| 引用溯源与拒答 | 8/8 无答案题拒答、0 误拒答、citation_support_rate 0.9787 | 56 题人工核验集真实模型 run（2026-12-18 记录，DashScope，原始产物未入库） |
+| 检索质量（同集） | R@1 0.8229、R@5 0.9792、MRR 0.9340、nDCG@5 0.9352 | 56 题 v2.1，2026-12-18 记录；执行口径见 `docs/02-design/eval-protocol.md` |
+| 夜间真模型小样本 | R@1 0.929、MRR 0.976、faithfulness 均分 1.0 | 21 题小样本 + 3 负例，`.github/workflows/eval-nightly.yml`（与 56 题集用途不同，见下） |
 
-图臂切换：`DOCQA_AI_AGENT_GRAPH_MODE=baseline|agentic|langchain`（默认 `baseline`；兼容旧变量名 `DOCQA_AI_AGENT_GRAPH`，两者同时设置时以 `DOCQA_AI_AGENT_GRAPH_MODE` 为准）。`agentic` 是六节点 Agentic RAG 闭环，生产默认策略为证据不足时直接作答（`on_insufficient=answer`），人工复核 `interrupt()` 仅在显式启用 review 策略时使用；PG checkpointer 由 `DOCQA_AI_CHECKPOINT_ENABLED` 单独开启。`agentic` 与 `langchain` 两臂需真实 LLM provider（`DOCQA_AI_LLM_PROVIDER=openai` 并配齐 base_url / api_key / model），缺配置启动即拒绝、不静默降级；模型连接优先使用管理页按租户配置的生效连接，未配置时回退到环境变量。三臂同集对照协议见 [rag-three-arm-protocol.md](docs/02-design/rag-three-arm-protocol.md)。
+**图臂说明**：`DOCQA_AI_AGENT_GRAPH_MODE=baseline|agentic|langchain`（默认 `baseline`；兼容旧变量名
+`DOCQA_AI_AGENT_GRAPH`，两者同时设置时以 `DOCQA_AI_AGENT_GRAPH_MODE` 为准）。`baseline` 是
+`plan → tool / END` 两节点循环，承担通用工具调用（内置工具 / MCP / 网页工具）、checkpoint 断点续跑与
+高风险工具审批；`agentic` 是六节点 RAG 闭环（understand → retrieve → evaluate → refine →
+answer/refuse/review），`langchain` 是同流程换用 `langchain-core` 组件，两臂**不执行通用工具调用**，
+max_rounds 与请求超时同样生效。`agentic` 生产默认策略为证据不足时直接作答
+（`on_insufficient=answer`），人工复核 `interrupt()` 仅在显式启用 review 策略时使用；PG checkpointer
+由 `DOCQA_AI_CHECKPOINT_ENABLED` 单独开启，遗留检查点默认保留 72 小时后由周期任务清理。
+`agentic` 与 `langchain` 两臂需真实 LLM provider（`DOCQA_AI_LLM_PROVIDER=openai` 并配齐 base_url /
+api_key / model），缺配置启动即拒绝、不静默降级；模型连接优先使用管理页按租户配置的生效连接，
+未配置时回退到环境变量。三臂同集对照协议见 [rag-three-arm-protocol.md](docs/02-design/rag-three-arm-protocol.md)。
 
 ## 评测口径
 
-- 当前口径固定为 56 题 v2.1 人工核验集（`human_verified`）+ 真实 PG 混合检索（向量 + 词法 + RRF）+ 真实 rerank；协议与 run 产物见 [eval-protocol.md](docs/02-design/eval-protocol.md)、[rag-closed-loop-protocol.md](docs/02-design/rag-closed-loop-protocol.md)、[rag-three-arm-protocol.md](docs/02-design/rag-three-arm-protocol.md)。
-- 闭环对照（两次独立 run）：multi-hop `full_evidence@5` 5/6 → 6/6；三臂对照（1 次 run `20261216T110622Z`）：baseline / agentic / langchain 的 multi-hop `full_evidence@5` = 3 / 5 / 5，agentic 与 langchain 逐指标一致。
-- 离线确定性基线（无网络无密钥，CI 门禁）：`agent.json` 9 个治理用例 pass_rate=1.0（含低置信拒答用例）；`retrieval.json` 21 题 R@1=0.7857、R@5=1.0、MRR=0.8889（特征哈希向量，与语义检索不同空间，只作链路回归基线）。
-- 样本量限制：56 题仍不足以证明泛化能力；faithfulness 的 judge 与生成模型同源（qwen-plus），存在 self-judging 宽容偏差，独立 judge 对照随黄金集扩充更新。
+- **56 题 v2.1 人工核验集**（`human_verified` 56/56）+ 真实 PG 混合检索（向量 + 词法 + RRF）+ 真实 rerank
+  是检索质量的主口径；协议、阈值与执行记录见 [eval-protocol.md](docs/02-design/eval-protocol.md)、
+  [rag-closed-loop-protocol.md](docs/02-design/rag-closed-loop-protocol.md)、
+  [rag-three-arm-protocol.md](docs/02-design/rag-three-arm-protocol.md)。真模型 run 的原始文件保存在
+  运行者本机 `ai-python/src/docqa_ai/eval/runs/`（不入库），本仓库只保留题集、阈值、基线与执行记录。
+- **夜间评测是另一套小样本**：`.github/workflows/eval-nightly.yml` 运行 `eval/corpus.py` 的
+  12 文档 / 21 正例 + 3 负例小样本（R@1 0.929、MRR 0.976、faithfulness 均分 1.0，2026-11-25 记录），
+  用于每日低成本真模型冒烟与回归门禁（R@1 ≥ 0.92、MRR ≥ 0.95、faithfulness ≥ 0.8）；它**不是**
+  56 题集，两者的题量、用途和阈值不得混用。
+- 闭环对照（两次独立 run，2026-12-16 记录）：multi-hop `full_evidence@5` 5/6 → 6/6；三臂对照
+  （2026-12-16 记录）：baseline / agentic / langchain 的 multi-hop `full_evidence@5` = 3 / 5 / 5，
+  agentic 与 langchain 逐指标一致。
+- 离线确定性基线（无网络无密钥，CI 门禁）：`agent.json` 9 个治理用例 pass_rate=1.0；
+  `injection.json` 4 个提示注入场景（规则覆盖 / 固定输出 / 角色改变 / 正常回答告警）全部通过；
+  `retrieval.json` 21 题 R@1=0.7857、R@5=1.0、MRR=0.8889（特征哈希向量，与语义检索不同空间，
+  只作链路回归基线）。
+- 样本量限制：56 题仍不足以证明泛化能力；nightly judge 与生成模型不同源（评审记录使用 `qwen-max`，
+  生成 `qwen-plus`），但仍是同一供应商，存在偏向风险，独立 judge 对照随黄金集扩充更新。
+- **提示注入防护的边界**：检索片段进入模型前做确定性规则扫描（四类：规则覆盖 `rule_override`、
+  角色改变 `role_change`、固定输出 `fixed_output`、系统标记伪装 `system_spoof`），结果只带类别、
+  引用序号与告警级别（`WARN` / `STRONG`），不回显命中原文，也不直接拒答。规则是启发式的，改写、
+  编码、跨片段拆分可能漏检，正常文本也可能误报；它用于提示用户核对来源，不是内容安全的完整替代。
+  设计细节见 [docs/product-guide.md](docs/product-guide.md#文档内容提示注入防护)。
 
 ### 早期小样本结果（2026-11-25，DashScope，跨文档；仅作历史沿革，不是当前口径）
 
@@ -67,8 +99,8 @@ Nightly 的 R@1 下限已按这次小样本结果评审为 **0.92**（MRR 仍为
 [docs/02-design/retrieval-eval.md](docs/02-design/retrieval-eval.md)。
 
 > 口径说明：recall 系列在全语料 scope（含跨文档干扰文档）下测得，未启用词法通道（纯向量 + rerank）；
-> faithfulness 的 judge 与生成模型当前同源（qwen-plus），self-judging 存在系统性宽容偏差，
-> 独立 judge 模型的对照结果将随黄金集扩充一并更新。
+> faithfulness 评审使用 `qwen-max`、生成使用 `qwen-plus`（两者不同模型、仍是同一供应商，存在同供应商
+> 偏向风险），独立评审模型对照将随黄金集扩充一并更新。引用支持率用确定性片段覆盖计算兜底，不靠 LLM 自评。
 
 > **开箱默认离线**：`offline` provider 为特征哈希向量 + 抽取式回答 + noop rerank，
 > 零外呼、零成本，但**不是语义检索**。切真需设 `DOCQA_AI_EMBEDDING_PROVIDER` /
@@ -162,6 +194,11 @@ Docker 多阶段 + GHCR / GitHub Actions 三端门禁 + 真库契约测试。
 - **向量维度固定为 1024**：当前表结构、HNSW 索引、写入与启动守卫是同一套 1024 维契约。更换维度不是改一个配置值，必须新建独立向量空间与迁移并全量重建索引，不能与原向量混写。
 - **扫描件 / 图片型 PDF 暂不支持**：解析器覆盖文本型 PDF / Word / PPTX / TXT，无 OCR 引擎，扫描件需先经 OCR 转文本再导入。
 - **断点续传依赖分片会话有效期**：上传中断后重连可续传（复用未过期分片会话、自动补签缺失分片）；会话过期后需重新发起。
+- **解析与文档大小上限**：单个文件 50MiB、解压后总量 100MiB、最多 500 页、最多 200 万字符；超过时返回
+  `DOC-VALIDATION-001`（文件过大）而不是「文档损坏」，可通过 `DOCQA_AI_PARSE_MAX_*` 调整。
+- **批量重建索引与向量空间切换**：`/internal/reindex/jobs` 支持按租户/文档范围重建到目标向量表（进度、取消、重试），
+  源表只读；默认启动时发现向量表混入其它模型向量会拒绝启动，确认丢弃旧向量后可显式开启
+  `DOCQA_AI_AUTO_CLEAN_MISMATCHED_VECTORS=true` 清理后启动。
 - 默认离线占位、LangGraph 两节点循环的依赖取舍、RAG 正文纯文本渲染（零 XSS 面）等逐条说明见
 [产品指南](docs/product-guide.md)与 [docs/02-design/](docs/02-design/)。
 - **Embedding 通道故障是有意 fail-fast**：`_embed` 失败时本次检索报错，不会静默退回纯词法（避免调用方在不知情下拿到仅 BM25 的答案）；词法/rerank 通道故障才会降级并在 span 标记 `fallback`。若要改降级策略需作为显式配置与协议变更单独评审。
@@ -169,21 +206,76 @@ Docker 多阶段 + GHCR / GitHub Actions 三端门禁 + 真库契约测试。
 - **Embedding 维度/模型切换**：见 [docs/02-design/embedding-dimension-migration.md](docs/02-design/embedding-dimension-migration.md)。
 迁移注释中的历史阶段代号见 [索引](docs/02-design/migration-comment-codes.md)。
 
+## 生产部署注意事项
+
+- **必填密钥**：网关与数据面之间的 `DOCQA_AI_INTERNAL_TOKEN`（或 `DOCQA_AI_INTERNAL_HMAC_SECRET`，多副本建议开启
+  `DOCQA_AI_INTERNAL_NONCE_FAIL_CLOSED=true`）、`DOCQA_JWT_SECRET`、MySQL / PostgreSQL / Redis / MinIO 各自口令，
+  以及启用界面模型连接时的 `DOCQA_CRED_MASTER_KEY`（base64 32 字节，网关与数据面同值）。生产环境留空内部凭据会
+  fail-fast 拒绝启动；占位值（`CHANGE_ME_*` 等）在生产模式下也会被拒绝。
+- **注册与账号**：面向公网请设置 `DOCQA_REGISTRATION_MODE=invite`，由管理员生成邀请码；不要保持 `open`。
+  种子演示账号默认关闭，开启时必须提供 cost ≥ 12 的 BCrypt 摘要。
+- **使用真实向量化模型**：设置 `DOCQA_AI_EMBEDDING_PROVIDER=openai`、HTTPS 的 `DOCQA_AI_EMBEDDING_BASE_URL`、
+  `DOCQA_AI_EMBEDDING_API_KEY`、`DOCQA_AI_EMBEDDING_MODEL`（维度固定 1024），并把 `DOCQA_AI_PG_TABLE` 指向
+  独立向量表（默认 `chunk_embedding_1024` 是离线特征哈希空间，真实 provider 配它会被启动守卫拒绝）。
+  切模型时新建目标表，用 `/internal/reindex/jobs` 批量重建，重建完成前旧表保持可读；同时把实验额度
+  `DOCQA_AI_EXPERIMENT_BUDGET` / `DOCQA_AI_EXPERIMENT_TOKEN_BUDGET` 设为正数。图形界面配置模型连接时还需
+  `DOCQA_AI_MODEL_CONNECTIONS_ENABLED=true`、`DOCQA_LLM_ALLOWED_HOSTS`（如需白名单）与出网策略。
+- **跨域与 Cookie**：`DOCQA_CORS_ALLOWED_ORIGINS` 只接受逗号分隔的精确 Origin（含 scheme 与端口，不允许 `*`）；
+  前端与网关同源部署时不要放开跨域。生产环境 `DOCQA_COOKIE_SECURE=true`（HTTPS），网关和前端只经 TLS 反向代理暴露；
+  `ops/docker-compose.app.yml` 中的 `DOCQA_COOKIE_SECURE=false` 与本地 Host 端口是开发默认值，生产请用独立覆盖文件。
+- **网络边界**：Python 数据面（18000）与 metrics（默认 loopback 9090）不得暴露到不可信网络，只允许网关访问；
+  MySQL / PostgreSQL / Redis / MinIO / RocketMQ 仅限内网。`/health/ready` 检查 Redis 与 PG，任一不可用返回 503。
+- **备份与恢复**：需分别备份 MySQL（业务库与 Flyway 历史）、PostgreSQL（pgvector 向量表、checkpoint 与长期记忆表）、
+  MinIO 文档桶、Redis（配额 / 额度 / 幂等键属于可变状态，可从冷备或接受重建，但不要与业务库混为一份备份）以及
+  `ops/env` 中的密钥；恢复顺序为中间件 → 数据库与对象存储 → Python / worker → Java 服务 → 网关，恢复后验证
+  `/health/ready`、登录、上传解析、问答引用与向量行数一致性。备份脚本与目录 `ops/backup/` 不入库，需按部署环境落地定期演练。
+- **资源与编排**：生产参考 `ops/docker-compose.infra.yml` + `ops/docker-compose.app.yml` 叠加，并自行覆盖
+  密钥、TLS、资源限制与重启策略；解析 / 向量 worker 镜像与 `ai-python` 相同且仅支持 linux/amd64（离线 librocketmq 包）。
+- **高风险工具审批（面向公网或多人部署建议开启）**：独立审批人模式代码默认关闭，部署时按环境开启。建议同时设置
+  `DOCQA_AI_TOOL_APPROVAL_ENABLED=true`、其依赖的持久化检查点开关 `DOCQA_AI_CHECKPOINT_ENABLED=true`（两者缺一数据面会拒绝启动；
+  检查点使用 `DOCQA_AI_CHECKPOINT_DSN`，留空回退 `DOCQA_AI_PG_DSN`）、`DOCQA_AI_HIGH_RISK_TOOLS=<工具名或 mcp__* 前缀，逗号分隔>`，
+  以及 `DOCQA_APPROVAL_REQUIRES_DISTINCT_APPROVER=true`。审批人可指定为：① 租户 `ADMIN` 管理员账号；或
+  ② `DOCQA_APPROVAL_APPROVER_IDS` 中列出的 userId（逗号分隔，可为非管理员）。**前置条件与风险**：开启独立审批人模式后，
+  发起人不能批准自己触发的高风险操作；若部署只有一个用户且没有第二个管理员或被指定的审批人，高风险工具将一直等待审批而无法执行。
+
+## 常见问题
+
+- **首次启动后登录不了**：全新库默认没有账号且注册模式为 `closed`。按上文「获取账号」设置 `invite` 生成邀请码、
+  本地演示用 `open`，或开启种子账号（需合法 BCrypt 摘要）。
+- **模型未配置时能用吗**：可以。默认是离线占位模式（特征哈希向量 + 抽取式回答 + noop rerank），零外呼但**不是语义检索**；
+  界面会在后端提供模型信息时显示「离线模式」。切真需配置 provider、HTTPS 端点和额度，详见上节。
+- **文档一直「解析中」或解析失败**：确认 `parse-worker` / `vector-worker` 容器在运行（Windows 宿主机无法运行依赖
+  librocketmq 的 worker），查看任务行的失败原因与错误码后点「重试」；超过大小/页数/字符上限会明确提示
+  `DOC-VALIDATION-001`。微信、扫描件图片型 PDF 无 OCR，需先转文本。
+- **浏览器报跨域或「无法连接服务」**：检查网关 `DOCQA_CORS_ALLOWED_ORIGINS` 是否包含当前页面的精确 Origin，
+  以及反向代理是否把 `/api` 转发到网关；浏览器无响应体的网络/CORS 失败与后端 403 `COM-CORS-001` 都会显示可读提示。
+- **切换模型后检索 0 命中或启动报模型不一致**：新旧 embedding 空间不可混用。新建向量表，用批量重建任务灌入新表后切换
+  `DOCQA_AI_PG_TABLE`；或在确认可丢弃旧向量时开启 `DOCQA_AI_AUTO_CLEAN_MISMATCHED_VECTORS=true`。
+- **长期记忆怎么查看/删除**：用户通过问答中的「记住：…」显式写入，管理员在 `/admin/memories` 查看与删除；
+  数据面内部提供 `/internal/memories`（查看/删除，供 Java 侧调用）。写入前会过 PII 与提示注入审查，召回支持
+  `DOCQA_AI_MEMORY_MIN_RELEVANCE` 相关度阈值。
+- **高风险操作一直处于等待审批**：检查数据面 `DOCQA_AI_TOOL_APPROVAL_ENABLED=true` 与 `DOCQA_AI_CHECKPOINT_ENABLED=true`
+  是否同时开启、目标工具是否在 `DOCQA_AI_HIGH_RISK_TOOLS` 内，以及网关 `DOCQA_APPROVAL_REQUIRES_DISTINCT_APPROVER=true`；
+  独立审批模式下发起人不能自批，需由另一名 `ADMIN` 账号或 `DOCQA_APPROVAL_APPROVER_IDS` 中的审批人在「审批」页处理。
+  若部署只有单一用户且无第二名管理员/指定审批人，需先补充审批人，否则高风险操作无法执行；批准后发起人以同一问题继续执行即可续跑。
+
 ## 文档
 
 - [本地启动指南](docs/00-infra/getting-started.md) / [产品与界面完整指南](docs/product-guide.md)
 - [跨语言契约](docs/02-design/cross-language-protocol.md) / [检索评测](docs/02-design/retrieval-eval.md)
+- [本地验证记录](VERIFY.md) / [回滚手册](docs/00-infra/rollback-runbook.md)
 - [贡献指南](CONTRIBUTING.md) / [安全策略](SECURITY.md) / [变更日志](CHANGELOG.md)
 
 ## 本地一键验证
 
 ```powershell
 cd ai-python
-.venv\Scripts\python.exe -m pytest tests -q -o addopts="" -p no:cacheprovider   # 预期：1204 passed, 15 skipped
+.venv\Scripts\python.exe -m pytest tests -q -o addopts="" -p no:cacheprovider   # 预期：1324 passed, 16 skipped
 ```
 
-带覆盖率跑全量：`.venv\Scripts\python.exe -m pytest tests -q`（门槛 75%，当前实测 87.44%）。
-真模型 56 题集回归需要配置 provider 后运行 `python -m docqa_ai.eval --suite all`（见 [VERIFY.md](VERIFY.md)）。
+带覆盖率跑全量：`.venv\Scripts\python.exe -m pytest tests -q`（门槛 75%，当前实测 86.70%）。
+离线评测：`python -m docqa_ai.eval --suite all --check-baseline`；真模型 56 题集回归需要配置 provider
+后运行 `python -m docqa_ai.eval.live` 等命令（见 [VERIFY.md](VERIFY.md)）。
 
 ## 许可证
 

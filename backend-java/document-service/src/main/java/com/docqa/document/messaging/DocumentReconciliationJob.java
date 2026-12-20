@@ -1,5 +1,6 @@
 package com.docqa.document.messaging;
 
+import com.docqa.common.metrics.BusinessMetrics;
 import com.docqa.common.trace.TraceIdContext;
 import com.docqa.document.config.DocumentProperties;
 import com.docqa.document.domain.DocumentRow;
@@ -30,6 +31,7 @@ public class DocumentReconciliationJob {
     private final Clock clock;
     private final VectorCleanupTaskRepository cleanupTasks;
     private final StringRedisTemplate redis;
+    private final BusinessMetrics metrics;
 
     public DocumentReconciliationJob(
             DocumentRepository documentRepository,
@@ -37,26 +39,43 @@ public class DocumentReconciliationJob {
             DocumentProperties properties,
             Clock clock,
             VectorCleanupTaskRepository cleanupTasks,
-            StringRedisTemplate redis) {
+            StringRedisTemplate redis,
+            BusinessMetrics metrics) {
         this.documentRepository = documentRepository;
         this.documentEventPublisher = documentEventPublisher;
         this.properties = properties;
         this.clock = clock;
         this.cleanupTasks = cleanupTasks;
         this.redis = redis;
+        this.metrics = metrics;
     }
 
     @Scheduled(
             fixedDelayString = "${docqa.document.reconcile-interval-ms:300000}",
             initialDelayString = "${docqa.document.reconcile-initial-delay-ms:60000}")
     public void reconcileStaleParsing() {
-        Instant now = clock.instant();
+        Instant started = clock.instant();
+        Instant now = started;
         Instant threshold = now.minus(properties.getStaleThreshold());
-        List<TenantDocument> documents = documentRepository.findStaleParsing(
-                threshold,
-                properties.getReconcileBatchSize());
-        for (TenantDocument entry : documents) {
-            reconcile(entry.tenantId(), entry.document(), now);
+        try {
+            List<TenantDocument> documents = documentRepository.findStaleParsing(
+                    threshold,
+                    properties.getReconcileBatchSize());
+            metrics.backgroundJobBacklog("parse_reconcile", documents.size(),
+                    documents.isEmpty() ? null : Duration.between(
+                            documents.get(0).document().parsingStartedAt() == null
+                                    ? started : documents.get(0).document().parsingStartedAt(), started));
+            for (TenantDocument entry : documents) {
+                reconcile(entry.tenantId(), entry.document(), now);
+            }
+            metrics.backgroundJobRun("parse_reconcile", "OK", documents.size(),
+                    Duration.between(started, clock.instant()));
+            if (!documents.isEmpty()) {
+                LOGGER.info("Parse reconciliation batch: staleDocuments={}", documents.size());
+            }
+        } catch (RuntimeException ex) {
+            metrics.backgroundJobRun("parse_reconcile", "FAILED", 0, Duration.between(started, clock.instant()));
+            throw ex;
         }
     }
 
@@ -64,11 +83,13 @@ public class DocumentReconciliationJob {
             fixedDelayString = "${docqa.document.reconcile-interval-ms:300000}",
             initialDelayString = "${docqa.document.reconcile-initial-delay-ms:90000}")
     public void abortStaleReindex() {
-        Instant now = clock.instant();
+        Instant started = clock.instant();
+        Instant now = started;
         Instant threshold = now.minus(properties.getStaleThreshold());
         List<TenantDocument> documents = documentRepository.findStaleReindex(
                 threshold,
                 properties.getReconcileBatchSize());
+        metrics.backgroundJobBacklog("reindex_abort", documents.size(), null);
         for (TenantDocument entry : documents) {
             DocumentRow document = entry.document();
             int updated = documentRepository.abortReindex(
@@ -116,17 +137,23 @@ public class DocumentReconciliationJob {
                         now));
             }
         }
+        metrics.backgroundJobRun("reindex_abort", "OK", documents.size(), Duration.between(started, clock.instant()));
+        if (!documents.isEmpty()) {
+            LOGGER.info("Stale reindex abort batch: documents={}", documents.size());
+        }
     }
 
     @Scheduled(
             fixedDelayString = "${docqa.document.reconcile-interval-ms:300000}",
             initialDelayString = "${docqa.document.reconcile-initial-delay-ms:120000}")
     public void republishUnconfirmedDeletions() {
-        Instant now = clock.instant();
+        Instant started = clock.instant();
+        Instant now = started;
         Instant deletedBefore = now.minus(properties.getStaleThreshold());
         List<TenantDocument> documents = documentRepository.findUnconfirmedDeletions(
                 deletedBefore,
                 properties.getReconcileBatchSize());
+        metrics.backgroundJobBacklog("vector_delete_republish", documents.size(), null);
         for (TenantDocument entry : documents) {
             DocumentRow document = entry.document();
             publishVectorChange(VectorChangeRequestedEvent.deleteDocument(
@@ -135,6 +162,11 @@ public class DocumentReconciliationJob {
                     document.userId(),
                     entry.tenantId(),
                     now));
+        }
+        metrics.backgroundJobRun("vector_delete_republish", "OK", documents.size(),
+                Duration.between(started, clock.instant()));
+        if (!documents.isEmpty()) {
+            LOGGER.info("Unconfirmed deletion republish batch: documents={}", documents.size());
         }
     }
 
@@ -149,11 +181,27 @@ public class DocumentReconciliationJob {
             fixedDelayString = "${docqa.document.reconcile-interval-ms:300000}",
             initialDelayString = "${docqa.document.reconcile-initial-delay-ms:150000}")
     public void republishPendingVectorCleanups() {
-        Instant now = clock.instant();
+        Instant started = clock.instant();
+        Instant now = started;
         // 给首次发布留 30s 窗口，避免刚入队就被重复投递；updated_at 升序保证老任务优先。
         Instant eligibleBefore = now.minus(Duration.ofSeconds(30));
+        long pending = 0;
+        Instant oldest = null;
+        try {
+            pending = cleanupTasks.countPending(eligibleBefore);
+            oldest = cleanupTasks.oldestPending(eligibleBefore);
+            Duration oldestAge = oldest == null ? null : Duration.between(oldest, started);
+            metrics.backgroundJobBacklog("vector_cleanup_retry", pending, oldestAge);
+            if (pending > 0) {
+                LOGGER.info("Vector cleanup backlog: pending={}, oldestAgeSeconds={}",
+                        pending, oldestAge == null ? 0 : oldestAge.toSeconds());
+            }
+        } catch (RuntimeException ex) {
+            LOGGER.warn("Unable to measure vector cleanup backlog; continuing republish", ex);
+        }
         List<VectorCleanupTaskRepository.Task> tasks =
                 cleanupTasks.findPending(eligibleBefore, properties.getReconcileBatchSize());
+        int published = 0;
         for (VectorCleanupTaskRepository.Task task : tasks) {
             if (!VectorChangeOperation.DELETE_VERSION.name().equals(task.operation())) {
                 LOGGER.warn(
@@ -184,7 +232,13 @@ public class DocumentReconciliationJob {
                 // 无论发布成功与否都记一次尝试，既避免下一轮立刻重复投递，
                 // 也让 attempts 达到上限后停止重投（行仍保留供运维排查）。
                 cleanupTasks.markAttempted(task.id(), now);
+                published++;
             }
+        }
+        metrics.backgroundJobRun("vector_cleanup_retry", "OK", published, Duration.between(started, clock.instant()));
+        if (pending > published) {
+            LOGGER.warn("Vector cleanup backlog remains after batch: pendingBefore={}, processed={}",
+                    pending, published);
         }
     }
 

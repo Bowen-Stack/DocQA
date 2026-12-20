@@ -46,6 +46,21 @@ export class ApiError extends Error {
  * 流式请求拿到 2xx 但不是 `text/event-stream`，或该路由直接 404/405——
  * 说明当前部署不提供 SSE，而不是这次问答失败。store 据此刻以同一幂等键回退非流式 `/ask`。
  */
+/**
+ * 判定「后端尚未提供该接口」：网关对未知路径返回 404 `COM-NOT_FOUND-001`，
+ * 代理/旧部署也可能返回 405/501 或非 ProblemDetail 的 404。业务上的「资源不存在」
+ * （`AGT-NOT_FOUND-001`/`DOC-NOT_FOUND-001`/`USR-NOT_FOUND-001`）不算不可用。
+ */
+export function isEndpointUnavailable(error: unknown): boolean {
+  if (!(error instanceof ApiError)) {
+    return false;
+  }
+  if (error.status === 405 || error.status === 501) {
+    return true;
+  }
+  return error.status === 404 && (error.code === 'COM-NOT_FOUND-001' || error.code === UNKNOWN_ERROR_CODE);
+}
+
 export class StreamUnavailableError extends Error {
   constructor(readonly status: number) {
     super('当前部署未以事件流应答该请求。');

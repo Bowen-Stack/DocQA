@@ -144,6 +144,45 @@ public class JdbcAgentExecutionRepository implements AgentExecutionRepository {
                 Timestamp.from(recordedAt), id.toString());
     }
 
+    @Override
+    public int deleteRecordedBefore(Instant cutoff, int limit) {
+        return jdbcTemplate.update("""
+                        DELETE FROM agent_execution
+                        WHERE recorded_at < ?
+                        ORDER BY recorded_at, id
+                        LIMIT ?
+                        """,
+                Timestamp.from(cutoff),
+                limit);
+    }
+
+    @Override
+    public Instant oldestRecordedBefore(Instant cutoff) {
+        Timestamp oldest = jdbcTemplate.queryForObject("""
+                        SELECT MIN(recorded_at) FROM agent_execution WHERE recorded_at < ?
+                        """,
+                Timestamp.class,
+                Timestamp.from(cutoff));
+        return oldest == null ? null : oldest.toInstant();
+    }
+
+    @Override
+    public long countRecordedBefore(Instant cutoff) {
+        Long count = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM agent_execution WHERE recorded_at < ?",
+                Long.class,
+                Timestamp.from(cutoff));
+        return count == null ? 0L : count;
+    }
+
+    @Override
+    public int deleteAllByUser(UUID tenantId, UUID userId) {
+        return jdbcTemplate.update(
+                "DELETE FROM agent_execution WHERE tenant_id = ? AND user_id = ?",
+                tenantId.toString(),
+                userId.toString());
+    }
+
     private OutboxExecution mapRow(ResultSet rs) throws SQLException {
         return new OutboxExecution(
                 UUID.fromString(rs.getString("id")),

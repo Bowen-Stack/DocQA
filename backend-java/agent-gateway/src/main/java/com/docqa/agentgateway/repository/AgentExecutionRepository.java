@@ -34,4 +34,15 @@ public interface AgentExecutionRepository {
 
     /** upsert 单行游标。游标是不可丢失的进度，存 DB 而非可被 LRU 驱逐的 Redis。 */
     void saveRelayCursor(Instant recordedAt, UUID id);
+
+    /** 保留期清理：跨租户删除在截止时间之前记录的执行快照，单批上限 limit。 */
+    int deleteRecordedBefore(Instant cutoff, int limit);
+
+    /** 最早的待清理执行快照时间；无记录返回 null。 */
+    Instant oldestRecordedBefore(Instant cutoff);
+
+    long countRecordedBefore(Instant cutoff);
+
+    /** 账号注销：删除该用户全部执行快照。 */
+    int deleteAllByUser(UUID tenantId, UUID userId);
 }

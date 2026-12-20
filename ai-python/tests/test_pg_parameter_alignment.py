@@ -150,3 +150,13 @@ async def test_pg_connection_applies_configured_statement_timeout(monkeypatch: p
         )
     ]
     assert Settings(_env_file=None).pg_statement_timeout_ms == 15000
+
+
+def test_pg_connection_reports_pool_stats_when_pool_is_injected() -> None:
+    class _Pool:
+        def get_stats(self) -> dict[str, int | float | str]:
+            return {"pool_size": 2, "pool_available": 1, "pool_max": 8, "requests_waiting": 0, "name": "x"}
+
+    provider = PgConnectionProvider("postgresql://unused", 3, pool=_Pool())
+    assert provider.pool_stats() == {"pool_size": 2, "pool_available": 1, "pool_max": 8, "requests_waiting": 0}
+    assert PgConnectionProvider("postgresql://unused", 3).pool_stats() is None

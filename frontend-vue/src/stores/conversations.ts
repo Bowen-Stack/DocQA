@@ -3,11 +3,13 @@ import {
   askConversation,
   askConversationStream,
   createConversation,
+  deleteConversation as deleteConversationApi,
+  deleteConversationMessage as deleteConversationMessageApi,
   listConversationMessages,
   listConversations,
 } from '../api/conversations';
 import { listDocuments } from '../api/documents';
-import { StreamUnavailableError } from '../api/errors';
+import { ApiError, StreamUnavailableError, isEndpointUnavailable } from '../api/errors';
 import { newIdempotencyKey, type Traced } from '../api/http';
 import type { DocumentListItemData } from '../types/documents';
 import type {
@@ -99,12 +101,54 @@ export interface ConversationsState extends FailureFields {
   streamKey: string | null;
   /** 人在回路挂起态：绑定归属会话，切会话即清；续跑前校验归属，杜绝跨会话批准。 */
   pendingApproval: { conversationId: string; question: string; documentIds: string[]; approval: PendingApproval } | null;
+  /**
+   * 独立审批模式：网关在 `pendingApproval.requiresDistinctApprover` 上直接下发（首帧即可知道，
+   * 不等发起人点了批准才被拒）；同时兼容旧字段名，并在自报批准被 AGT-APPROVAL-001 拒绝时兜底置为 true。
+   */
+  approvalRequiresDistinctApprover: boolean;
 
   selected: string[];
+  /** 第一次成功加载可选文档时自动勾选全部已就绪文档（最多 DOCUMENT_IDS_MAX 份）。 */
+  selectionInitialized: boolean;
   pickerItems: DocumentListItemData[];
   pickerCursor: string | null;
   pickerLoading: boolean;
   pickerLoaded: boolean;
+
+  /** 删除能力：null 表示尚未尝试，false 表示当前后端未提供该接口。 */
+  conversationDeleteSupported: boolean | null;
+  messageDeleteSupported: boolean | null;
+  deletingConversationId: string | null;
+  deletingMessageId: string | null;
+}
+
+function objectRecord(value: unknown): Record<string, unknown> | null {
+  return typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : null;
+}
+
+/** 兼容后端（或未来版本）在响应/审批载荷里给出的独立审批模式标记。 */
+function responseRequiresDistinctApproval(data: unknown): boolean {
+  const record = objectRecord(data);
+  if (record === null) {
+    return false;
+  }
+  if (
+    record.approvalRequiresDistinctApprover === true
+    || record.requiresDistinctApprover === true
+    || record.distinctApproverRequired === true
+    || record.approvalMode === 'distinct'
+  ) {
+    return true;
+  }
+  const pending = objectRecord(record.pendingApproval);
+  return (
+    pending !== null
+    && (
+      pending.requiresDistinctApprover === true
+      || pending.approvalRequiresDistinctApprover === true
+      || pending.distinctApproverRequired === true
+    )
+  );
 }
 
 function toRow(item: MessageHistoryItemData): MessageRow {
@@ -150,12 +194,19 @@ export const useConversationsStore = defineStore('conversations', {
     streaming: false,
     streamKey: null,
     pendingApproval: null,
+    approvalRequiresDistinctApprover: false,
 
     selected: [],
+    selectionInitialized: false,
     pickerItems: [],
     pickerCursor: null,
     pickerLoading: false,
     pickerLoaded: false,
+
+    conversationDeleteSupported: null,
+    messageDeleteSupported: null,
+    deletingConversationId: null,
+    deletingMessageId: null,
 
     detail: null,
     code: null,
@@ -395,6 +446,14 @@ export const useConversationsStore = defineStore('conversations', {
         const data = await listDocuments({ status: 'INDEXED', limit: PAGE_LIMIT });
         this.pickerItems = data.items;
         this.pickerCursor = data.nextCursor;
+        if (!this.selectionInitialized) {
+          this.selectionInitialized = true;
+          // 默认选中全部已就绪文档（接口已按 INDEXED 过滤，仍再收窄一次并受上限约束）。
+          this.selected = data.items
+            .filter((doc) => doc.status === 'INDEXED')
+            .slice(0, DOCUMENT_IDS_MAX)
+            .map((doc) => doc.documentId);
+        }
         this.clearFailure();
       } catch (error) {
         applyFailure(this, error);
@@ -427,6 +486,22 @@ export const useConversationsStore = defineStore('conversations', {
       } finally {
         this.pickerLoading = false;
       }
+    },
+
+    selectAllIndexed(): void {
+      const indexed = this.pickerItems.filter((doc) => doc.status === 'INDEXED');
+      this.selected = indexed.slice(0, DOCUMENT_IDS_MAX).map((doc) => doc.documentId);
+      if (indexed.length > DOCUMENT_IDS_MAX) {
+        this.detail = `已就绪文档超过 ${DOCUMENT_IDS_MAX} 份，已选中前 ${DOCUMENT_IDS_MAX} 份。`;
+        this.code = null;
+        this.traceId = null;
+      } else {
+        this.clearFailure();
+      }
+    },
+
+    clearSelection(): void {
+      this.selected = [];
     },
 
     toggleDocument(documentId: string): void {
@@ -524,6 +599,9 @@ export const useConversationsStore = defineStore('conversations', {
           this.pendingApproval = done.pendingApproval
             ? { conversationId, question, documentIds, approval: done.pendingApproval }
             : null;
+          this.approvalRequiresDistinctApprover = done.pendingApproval
+            ? responseRequiresDistinctApproval(done)
+            : false;
           const replaced = toDoneRow(done);
           this.messages = this.messages.map((row) => (row.key === assistantRowKey ? replaced : row));
           // done 才是字段真源：行键也按它重定，meta 与 done 不一致时同样收敛到服务端形态。
@@ -589,6 +667,9 @@ export const useConversationsStore = defineStore('conversations', {
         this.pendingApproval = result.data.pendingApproval
           ? { conversationId, question, documentIds, approval: result.data.pendingApproval }
           : null;
+        this.approvalRequiresDistinctApprover = result.data.pendingApproval
+          ? responseRequiresDistinctApproval(result.data)
+          : false;
         return true;
       } catch (error) {
         // 主动断开（卸载/切会话导致的 abort）不是失败：不写 detail，回到空闲态。
@@ -621,8 +702,94 @@ export const useConversationsStore = defineStore('conversations', {
       this.clearFailure();
       try {
         await this.runSync(this.currentId, pending.question, pending.documentIds, newIdempotencyKey(), approved);
+      } catch (error) {
+        if (error instanceof ApiError && error.code === 'AGT-APPROVAL-001') {
+          // 网关启用了独立审批模式：自报批准被拒，切换为等待审批提示并保留挂起态。
+          this.approvalRequiresDistinctApprover = true;
+          this.detail = error.detail;
+          this.code = error.code;
+          this.traceId = error.traceId;
+          return;
+        }
+        applyFailure(this, error);
       } finally {
         this.submitting = false;
+      }
+    },
+
+    /**
+     * 删除会话（契约 deleteConversation）。后端尚未实现时记录为不可用并提示，
+     * 界面据此隐藏删除入口，而不是把 404 误报成普通失败。
+     */
+    async deleteConversation(conversationId: string): Promise<boolean> {
+      if (this.deletingConversationId !== null) {
+        return false;
+      }
+      if (this.streaming || this.submitting) {
+        rejectLocal(this, '生成中不能删除会话，请先停止生成。');
+        return false;
+      }
+      this.deletingConversationId = conversationId;
+      this.clearFailure();
+      try {
+        await deleteConversationApi(conversationId, newIdempotencyKey());
+        this.items = this.items.filter((item) => item.conversationId !== conversationId);
+        if (this.currentId === conversationId) {
+          this.currentId = null;
+          this.messages = [];
+          this.historyCursor = null;
+          this.historyLoaded = false;
+          this.pendingKey = null;
+          this.pendingApproval = null;
+        }
+        return true;
+      } catch (error) {
+        if (isEndpointUnavailable(error)) {
+          this.conversationDeleteSupported = false;
+          this.detail = '当前服务端版本暂不支持删除会话。';
+          this.code = null;
+          this.traceId = null;
+        } else {
+          applyFailure(this, error);
+        }
+        return false;
+      } finally {
+        this.deletingConversationId = null;
+      }
+    },
+
+    /** 删除单条问答记录（契约 deleteConversationMessage）。本地未落库行不可删除。 */
+    async deleteMessage(messageId: string): Promise<boolean> {
+      const conversationId = this.currentId;
+      if (conversationId === null || this.deletingMessageId !== null) {
+        return false;
+      }
+      if (messageId.startsWith('local:') || messageId === this.streamKey) {
+        rejectLocal(this, '这条消息尚未落库，不能单独删除。');
+        return false;
+      }
+      if (this.streaming || this.submitting) {
+        rejectLocal(this, '生成中不能删除消息，请先停止生成。');
+        return false;
+      }
+      this.deletingMessageId = messageId;
+      this.clearFailure();
+      try {
+        await deleteConversationMessageApi(conversationId, messageId, newIdempotencyKey());
+        this.messages = this.messages.filter((row) => row.key !== messageId);
+        return true;
+      } catch (error) {
+        if (isEndpointUnavailable(error)) {
+          this.messageDeleteSupported = false;
+          this.detail = '当前服务端版本暂不支持删除单条消息。';
+          this.code = null;
+          this.traceId = null;
+        } else {
+          applyFailure(this, error);
+        }
+        return false;
+      } finally {
+        this.deletingMessageId = null;
       }
     },
 
