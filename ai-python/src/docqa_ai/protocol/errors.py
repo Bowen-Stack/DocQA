@@ -37,7 +37,8 @@ _MODEL_ERROR_SPECS: dict[str, tuple[str, str, str]] = {
         "Model service rate limited",
         "模型服务当前限流：请稍后重试。",
     ),
-    # Java 网关目前只登记了 001..003；模型不存在先透传 kind，由网关侧补齐映射。
+    # Python 侧保持通用 AGT-UPSTREAM-001 + upstreamErrorKind=MODEL_NOT_FOUND；网关据此映射为
+    # 独立错误码 AGT-MODEL-004（模型不存在或不可用，不可重试）。
     "MODEL_NOT_FOUND": (
         AGT_UPSTREAM_001,
         "Model not found",

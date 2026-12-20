@@ -759,7 +759,10 @@ public class AskService {
                 false,
                 assistantAt,
                 response.pendingApproval() == null ? null
-                        : new PendingApprovalData(response.pendingApproval().tool(), response.pendingApproval().input()),
+                        : new PendingApprovalData(
+                                response.pendingApproval().tool(),
+                                response.pendingApproval().input(),
+                                agentProperties.isApprovalRequiresDistinctApprover() ? Boolean.TRUE : null),
                 validated.refused(),
                 validated.contentWarnings(),
                 display.model(),

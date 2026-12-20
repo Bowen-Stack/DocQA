@@ -102,8 +102,8 @@ export interface ConversationsState extends FailureFields {
   /** 人在回路挂起态：绑定归属会话，切会话即清；续跑前校验归属，杜绝跨会话批准。 */
   pendingApproval: { conversationId: string; question: string; documentIds: string[]; approval: PendingApproval } | null;
   /**
-   * 独立审批模式：后端未提供公开配置接口，这里兼容响应里可能的模式字段；
-   * 若自报批准被网关以 AGT-APPROVAL-001 拒绝，也会置为 true 并显示「等待审批」。
+   * 独立审批模式：网关在 `pendingApproval.requiresDistinctApprover` 上直接下发（首帧即可知道，
+   * 不等发起人点了批准才被拒）；同时兼容旧字段名，并在自报批准被 AGT-APPROVAL-001 拒绝时兜底置为 true。
    */
   approvalRequiresDistinctApprover: boolean;
 

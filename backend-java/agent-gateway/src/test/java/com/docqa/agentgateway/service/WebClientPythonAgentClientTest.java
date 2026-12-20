@@ -145,6 +145,31 @@ class WebClientPythonAgentClientTest {
     }
 
     @Test
+    void mapsModelNotFoundKindAndCodeToModel004() {
+        WebClientPythonAgentClient viaKind = client(request ->
+                Mono.just(json(HttpStatus.SERVICE_UNAVAILABLE,
+                        "{\"code\":\"AGT-UPSTREAM-001\",\"upstreamErrorKind\":\"MODEL_NOT_FOUND\",\"auditEvents\":[]}")));
+        WebClientPythonAgentClient viaCode = client(request ->
+                Mono.just(json(HttpStatus.SERVICE_UNAVAILABLE,
+                        "{\"code\":\"AGT-MODEL-004\",\"auditEvents\":[]}")));
+        WebClientPythonAgentClient viaDetail = client(request ->
+                Mono.just(json(HttpStatus.SERVICE_UNAVAILABLE, "{\"detail\":\"model not found\"}")));
+
+        assertThatThrownBy(() -> viaKind.ask(request(), TRACE_ID))
+                .isInstanceOf(PythonCallException.class)
+                .extracting(ex -> ((PythonCallException) ex).getErrorCode())
+                .isEqualTo(ErrorCode.AGT_MODEL_004);
+        assertThatThrownBy(() -> viaCode.ask(request(), TRACE_ID))
+                .isInstanceOf(PythonCallException.class)
+                .extracting(ex -> ((PythonCallException) ex).getErrorCode())
+                .isEqualTo(ErrorCode.AGT_MODEL_004);
+        assertThatThrownBy(() -> viaDetail.ask(request(), TRACE_ID))
+                .isInstanceOf(PythonCallException.class)
+                .extracting(ex -> ((PythonCallException) ex).getErrorCode())
+                .isEqualTo(ErrorCode.AGT_MODEL_004);
+    }
+
+    @Test
     void maps503ToUnavailable() {
         WebClientPythonAgentClient client = client(request ->
                 Mono.just(json(HttpStatus.SERVICE_UNAVAILABLE, "{\"code\":\"AGT-UPSTREAM-001\"}")));

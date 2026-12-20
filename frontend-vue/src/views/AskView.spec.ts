@@ -549,6 +549,26 @@ describe('AskView', () => {
     await vi.waitFor(() => expect(store.pendingApproval).toBeNull());
   });
 
+  it('hides the self-approval buttons on first pending approval when the gateway flags distinct approver mode', async () => {
+    askAnswers({
+      budgetStatus: 'PENDING_APPROVAL',
+      pendingApproval: { tool: 'shell.exec', input: '{"cmd":"ls"}', requiresDistinctApprover: true },
+    });
+    const { wrapper, store } = await mountView();
+    await openSession(wrapper);
+    await wrapper.findAll('.ask__docs input[type="checkbox"]')[0]?.setValue(true);
+    await wrapper.get('[data-testid="question"]').setValue('请执行清理');
+    await wrapper.get('[data-testid="submit"]').trigger('click');
+    await vi.waitFor(() => expect(store.pendingApproval).not.toBeNull());
+    await nextTick();
+
+    expect(store.approvalRequiresDistinctApprover).toBe(true);
+    expect(wrapper.find('[data-testid="approval-waiting"]').text()).toContain('等待审批');
+    expect(wrapper.find('[data-testid="approval-approve"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="approval-deny"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="approval-continue"]').exists()).toBe(true);
+  });
+
   it('shows the content warning bar, highlights the cited frame and locates it on click', async () => {
     askAnswers({
       citations: [citation(1), citation(2)],

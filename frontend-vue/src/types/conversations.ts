@@ -49,6 +49,8 @@ export interface AskRequest {
 export interface PendingApproval {
   tool: string;
   input: string;
+  /** 可选：为 true 表示独立审批人模式，需由发起人以外的审批人处理，发起人不能自行批准。 */
+  requiresDistinctApprover?: boolean | null;
 }
 
 export interface Citation {

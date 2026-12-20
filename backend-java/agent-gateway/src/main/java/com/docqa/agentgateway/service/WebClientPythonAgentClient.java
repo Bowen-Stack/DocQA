@@ -414,8 +414,9 @@ public class WebClientPythonAgentClient implements PythonAgentClient {
 
     /**
      * 运行期模型错误区分（DQ-20）：数据面在 ProblemDetail 的 {@code code} /
-     * {@code upstreamErrorKind} 上透出鉴权失败、余额不足与限流三类；旧版数据面只发
+     * {@code upstreamErrorKind} 上透出鉴权失败、余额不足、限流与模型不存在四类；旧版数据面只发
      * 通用 503，保持原有映射不变。detail 仅做保守关键词匹配，命中才升级，避免误分类。
+     * {@code MODEL_NOT_FOUND} 映射到独立错误码 {@code AGT-MODEL-004}（确定性失败，不可重试）。
      */
     private static ErrorCode modelErrorCode(ParsedError parsed) {
         String code = parsed.code() == null ? "" : parsed.code().trim().toUpperCase(java.util.Locale.ROOT);
@@ -428,9 +429,15 @@ public class WebClientPythonAgentClient implements PythonAgentClient {
         if ("AGT-MODEL-003".equals(code)) {
             return ErrorCode.AGT_MODEL_003;
         }
+        if ("AGT-MODEL-004".equals(code)) {
+            return ErrorCode.AGT_MODEL_004;
+        }
         String kind = parsed.upstreamErrorKind() == null
                 ? ""
                 : parsed.upstreamErrorKind().trim().toUpperCase(java.util.Locale.ROOT);
+        if (Set.of("MODEL_NOT_FOUND", "MODEL_UNAVAILABLE", "MODEL_DOES_NOT_EXIST").contains(kind)) {
+            return ErrorCode.AGT_MODEL_004;
+        }
         if (Set.of("AUTH_FAILED", "INVALID_API_KEY", "AUTHENTICATION_FAILED").contains(kind)) {
             return ErrorCode.AGT_MODEL_001;
         }
@@ -452,6 +459,11 @@ public class WebClientPythonAgentClient implements PythonAgentClient {
         if (detail.contains("invalid api key") || detail.contains("authentication failed")
                 || detail.contains("unauthorized") || detail.contains("鉴权失败")) {
             return ErrorCode.AGT_MODEL_001;
+        }
+        if (detail.contains("model not found") || detail.contains("model_not_found")
+                || detail.contains("unknown model") || detail.contains("no such model")
+                || detail.contains("模型不存在")) {
+            return ErrorCode.AGT_MODEL_004;
         }
         return null;
     }

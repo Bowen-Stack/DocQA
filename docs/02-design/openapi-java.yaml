@@ -84,9 +84,11 @@ info:
     `GET /api/v1/admin/users/{userId}/usage` 与 `…/export`（管理面按用户用量与数据导出）。
     删除接口要求 `Idempotency-Key`。`AskData` 新增可选 `model` / `modelMode`，`Citation` 新增可选
     `pageNo` / `location`。`ModelProbeFailure` 新增 `INVALID_CREDENTIAL` / `INSUFFICIENT_QUOTA` /
-    `MODEL_NOT_FOUND`；新增错误码 `AGT-APPROVAL-001` 与 `AGT-MODEL-001..003`。模型连接测试改为最小对话
-    请求；问答缓存键包含租户与模型连接版本，写操作后按租户失效；高风险工具审批默认行为不变，新增可配置的
-    独立审批模式。
+    `MODEL_NOT_FOUND`；新增错误码 `AGT-APPROVAL-001` 与 `AGT-MODEL-001..004`，其中数据面返回的
+    `upstreamErrorKind = MODEL_NOT_FOUND` 由网关映射为独立错误码 `AGT-MODEL-004`（模型不存在或不可用，
+    确定性失败、不可重试）。模型连接测试改为最小对话请求；问答缓存键包含租户与模型连接版本，写操作后按租户失效；
+    高风险工具审批默认行为不变，新增可配置的独立审批模式：启用后 `PendingApproval` 新增可选布尔字段
+    `requiresDistinctApprover`（默认省略 / null），前端据此在首次挂起时即隐藏发起人自行批准的按钮。
 
     - 2.1.0 新增的五个写操作全部要求 `Idempotency-Key`，`operation` 取值分别为
       `DOCUMENT_RENAME`、`DOCUMENT_TAG_UPDATE`、`DOCUMENT_DELETE`、`DOCUMENT_RETRY`、`DOCUMENT_REINDEX`；
@@ -4843,6 +4845,13 @@ components:
         input:
           type: string
           maxLength: 2000
+        requiresDistinctApprover:
+          type: boolean
+          nullable: true
+          description: |
+            可选：为 `true` 表示当前处于独立审批人模式（`docqa.agent.approval-requires-distinct-approver`），
+            该挂起审批必须由发起人以外的管理员或被授权审批人处理，发起人不能自行批准；默认模式或旧版本省略 /
+            为 null，客户端按 false 处理。向后兼容的可选扩展字段，不在 required 中。
 
     ContentWarning:
       type: object
@@ -6001,7 +6010,7 @@ components:
             USR-IDEMPOTENCY-001；
             DOC-VALIDATION-001..004、DOC-NOT_FOUND-001、DOC-CONFLICT-001；
             AGT-VALIDATION-001..003、AGT-NOT_FOUND-001、AGT-CONFLICT-001..002；
-            AGT-APPROVAL-001、AGT-MODEL-001、AGT-MODEL-002、AGT-MODEL-003、AGT-UPSTREAM-001..004、AGT-INTERNAL-001。
+            AGT-APPROVAL-001、AGT-MODEL-001、AGT-MODEL-002、AGT-MODEL-003、AGT-MODEL-004、AGT-UPSTREAM-001..004、AGT-INTERNAL-001。
 
             本清单与 `common` 模块的 `ErrorCode` 枚举**逐项一致**：新增码必须同时改这里、
             改枚举、改 `ErrorCodeTest` 的枚举总数断言，三处不同步时测试即红。
@@ -6022,7 +6031,9 @@ components:
           nullable: true
           description: |
             可选：数据面透传的上游模型错误类别（AUTH_FAILED / INSUFFICIENT_QUOTA / RATE_LIMITED /
-            MODEL_NOT_FOUND 等），供网关映射到 AGT-MODEL-001..003；不包含上游原始响应。
+            MODEL_NOT_FOUND 等），供网关映射到 AGT-MODEL-001..004：AUTH_FAILED → AGT-MODEL-001、
+            INSUFFICIENT_QUOTA → AGT-MODEL-002、RATE_LIMITED → AGT-MODEL-003、MODEL_NOT_FOUND →
+            AGT-MODEL-004（模型不存在或不可用，不可重试）；不包含上游原始响应。
 
     FieldError:
       type: object

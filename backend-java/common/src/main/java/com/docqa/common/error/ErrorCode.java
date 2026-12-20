@@ -232,6 +232,16 @@ public enum ErrorCode {
             "model-rate-limited",
             "Model service rate limited",
             "模型服务当前限流：请稍后重试。"),
+    /**
+     * 模型不存在或不可用（上游 404 / 模型名称错误）。属于确定性失败：重复提交同一请求不会恢复，
+     * 不得自动重试，需管理员修正模型名称或模型连接配置。
+     */
+    AGT_MODEL_004(
+            "AGT-MODEL-004",
+            HttpStatus.SERVICE_UNAVAILABLE,
+            "model-not-found",
+            "Model not found or unavailable",
+            "模型不存在或不可用：请联系管理员检查模型名称与模型连接配置。"),
     AGT_INTERNAL_001(
             "AGT-INTERNAL-001",
             HttpStatus.SERVICE_UNAVAILABLE,

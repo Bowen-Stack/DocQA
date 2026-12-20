@@ -29,6 +29,7 @@ import com.docqa.agentgateway.dto.PendingApprovalData;
 import com.docqa.agentgateway.dto.PythonAskRequest;
 import com.docqa.agentgateway.dto.PythonAskResponse;
 import com.docqa.agentgateway.dto.PythonHistoryMessage;
+import com.docqa.agentgateway.dto.PythonPendingApproval;
 import com.docqa.agentgateway.dto.StoredMessage;
 import com.docqa.agentgateway.repository.AgentExecutionRepository;
 import com.docqa.agentgateway.repository.ConversationRepository;
@@ -894,6 +895,43 @@ class AskServiceTest {
 
         verify(qaCacheService, never()).find(any(), any(), anyList(), anyList(), anyString());
         verify(pythonAgentClient, never()).ask(any(), anyString());
+    }
+
+    @Test
+    void marksPendingApprovalWhenDistinctApproverModeIsEnabled() {
+        stubUntilPython();
+        agentProperties.setApprovalRequiresDistinctApprover(true);
+        when(pythonAgentClient.ask(any(), anyString())).thenReturn(new PythonAskResponse(
+                "1.0", TRACE_ID, "等待审批", List.of(), 0.9, "PENDING_APPROVAL", 10, 0, 1,
+                List.of(), NOW, new PythonPendingApproval("shell.exec", "{\"cmd\":\"ls\"}"), false));
+        when(budgetStore.snapshot(anyString())).thenReturn(Optional.of(budget()));
+        when(responseValidator.validate(any(), anyString(), any(), any(), anyList(), any()))
+                .thenReturn(new ValidatedAnswer(List.of(), List.of(), "PENDING_APPROVAL", false));
+
+        AskData result = service.ask(USER_ID, CONVERSATION_ID, KEY,
+                new AskRequest(QUESTION, List.of(DOCUMENT_ID), null));
+
+        assertThat(result.pendingApproval()).isNotNull();
+        assertThat(result.pendingApproval().requiresDistinctApprover()).isTrue();
+        verify(toolApprovalService).recordPending(any(), any(PythonPendingApproval.class));
+    }
+
+    @Test
+    void omitsDistinctApproverFlagWhenModeIsDisabled() {
+        stubUntilPython();
+        when(pythonAgentClient.ask(any(), anyString())).thenReturn(new PythonAskResponse(
+                "1.0", TRACE_ID, "等待审批", List.of(), 0.9, "PENDING_APPROVAL", 10, 0, 1,
+                List.of(), NOW, new PythonPendingApproval("shell.exec", "{\"cmd\":\"ls\"}"), false));
+        when(budgetStore.snapshot(anyString())).thenReturn(Optional.of(budget()));
+        when(responseValidator.validate(any(), anyString(), any(), any(), anyList(), any()))
+                .thenReturn(new ValidatedAnswer(List.of(), List.of(), "PENDING_APPROVAL", false));
+
+        AskData result = service.ask(USER_ID, CONVERSATION_ID, KEY,
+                new AskRequest(QUESTION, List.of(DOCUMENT_ID), null));
+
+        assertThat(result.pendingApproval()).isNotNull();
+        assertThat(result.pendingApproval().requiresDistinctApprover()).isNull();
+        verify(toolApprovalService, never()).recordPending(any(), any());
     }
 
     private void stubHappyPath() {

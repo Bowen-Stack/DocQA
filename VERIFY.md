@@ -50,7 +50,7 @@ docs/02-design/performance-baseline.md 引用同一组数字。
   并更新 `scripts/drill_slo_alerts.rules.yml` 的告警规则；用例见 `tests/test_business_metrics.py`。
 - **离线评测**：`--suite all` 新增 `injection` 套件（4 个第三轮提示注入场景，含 STRONG/WARN 告警级别），
   基线 `eval/baselines/injection.json` 为新增文件，已有 `agent.json` / `retrieval.json` 未改动。
-- **Java 网关对接补充**：引用增加可选 `pageNo` / `location`（由检索 metadata 的 `page_no` 与位置描述映射）；同步与流式响应增加 `rerankTokens`；模型调用失败区分 `AUTH_FAILED` / `INSUFFICIENT_QUOTA` / `RATE_LIMITED` / `MODEL_NOT_FOUND`，以 `AGT-MODEL-001..003` 与 ProblemDetail `upstreamErrorKind` 透传给网关（用户可见文案固定脱敏，不回显上游响应）；独立审批模式下仅需网关透传 `resumeApproved` 布尔值即可续跑。前端新增「审批」「重建」「用户数据」页面并在独立审批被拒时显示等待审批提示。
+- **Java 网关对接补充**：引用增加可选 `pageNo` / `location`（由检索 metadata 的 `page_no` 与位置描述映射）；同步与流式响应增加 `rerankTokens`；模型调用失败区分 `AUTH_FAILED` / `INSUFFICIENT_QUOTA` / `RATE_LIMITED` / `MODEL_NOT_FOUND`，以 `AGT-MODEL-001..003`（模型不存在由网关按 `upstreamErrorKind = MODEL_NOT_FOUND` 映射为 `AGT-MODEL-004`，不可重试）与 ProblemDetail `upstreamErrorKind` 透传给网关（用户可见文案固定脱敏，不回显上游响应）；独立审批模式下仅需网关透传 `resumeApproved` 布尔值即可续跑，并在 `pendingApproval.requiresDistinctApprover` 上提前告知前端，首次挂起即隐藏发起人自行批准的按钮。前端新增「审批」「重建」「用户数据」页面并在独立审批为等待审批状态。
 - **前端与契约**：契约 3.2.0 新增删除会话/单条消息/注销账号接口、引用页码/位置与回答模型字段、
   模型探测失败细分枚举；前端补齐删除入口、拖放上传、解析阶段说明/取消/重试、默认全选已就绪文档、
   引用定位、HTTPS 策略、全局错误提示与焦点管理；契约镜像与新增组件测试全部通过。
