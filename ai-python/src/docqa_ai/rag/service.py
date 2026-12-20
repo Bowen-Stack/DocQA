@@ -228,8 +228,12 @@ class RetrievalService:
         if not self._require_tenant_id:
             return
         if tenant_id is None:
+            if self._business is not None:
+                self._business.tenant_isolation_rejected(channel, "missing_tenant")
             raise RetrievalUnavailable(f"tenant_id is required for {channel} retrieval")
         if not tenant_aware:
+            if self._business is not None:
+                self._business.tenant_isolation_rejected(channel, "repository_not_tenant_aware")
             raise RetrievalUnavailable(f"{channel} repository is not tenant-aware; refusing to query")
 
     async def retrieve(

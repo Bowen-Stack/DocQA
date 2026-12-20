@@ -222,6 +222,53 @@ def create_app(
     # Python 侧指标。实例随应用创建，注册表按实例隔离（见 business_metrics 模块注释）。
     business = business_metrics if business_metrics is not None else BusinessMetrics()
 
+    async def _collect_readiness(application: FastAPI) -> tuple[int, dict[str, Any]]:
+        """Probe Redis/PG once and update readiness metrics used by alert rules."""
+
+        checks: dict[str, str] = {}
+        redis_client = getattr(application.state, "redis_client", None)
+        if redis_client is None:
+            checks["redis"] = "unconfigured"
+        else:
+            try:
+                await asyncio.wait_for(redis_client.ping(), timeout=0.5)
+                checks["redis"] = "ok"
+            except Exception:  # noqa: BLE001 - probe only cares about reachability
+                checks["redis"] = "down"
+        service = getattr(application.state, "agent_service", None)
+        pg_provider = getattr(service, "pg_provider", None)
+        if pg_provider is None:
+            checks["pg"] = "unconfigured"
+        else:
+            try:
+                async with pg_provider.connection() as connection:
+                    async with connection.cursor() as cursor:
+                        await asyncio.wait_for(cursor.execute("SELECT 1"), timeout=0.5)
+                checks["pg"] = "ok"
+            except Exception:  # noqa: BLE001 - probe only cares about reachability
+                checks["pg"] = "down"
+        degraded = any(value == "down" for value in checks.values())
+        metrics_obj = getattr(application.state, "business_metrics", None)
+        if metrics_obj is not None:
+            metrics_obj.set_readiness(
+                not degraded,
+                {name: value == "ok" for name, value in checks.items() if value != "unconfigured"},
+            )
+            stats_reader = getattr(pg_provider, "pool_stats", None)
+            stats = stats_reader() if callable(stats_reader) else None
+            metrics_obj.set_pg_pool(stats)
+        return (503 if degraded else 200), {"status": "unavailable" if degraded else "ok", "checks": checks}
+
+    async def _readiness_probe_loop(application: FastAPI) -> None:
+        while True:
+            try:
+                await _collect_readiness(application)
+            except asyncio.CancelledError:
+                raise
+            except Exception:  # noqa: BLE001 - metrics probe must not kill the app
+                LOGGER.warning("Readiness probe loop failed", exc_info=True)
+            await asyncio.sleep(settings.readiness_probe_interval_seconds)
+
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         configure_logging(settings.log_level, settings.service_name)
@@ -314,6 +361,7 @@ def create_app(
             await service.publish_experiment_limits()
             # 预热失败会被 provider 逐 Server 吞掉并保留空快照，不会阻断启动。
             await service.prewarm_tools()
+            app.state.readiness_task = asyncio.create_task(_readiness_probe_loop(app))
         yield
         if app.state.owns_service:
             service = getattr(app.state, "agent_service", None)
@@ -330,6 +378,11 @@ def create_app(
             cleanup_provider = getattr(app.state, "checkpoint_cleanup_provider", None)
             if cleanup_provider is not None:
                 await cleanup_provider.aclose()
+            readiness_task = getattr(app.state, "readiness_task", None)
+            if readiness_task is not None:
+                readiness_task.cancel()
+                with contextlib.suppress(asyncio.CancelledError, Exception):
+                    await readiness_task
         redis_client = getattr(app.state, "redis_client", None)
         if redis_client is not None:
             await redis_client.aclose()
@@ -359,6 +412,7 @@ def create_app(
     app.state.reindex_service = reindex_service
     app.state.checkpoint_cleanup_task = None
     app.state.checkpoint_cleanup_provider = None
+    app.state.readiness_task = None
 
     if tracer_provider is not None:
         FastAPIInstrumentor.instrument_app(
@@ -474,33 +528,8 @@ def create_app(
     @app.get("/health/ready", include_in_schema=False)
     async def readiness() -> Response:
         """readiness 探真实依赖：任一依赖 down 返回 503，让编排器摘除实例。"""
-        checks: dict[str, str] = {}
-        redis_client = getattr(app.state, "redis_client", None)
-        if redis_client is None:
-            checks["redis"] = "unconfigured"
-        else:
-            try:
-                await asyncio.wait_for(redis_client.ping(), timeout=0.5)
-                checks["redis"] = "ok"
-            except Exception:  # noqa: BLE001 - 探针只关心可达性，异常细节不进响应
-                checks["redis"] = "down"
-        service = getattr(app.state, "agent_service", None)
-        pg_provider = getattr(service, "pg_provider", None)
-        if pg_provider is None:
-            checks["pg"] = "unconfigured"
-        else:
-            try:
-                async with pg_provider.connection() as connection:
-                    async with connection.cursor() as cursor:
-                        await asyncio.wait_for(cursor.execute("SELECT 1"), timeout=0.5)
-                checks["pg"] = "ok"
-            except Exception:  # noqa: BLE001 - 同上，不把驱动细节暴露给 LB
-                checks["pg"] = "down"
-        degraded = any(value == "down" for value in checks.values())
-        return JSONResponse(
-            status_code=503 if degraded else 200,
-            content={"status": "unavailable" if degraded else "ok", "checks": checks},
-        )
+        status_code, content = await _collect_readiness(app)
+        return JSONResponse(status_code=status_code, content=content)
 
     async def _read_ask_request(request: Request, instance: str) -> tuple[AgentAskRequest, str | None]:
         """两个问答端点共享的请求体现状（抽出，行为与抽出前逐字节一致）。

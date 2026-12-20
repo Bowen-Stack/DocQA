@@ -359,6 +359,7 @@ class Settings(BaseSettings):
     metrics_exposed: bool = False
     metrics_host: str = "127.0.0.1"
     metrics_port: int = Field(default=9090, ge=1, le=65535)
+    readiness_probe_interval_seconds: int = Field(default=15, ge=1, le=300)
 
     # 方案 4.2 步 3：内部鉴权升级为 HMAC 签名请求（method/path/query/时间戳/nonce/body）。
     # 非空时以签名为唯一凭据，静态 X-Internal-Token 头不再单独放行；空时保留上一轮的

@@ -95,6 +95,17 @@ class PgConnectionProvider:
         finally:
             await connection.close()
 
+    def pool_stats(self) -> dict[str, int] | None:
+        """Return psycopg_pool stats when a real pool is active, otherwise ``None``."""
+
+        if self._pool is None:
+            return None
+        try:
+            raw = self._pool.get_stats()
+        except Exception:  # noqa: BLE001 - stats are best-effort observability
+            return None
+        return {str(key): int(value) for key, value in dict(raw).items() if isinstance(value, (int, float))}
+
     async def aclose(self) -> None:
         if self._pool is not None and self._opened:
             await self._pool.close()
