@@ -873,7 +873,19 @@ def create_app(
                 # other exceptions' text may reveal internals and stays in the logs.
                 detail = str(exc) if isinstance(exc, ReindexError) else "reindex job is in a conflicting state"
                 return JSONResponse(status_code=409, content={"detail": detail})
-            raise
+            # Any other failure is logged with its type only and answered with the same
+            # generic body as the global handler; the exception text never leaves the service.
+            trace_id = getattr(request.state, "header_trace_id", None)
+            log_event(
+                LOGGER,
+                logging.ERROR,
+                "Unhandled re-index retry error",
+                step="api",
+                httpStatus=500,
+                errorType=type(exc).__name__,
+            )
+            error = internal_error(trace_id=trace_id if isinstance(trace_id, str) else None)
+            return JSONResponse(status_code=error.status, content=error.to_problem().as_dict())
         return JSONResponse(content={"data": job.to_api()})
 
     return app
