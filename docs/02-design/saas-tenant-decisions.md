@@ -28,7 +28,9 @@ D1 是 D2 / D4 的前置；D3 / D5 / D6 相互独立，可任意顺序插入。
 - **D1-B 已实现**：`TenantBootstrapProperties` + `TenantAdminController` +
   `TenantProvisioningService` + `TenantRepository.insert`，共享令牌默认空即禁用、
   `MessageDigest.isEqual` 常量时间比较、`INSERT IGNORE` 幂等。刻意不引入平台管理员角色，
-  不定义首管理员运营模型。端点为 out-of-band 运维入口，不经网关、不进对外契约（详见 §5.19）。
+  不定义首管理员运营模型。端点为 out-of-band 运维入口，不依赖用户登录；第三轮修复起已接入
+  网关路由、登记进 `openapi-java.yaml` 3.3.0，并以独立 `bootstrapToken` 方案列入免 Bearer
+  白名单（仍强制共享令牌校验与限流），详见 §5.19。
 - **D3-B 已实现**：Java `KillSwitch.tenantKey` / `isActiveForTenant` /
   `AdminControlsStore` 租户级读写 / `AdminAiControlsController` 的 `/tenant` GET-PUT，
   Python `RedisKillSwitch.is_active(tenant_id)` 与 `AgentAskService._prepare` 唯一执行点；

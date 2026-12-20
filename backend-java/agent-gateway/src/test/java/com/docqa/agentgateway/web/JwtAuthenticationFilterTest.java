@@ -205,6 +205,17 @@ class JwtAuthenticationFilterTest {
     }
 
     @Test
+    void skipsBearerExemptTenantProvisioningEndpoint() throws Exception {
+        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/api/v1/admin/tenants");
+        MockFilterChain chain = new MockFilterChain();
+
+        filter.doFilter(request, new MockHttpServletResponse(), chain);
+
+        assertThat(chain.getRequest()).isNotNull();
+        verify(jwtAuthenticator, never()).authenticateIdentity(any());
+    }
+
+    @Test
     void stillGuardsAuthenticatedAuthEndpoints() throws Exception {
         when(jwtAuthenticator.authenticateIdentity(any()))
                 .thenThrow(new BusinessException(ErrorCode.USR_AUTH_001));

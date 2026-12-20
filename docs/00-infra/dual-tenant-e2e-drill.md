@@ -36,13 +36,13 @@
 bash scripts/e2e-dual-tenant-drill.sh
 ```
 
-脚本用时间戳后缀生成租户 slug 与用户名，可重复运行；响应证据写入 `.artifacts/dual-tenant-evidence/`（gitignored），任何一步状态码或断言不符即以非零码退出。注册端点有「同 IP 5 次 / 120 秒」限流，连续重跑请间隔 2 分钟。
+脚本用时间戳后缀生成租户 slug 与用户名，可重复运行；响应证据写入 `.artifacts/dual-tenant-evidence/`（gitignored），任何一步状态码或断言不符即以非零码退出。租户 bootstrap 供给请求经网关 `POST /api/v1/admin/tenants` 转发到 `user-service`，不携带 `Authorization` 头，只用 `X-Bootstrap-Token` 共享令牌鉴权（该路径登记在 `PublicPaths` 免 Bearer 白名单中，但共享令牌校验与按 IP 的固定窗口限流始终生效）。注册端点有「同 IP 5 次 / 120 秒」限流，连续重跑请间隔 2 分钟。
 
 ## 3. 证据矩阵
 
 | # | 请求 | 期望 | 实测 | 结论 |
 |---|---|---|---|---|
-| 1 | `POST /admin/tenants` 无 token | 403 | 403 `USR-FORBIDDEN-001` | 供给端点默认安全，不存在「部署即开放」窗口 |
+| 1 | `POST /api/v1/admin/tenants` 无 token（经网关，无 Authorization 头） | 403 | 403 `USR-FORBIDDEN-001` | 供给端点默认安全，不存在「部署即开放」窗口 |
 | 2 | 同上，错误 token | 403 | 403 | 常量时间比较生效 |
 | 3 | 同上，正确 token | 201 | 201，返回 `id / slug / ACTIVE` | 第二租户真的落库 |
 | 4 | 同 slug 重放 | 201 且同 id | 201 且同 id | `INSERT IGNORE` 幂等，运维重试不会 500 |

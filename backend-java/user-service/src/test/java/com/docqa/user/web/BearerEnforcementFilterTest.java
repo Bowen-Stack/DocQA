@@ -60,6 +60,23 @@ class BearerEnforcementFilterTest {
     }
 
     @Test
+    void tenantProvisioningEndpointIsExemptButOtherAdminPathsStillRequireBearer() throws Exception {
+        MockHttpServletRequest provisioning =
+                new MockHttpServletRequest("POST", "/api/v1/admin/tenants");
+        RecordingChain provisioningChain = new RecordingChain();
+        filter.doFilter(provisioning, new MockHttpServletResponse(), provisioningChain);
+        assertThat(provisioningChain.reached).isTrue();
+
+        MockHttpServletRequest otherAdmin =
+                new MockHttpServletRequest("POST", "/api/v1/admin/invite-codes");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        RecordingChain adminChain = new RecordingChain();
+        filter.doFilter(otherAdmin, response, adminChain);
+        assertThat(adminChain.reached).isFalse();
+        assertThat(response.getStatus()).isEqualTo(401);
+    }
+
+    @Test
     void apiPathWithBearerReachesTheController() throws Exception {
         MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/v1/users/1");
         request.addHeader("Authorization", "Bearer header.payload.signature");

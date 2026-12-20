@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: DocQA Java API
-  version: 3.2.0
+  version: 3.3.0
   description: |
     本文件是 Java 对外核心业务接口契约，覆盖 5 个核心业务接口，
     并在实现时补充 Auth 支撑接口与会话创建接口；1.2.0 与 1.3.0 为 `frontend-vue` 补充四个只读列表接口。
@@ -89,6 +89,15 @@ info:
     确定性失败、不可重试）。模型连接测试改为最小对话请求；问答缓存键包含租户与模型连接版本，写操作后按租户失效；
     高风险工具审批默认行为不变，新增可配置的独立审批模式：启用后 `PendingApproval` 新增可选布尔字段
     `requiresDistinctApprover`（默认省略 / null），前端据此在首次挂起时即隐藏发起人自行批准的按钮。
+
+    3.3.0 是**租户 bootstrap 供给端点**（向后兼容的次版本）：新增
+    `POST /api/v1/admin/tenants` 一条路径 / 一个操作，供运维在引导期使用共享令牌
+    `X-Bootstrap-Token` 创建租户（同 slug 重放幂等返回既有租户），不要求用户 Bearer 登录。
+    该端点经网关转发至 `user-service`，登记在免 Bearer 白名单中但始终执行共享令牌校验：
+    服务端未配置令牌时返回 403 `USR-FORBIDDEN-001`，令牌错误同样 403，请求体按
+    `CreateTenantRequest` 做格式校验，并按客户端 IP 复用固定窗口限流（429 `COM-RATE-LIMIT-001`）。
+    既有路径、schema 与错误码一律不删不改，仅新增 `CreateTenantRequest` / `TenantCreatedData` /
+    `TenantCreatedEnvelope` 三个 schema 与 `bootstrapToken` 安全方案。
 
     - 2.1.0 新增的五个写操作全部要求 `Idempotency-Key`，`operation` 取值分别为
       `DOCUMENT_RENAME`、`DOCUMENT_TAG_UPDATE`、`DOCUMENT_DELETE`、`DOCUMENT_RETRY`、`DOCUMENT_REINDEX`；
@@ -183,6 +192,8 @@ tags:
     description: 基于文档的问答
   - name: Admin
     description: 管理员治理面：AI Kill Switch、按用户日配额、审计事件查询、问答用量汇总与可观测性入口；全部要求 `ADMIN` 角色
+  - name: Tenants
+    description: 租户 bootstrap 供给（共享引导令牌，不依赖用户登录）
 security:
   - bearerAuth: []
 paths:
@@ -1878,6 +1889,77 @@ paths:
         '500':
           $ref: '#/components/responses/InternalError'
 
+  /api/v1/admin/tenants:
+    post:
+      tags:
+        - Tenants
+      operationId: createTenant
+      summary: 使用引导共享令牌创建租户（bootstrap，幂等重放）
+      description: |
+        引导期创建新租户的运维端点。此时还没有任何租户管理员身份，因此不使用 Bearer JWT，
+        改由高熵共享令牌 `X-Bootstrap-Token` 鉴权；该路径在网关与 `user-service` 的 Bearer
+        白名单中免检，但免检不等于免鉴权：服务端未配置 `DOCQA_TENANT_BOOTSTRAP_TOKEN`（空/空白）时
+        端点整体禁用，缺令牌、空令牌或错误令牌一律返回 403 `USR-FORBIDDEN-001`，服务端以常量时间
+        比较令牌避免时序猜测。该端点经网关转发至 `user-service`，不需要用户登录。
+
+        `slug` 归一化为小写后写入租户目录；相同 slug 的重复供给（运维重试）按幂等处理，返回既有租户的
+        `id / slug / status`（HTTP 仍为 201），不会因唯一键冲突返回 500。请求体字段由 Bean Validation
+        做基本校验（slug 格式、name 长度、tier 与 isolation 白名单），非法请求返回 400 `COM-VALIDATION-001`。
+        请求在进入业务逻辑前复用注册接口的固定窗口限流（按解析后的客户端 IP + 固定 scope 计数），
+        超限返回 429 `COM-RATE-LIMIT-001` 与 `Retry-After`。
+
+        响应只返回 `id / slug / status`，不泄露租户目录的其他信息；`status` 新建时为 `ACTIVE`。
+      security:
+        - bootstrapToken: []
+      parameters:
+        - name: X-Bootstrap-Token
+          in: header
+          required: false
+          description: 运维注入的租户供给共享令牌；服务端未配置时端点禁用，缺失或错误返回 403。
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 256
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateTenantRequest'
+            examples:
+              standard:
+                summary: 创建共享隔离的标准租户
+                value:
+                  slug: acme
+                  name: Acme Inc
+                  tier: STANDARD
+                  isolation: SHARED
+      responses:
+        '201':
+          description: 租户已创建；同 slug 重放返回既有租户
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TenantCreatedEnvelope'
+              examples:
+                created:
+                  value:
+                    code: OK
+                    msg: success
+                    data:
+                      id: 00000000-0000-0000-0000-0000000000aa
+                      slug: acme
+                      status: ACTIVE
+                    traceId: 4bf92f3577b34da6a3ce929d0e0e4736
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
   /api/v1/admin/invite-codes:
     post:
       tags:
@@ -3523,6 +3605,14 @@ components:
         刷新令牌，只由服务端 `Set-Cookie` 下发且带 `HttpOnly`，脚本与页面 JS 都读不到它。
         客户端不得在请求体、查询参数或自定义头里传递刷新令牌原文；
         `/api/v1/auth/refresh` 与 `/api/v1/auth/logout` 依赖浏览器自动携带该 Cookie。
+    bootstrapToken:
+      type: apiKey
+      in: header
+      name: X-Bootstrap-Token
+      description: |
+        仅用于租户 bootstrap 供给端点 `POST /api/v1/admin/tenants` 的运维共享令牌，与用户访问令牌
+        是完全不同的鉴权模型：不签发、不携带用户身份，也不进入任何浏览器端代码。令牌由部署环境变量
+        `DOCQA_TENANT_BOOTSTRAP_TOKEN` 注入，留空即禁用该端点；服务端以常量时间比较并拒绝缺失/错误令牌。
 
   parameters:
     IdempotencyKey:
@@ -6922,6 +7012,77 @@ components:
           properties:
             data:
               $ref: '#/components/schemas/ReindexJobListData'
+
+    CreateTenantRequest:
+      type: object
+      additionalProperties: false
+      description: 租户 bootstrap 供给请求体。
+      required:
+        - slug
+        - name
+        - tier
+        - isolation
+      properties:
+        slug:
+          type: string
+          pattern: '^[a-z0-9][a-z0-9-]{0,63}$'
+          description: 租户 slug；服务端会再 trim 并转小写，租户内/全局唯一。
+          example: acme
+        name:
+          type: string
+          maxLength: 120
+          description: 租户展示名称。
+          example: Acme Inc
+        tier:
+          type: string
+          enum:
+            - FREE
+            - STANDARD
+            - PRO
+            - ENTERPRISE
+          example: STANDARD
+        isolation:
+          type: string
+          enum:
+            - SHARED
+            - SCHEMA
+            - DEDICATED
+          example: SHARED
+
+    TenantCreatedData:
+      type: object
+      description: 租户供给结果；只返回目录身份字段，不暴露其他租户信息。
+      required:
+        - id
+        - slug
+        - status
+      properties:
+        id:
+          type: string
+          format: uuid
+          example: 00000000-0000-0000-0000-0000000000aa
+        slug:
+          type: string
+          example: acme
+        status:
+          type: string
+          enum:
+            - TRIAL
+            - ACTIVE
+            - PAST_DUE
+            - SUSPENDED
+            - DELETED
+          example: ACTIVE
+
+    TenantCreatedEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/ApiEnvelope'
+        - type: object
+          required:
+            - data
+          properties:
+            data:
+              $ref: '#/components/schemas/TenantCreatedData'
 
   headers:
     RefreshCookie:

@@ -15,7 +15,10 @@ public final class PublicPaths {
             "/api/v1/auth/register",
             "/api/v1/auth/registration-mode",
             "/api/v1/auth/refresh",
-            "/api/v1/auth/logout");
+            "/api/v1/auth/logout",
+            // 租户 bootstrap 供给端点：引导期还没有任何租户身份，改用独立的 X-Bootstrap-Token
+            // 共享令牌鉴权（令牌留空即禁用），因此不要求 Bearer 头，但仍需通过网关与下游的令牌校验。
+            "/api/v1/admin/tenants");
 
     private PublicPaths() {
     }
