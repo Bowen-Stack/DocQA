@@ -189,7 +189,10 @@ onBeforeUnmount(() => {
             class="ask__current"
           >当前</span>
           <span class="muted">{{ item.lastMessageAt === null ? '尚未发言' : formatDateTime(item.lastMessageAt) }}</span>
-          <template v-if="conversations.conversationDeleteSupported !== false">
+          <span
+            v-if="conversations.conversationDeleteSupported !== false"
+            class="ask__session-actions"
+          >
             <BaseButton
               v-if="pendingDeleteSessionId !== item.conversationId"
               variant="link"
@@ -216,7 +219,7 @@ onBeforeUnmount(() => {
                 取消
               </BaseButton>
             </template>
-          </template>
+          </span>
         </li>
       </ul>
       <p
