@@ -267,6 +267,14 @@ Copy-Item ops/env/local.env.example ops/env/local.env   # 按需填写口令
    上传解析、问答引用与向量行数一致性。`ops/backup/` 与备份脚本需按实际环境落地并定期演练。
 6. **编排与镜像**：开发编排包含本地默认值（`DOCQA_COOKIE_SECURE=false`、宿主机调试端口等），生产请使用覆盖文件注入密钥、
    TLS、资源限制与重启策略；worker 镜像与 `ai-python` 相同且仅支持 linux/amd64。
+7. **高风险工具审批（公网/多人部署建议开启）**：独立审批人模式在代码中默认关闭，部署时按环境开启。建议设置
+   `DOCQA_AI_TOOL_APPROVAL_ENABLED=true`，并同时把其依赖的持久化检查点开关 `DOCQA_AI_CHECKPOINT_ENABLED=true`
+   （两者缺一数据面会拒绝启动；检查点使用 `DOCQA_AI_CHECKPOINT_DSN`，留空回退 `DOCQA_AI_PG_DSN`）与
+   `DOCQA_AI_HIGH_RISK_TOOLS=<要审批的工具名，逗号分隔，支持 mcp__* 前缀>`；同时设置
+   `DOCQA_APPROVAL_REQUIRES_DISTINCT_APPROVER=true`。审批人可通过两种方式指定：① 租户内具备 `ADMIN` 角色的管理员账号
+   （在管理页「审批」处理）；② 在 `DOCQA_APPROVAL_APPROVER_IDS` 中填写获授权审批人的 userId（逗号分隔，可为非管理员）。
+   **前置条件与风险**：开启独立审批人模式后，发起人不能批准自己触发的高风险操作；如果部署中只有一个用户，
+   且没有第二个管理员、也没有通过 `DOCQA_APPROVAL_APPROVER_IDS` 指定审批人，高风险工具将一直等待审批而无法执行。
 
 ### 常见问题
 
@@ -276,6 +284,11 @@ Copy-Item ops/env/local.env.example ops/env/local.env   # 按需填写口令
   任务行会显示失败原因与错误码并提供重试；超过 50MiB / 100MiB 解压总量 / 500 页 / 200 万字符会明确提示文件过大。
 - **跨域错误或「无法连接服务」**：后端未放行 Origin 时返回 403 `COM-CORS-001`；浏览器无响应体的网络/CORS 失败也会显示
   可读提示。检查 `DOCQA_CORS_ALLOWED_ORIGINS` 与反向代理 `/api` 转发。
+- **高风险操作一直处于等待审批**：确认数据面已同时开启 `DOCQA_AI_TOOL_APPROVAL_ENABLED=true` 与
+  `DOCQA_AI_CHECKPOINT_ENABLED=true`（且该工具在 `DOCQA_AI_HIGH_RISK_TOOLS` 名单内），网关已设置
+  `DOCQA_APPROVAL_REQUIRES_DISTINCT_APPROVER=true`；独立审批模式下发起人不能自行批准，需要另一个具备 `ADMIN`
+  角色的账号或已列入 `DOCQA_APPROVAL_APPROVER_IDS` 的审批人在「审批」页处理；若部署只有单一用户且没有第二名管理员或指定审批人，
+  需先补充管理员/审批人，否则该高风险操作无法执行。审批通过后发起人再以同一问题继续执行即可续跑。
 - **切换模型后检索 0 命中或启动报模型不一致**：新旧向量空间不能混用；新建向量表并用重建任务重新灌入。
 - **文档里的检索指标是哪来的**：主口径是 56 题 v2.1 人工核验集（真实模型手动运行，原始产物未入库）；
   nightly 工作流使用 12 文档 / 21 题小样本做每日冒烟，两者用途与阈值不同，见 [VERIFY.md](../VERIFY.md) §3。

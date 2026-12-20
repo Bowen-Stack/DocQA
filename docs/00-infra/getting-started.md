@@ -268,6 +268,7 @@ powershell -File scripts/verify-all.ps1 -Offline  # Windows PowerShell 5.1
 | 服务启动报 `Migration checksum mismatch for migration version N` | 已应用的迁移文件被改过（哪怕只改注释） | 本地库执行 Flyway repair：把 `flyway_schema_history` 该版本的 `checksum` 更新为当前文件的 CRC32（对每行内容做 CRC32，首行去 BOM）。生产环境应**禁止**修改已应用的迁移 |
 | `mvn clean verify` 删不掉 `target/*.jar` | jar 正被运行中的 JVM 占用 | 先 `.\scripts\stop-dev.ps1` |
 | CI 全绿、本机门禁假红 | 本机 `DOCQA_*` 污染了 Spring Boot 宽松绑定 / pydantic-settings | 门禁脚本已自动清理这些变量，无需手工处理 |
+| 高风险操作一直处于等待审批 | 独立审批人模式已开启（`DOCQA_APPROVAL_REQUIRES_DISTINCT_APPROVER=true`），发起人不能自行批准；或审批开关/检查点未同时开启、工具未列入高风险名单 | 确认 `DOCQA_AI_TOOL_APPROVAL_ENABLED=true`、`DOCQA_AI_CHECKPOINT_ENABLED=true`（缺一会拒绝启动）与 `DOCQA_AI_HIGH_RISK_TOOLS`；由另一名 `ADMIN` 账号或 `DOCQA_APPROVAL_APPROVER_IDS` 中列出的审批人在「审批」页处理；单一用户部署须先补充第二名管理员或指定审批人，否则高风险工具无法执行 |
 | `git push` / `fetch` 报 `Recv failure: Connection was reset` 或 `Could not connect to server`，而 `gh` 命令正常 | `github.com` 解析到的官方 IP 在部分网络不可达；`api.github.com` 不受影响 | 临时绑定一个可达 IP（只写本仓库 `.git/config`，不会提交）：`git config --local http.curloptResolve github.com:443:<可达IP>`。**IP 会轮换，默认解析恢复可达后要撤销**：`git config --local --unset http.curloptResolve`（绑死已失效的 IP 会反过来连不上）。或把 `~/.ssh/id_ed25519.pub` 加到 GitHub 后把远程换成 SSH |
 
 ## 数据库最小权限

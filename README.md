@@ -231,6 +231,12 @@ Docker 多阶段 + GHCR / GitHub Actions 三端门禁 + 真库契约测试。
   `/health/ready`、登录、上传解析、问答引用与向量行数一致性。备份脚本与目录 `ops/backup/` 不入库，需按部署环境落地定期演练。
 - **资源与编排**：生产参考 `ops/docker-compose.infra.yml` + `ops/docker-compose.app.yml` 叠加，并自行覆盖
   密钥、TLS、资源限制与重启策略；解析 / 向量 worker 镜像与 `ai-python` 相同且仅支持 linux/amd64（离线 librocketmq 包）。
+- **高风险工具审批（面向公网或多人部署建议开启）**：独立审批人模式代码默认关闭，部署时按环境开启。建议同时设置
+  `DOCQA_AI_TOOL_APPROVAL_ENABLED=true`、其依赖的持久化检查点开关 `DOCQA_AI_CHECKPOINT_ENABLED=true`（两者缺一数据面会拒绝启动；
+  检查点使用 `DOCQA_AI_CHECKPOINT_DSN`，留空回退 `DOCQA_AI_PG_DSN`）、`DOCQA_AI_HIGH_RISK_TOOLS=<工具名或 mcp__* 前缀，逗号分隔>`，
+  以及 `DOCQA_APPROVAL_REQUIRES_DISTINCT_APPROVER=true`。审批人可指定为：① 租户 `ADMIN` 管理员账号；或
+  ② `DOCQA_APPROVAL_APPROVER_IDS` 中列出的 userId（逗号分隔，可为非管理员）。**前置条件与风险**：开启独立审批人模式后，
+  发起人不能批准自己触发的高风险操作；若部署只有一个用户且没有第二个管理员或被指定的审批人，高风险工具将一直等待审批而无法执行。
 
 ## 常见问题
 
@@ -248,6 +254,10 @@ Docker 多阶段 + GHCR / GitHub Actions 三端门禁 + 真库契约测试。
 - **长期记忆怎么查看/删除**：用户通过问答中的「记住：…」显式写入，管理员在 `/admin/memories` 查看与删除；
   数据面内部提供 `/internal/memories`（查看/删除，供 Java 侧调用）。写入前会过 PII 与提示注入审查，召回支持
   `DOCQA_AI_MEMORY_MIN_RELEVANCE` 相关度阈值。
+- **高风险操作一直处于等待审批**：检查数据面 `DOCQA_AI_TOOL_APPROVAL_ENABLED=true` 与 `DOCQA_AI_CHECKPOINT_ENABLED=true`
+  是否同时开启、目标工具是否在 `DOCQA_AI_HIGH_RISK_TOOLS` 内，以及网关 `DOCQA_APPROVAL_REQUIRES_DISTINCT_APPROVER=true`；
+  独立审批模式下发起人不能自批，需由另一名 `ADMIN` 账号或 `DOCQA_APPROVAL_APPROVER_IDS` 中的审批人在「审批」页处理。
+  若部署只有单一用户且无第二名管理员/指定审批人，需先补充审批人，否则高风险操作无法执行；批准后发起人以同一问题继续执行即可续跑。
 
 ## 文档
 
