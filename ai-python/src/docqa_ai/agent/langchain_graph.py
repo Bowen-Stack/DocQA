@@ -52,7 +52,9 @@ class LCQueryAnalyzer:
                 max_tokens=self._max_tokens,
                 tag="understand",
             )
-        except RagLLMError:
+        except RagLLMError as exc:
+            if exc.upstream_error_kind is not None:
+                raise
             self.fallbacks += 1
             return QueryAnalysis(sub_queries=(question,), needs_decomposition=False)
         try:
@@ -105,7 +107,9 @@ class LCQueryRewriter:
             if not isinstance(raw_queries, list):
                 raise RagLLMError("rewrite 输出缺 queries 字段")
             return tuple(" ".join(item.split()) for item in raw_queries if isinstance(item, str) and item.strip())[:2]
-        except RagLLMError:
+        except RagLLMError as exc:
+            if exc.upstream_error_kind is not None:
+                raise
             self.fallbacks += 1
             return ()
 
@@ -154,8 +158,12 @@ class LCAnswerer:
                 )
             except (RagLLMError, ValueError) as exc:
                 last_error = exc
+                if isinstance(exc, RagLLMError) and exc.upstream_error_kind is not None:
+                    raise
                 if attempt >= self._json_retry:
                     break
+        if isinstance(last_error, RagLLMError) and last_error.upstream_error_kind is not None:
+            raise last_error
         raise RagLLMError(f"作答输出解析失败: {last_error}")
 
 

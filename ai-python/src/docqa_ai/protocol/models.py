@@ -96,6 +96,9 @@ class Citation(StrictModel):
     chunk_index: int = Field(alias="chunkIndex", ge=0)
     score: float = Field(ge=0.0, le=1.0)
     snippet: str = Field(max_length=200)
+    # 可选：片段所在页码与位置描述；由检索元数据映射，供网关透传到前端。
+    page_no: int | None = Field(alias="pageNo", default=None, ge=1)
+    location: str | None = Field(default=None, max_length=200)
 
 
 WarningLevel = Literal["WARN", "STRONG"]
@@ -134,6 +137,8 @@ class AgentAskResponse(StrictModel):
     pending_approval: PendingApproval | None = Field(alias="pendingApproval", default=None)
     # 可选告警：引用片段中检测到疑似指令性内容时给出提示，不拒答；无告警时为空数组。
     content_warnings: list[ContentWarning] = Field(alias="contentWarnings", default_factory=list, max_length=10)
+    # 本次请求中重排服务消耗的 token 数（上游 usage）；离线/noop 为 0。
+    rerank_tokens: int = Field(alias="rerankTokens", default=0, ge=0)
 
 
 class FieldError(BaseModel):
@@ -155,6 +160,8 @@ class ProblemDetail(BaseModel):
     traceId: str | None = None
     errors: list[FieldError] = Field(default_factory=list)
     auditEvents: list[AuditEvent] = Field(default_factory=list)
+    # 数据面透传给网关的上游模型错误类别（AUTH_FAILED 等）；普通错误为 null。
+    upstreamErrorKind: str | None = None
 
     def as_dict(self) -> dict[str, object]:
         return self.model_dump(mode="json", by_alias=True)

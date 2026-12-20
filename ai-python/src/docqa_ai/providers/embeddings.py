@@ -8,6 +8,7 @@ from typing import Protocol
 import httpx
 
 from docqa_ai.pii import normalize
+from docqa_ai.providers.upstream import classify_model_error
 
 _WORD = re.compile(r"[a-z0-9]+")
 _CJK = re.compile(r"[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]")
@@ -29,7 +30,16 @@ class EmbeddingTimeout(EmbeddingError):
 
 
 class EmbeddingUnavailable(EmbeddingError):
-    pass
+    def __init__(
+        self,
+        message: str = "embedding provider unavailable",
+        *,
+        upstream_status: int | None = None,
+        upstream_error_kind: str | None = None,
+    ) -> None:
+        super().__init__(message)
+        self.upstream_status = upstream_status
+        self.upstream_error_kind = upstream_error_kind
 
 
 class EmbeddingProvider(Protocol):
@@ -129,7 +139,12 @@ class OpenAIEmbeddingProvider:
         except httpx.HTTPError as exc:
             raise EmbeddingUnavailable("embedding request failed") from exc
         if response.status_code >= 400:
-            raise EmbeddingUnavailable(f"embedding provider returned {response.status_code}")
+            kind = classify_model_error(response.status_code, response.text)
+            raise EmbeddingUnavailable(
+                f"embedding provider returned {response.status_code}",
+                upstream_status=response.status_code,
+                upstream_error_kind=kind,
+            )
         try:
             body = response.json()
             rows = sorted(body["data"], key=lambda row: row["index"])

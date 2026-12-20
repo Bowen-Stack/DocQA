@@ -137,6 +137,7 @@ def build_agent_response(
     model: str,
     settings: Settings,
     clock: Callable[[], datetime],
+    rerank_tokens: int = 0,
 ) -> AgentAskResponse:
     scopes = {scope.document_id for scope in request.document_scopes}
     block_map = {block.index: block for block in blocks}
@@ -160,6 +161,8 @@ def build_agent_response(
                     chunk_index=block.chunk_index,
                     score=block.score,
                     snippet=block.content[:200],
+                    page_no=block.page_no,
+                    location=block.location,
                 )
             )
             cited_blocks.append(block)
@@ -258,6 +261,7 @@ def build_agent_response(
         token_used=clamped_tokens,
         tool_calls_made=clamped_tools,
         rounds_used=clamped_rounds,
+        rerank_tokens=max(0, rerank_tokens),
         audit_events=collector.events(),
         finished_at=clock(),
     )

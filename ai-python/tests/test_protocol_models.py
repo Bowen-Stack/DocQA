@@ -162,6 +162,7 @@ def test_response_serializes_with_camel_case_and_audit_events() -> None:
         "refused",
         "pendingApproval",
         "contentWarnings",
+        "rerankTokens",
     }
     assert dumped["auditEvents"][0]["eventType"] == "AGENT_COMPLETED"
     assert dumped["citations"][0]["documentId"] == str(DOCUMENT_ID)
