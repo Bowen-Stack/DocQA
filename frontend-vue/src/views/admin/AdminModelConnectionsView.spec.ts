@@ -141,6 +141,35 @@ describe('AdminModelConnectionsView', () => {
     expect(view.html()).not.toContain(SECRET);
   });
 
+  it('rejects a public plain-http Base URL before any write leaves the browser', async () => {
+    const view = await mountView();
+    await byLabel(view, '新建连接')?.trigger('click');
+    await vi.waitFor(() => expect(useAdminModelConnectionsStore().presets).not.toBeNull());
+    await byLabel(view, '自定义 OpenAI 兼容端点')?.trigger('click');
+
+    const inputs = view.findAll('input');
+    const baseUrl = inputs.find((input) => input.attributes('maxlength') === '512');
+    await baseUrl?.setValue('http://api.example.com/v1');
+    for (const input of inputs) {
+      if (input.attributes('maxlength') === '64' && input.attributes('type') === 'text') {
+        await input.setValue(input.element === inputs[2]?.element ? 'test-model' : 'test-conn');
+      }
+      if (input.attributes('type') === 'password') {
+        await input.setValue(SECRET);
+      }
+    }
+    // 兜底：名称与模型仍为空时直接填第一个文本输入，保证命中的是策略校验而不是必填校验。
+    const textInputs = inputs.filter((input) => input.attributes('type') === 'text');
+    for (const input of textInputs) {
+      if (input.element.value.length === 0) {
+        await input.setValue('test-model');
+      }
+    }
+    await byLabel(view, '测试并连接')?.trigger('click');
+    expect(view.text()).toContain('HTTPS');
+    expect(callLog.adminOps.filter((entry) => entry.method !== 'GET')).toEqual([]);
+  });
+
   it('blocks an empty API Key before any write leaves the browser', async () => {
     const view = await mountView();
 

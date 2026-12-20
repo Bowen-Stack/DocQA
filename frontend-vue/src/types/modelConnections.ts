@@ -48,7 +48,10 @@ export type ModelProbeFailure =
   | 'NOT_OPENAI_COMPATIBLE'
   | 'EGRESS_BLOCKED'
   | 'CREDENTIAL_MISSING'
-  | 'CREDENTIAL_UNREADABLE';
+  | 'CREDENTIAL_UNREADABLE'
+  | 'INVALID_CREDENTIAL'
+  | 'INSUFFICIENT_QUOTA'
+  | 'MODEL_NOT_FOUND';
 
 export const MODEL_PROBE_FAILURES: readonly ModelProbeFailure[] = [
   'HTTP_4XX',
@@ -59,6 +62,9 @@ export const MODEL_PROBE_FAILURES: readonly ModelProbeFailure[] = [
   'EGRESS_BLOCKED',
   'CREDENTIAL_MISSING',
   'CREDENTIAL_UNREADABLE',
+  'INVALID_CREDENTIAL',
+  'INSUFFICIENT_QUOTA',
+  'MODEL_NOT_FOUND',
 ];
 
 /** `ModelConnection.probeStatus` 的内联枚举：`UNKNOWN` 是「从未探测」，不是「探测失败」。 */

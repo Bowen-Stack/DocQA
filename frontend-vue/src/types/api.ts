@@ -33,6 +33,11 @@ export interface RegisterRequest {
   inviteCode?: string;
 }
 
+/** 契约 `DeleteAccountRequest`：注销账号需要再次提供当前口令。 */
+export interface DeleteAccountRequest {
+  currentPassword: string;
+}
+
 /** 契约 `RegistrationMode`：当前部署的注册模式。 */
 export type RegistrationMode = 'closed' | 'invite' | 'open';
 

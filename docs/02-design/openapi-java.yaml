@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: DocQA Java API
-  version: 3.1.0
+  version: 3.2.0
   description: |
     本文件是 Java 对外核心业务接口契约，覆盖 5 个核心业务接口，
     并在实现时补充 Auth 支撑接口与会话创建接口；1.2.0 与 1.3.0 为 `frontend-vue` 补充四个只读列表接口。
@@ -72,6 +72,16 @@ info:
     既有部署默认行为不变。新增错误码 `USR-INVITE-001`（400），邀请码无效、过期、吊销、用完或
     不属于允许注册的租户一律返回同一错误，避免泄露超出必要的信息。邀请码明文只在生成响应中
     出现一次，列表只返回打码前缀；生成与吊销沿用管理面「不声明 Idempotency-Key」的裁决。
+    3.2.0 是**用户数据删除与模型探测细分**（向后兼容的次版本）：新增
+    `DELETE /api/v1/conversations/{conversationId}`（删除会话及其消息）、
+    `DELETE /api/v1/conversations/{conversationId}/messages/{messageId}`（删除单条问答记录）
+    与 `DELETE /api/v1/auth/account`（凭当前口令注销账号并清除会话）。三个写操作都要求
+    `Idempotency-Key`，成功后返回 204 且无响应体；会话/消息不存在或不属于当前用户统一返回 404
+    `AGT-NOT_FOUND-001`。`ModelProbeFailure` 追加 `INVALID_CREDENTIAL`（密钥无效）、
+    `INSUFFICIENT_QUOTA`（余额或额度不足）与 `MODEL_NOT_FOUND`（模型不存在）三个取值，
+    让连接测试结果可以区分「可以连接 / 密钥无效 / 余额或额度不足 / 模型不存在」；
+    既有取值与结构不变。后端尚未上线新操作时网关返回 404 `COM-NOT_FOUND-001`，
+    前端据此隐藏或提示不可用。
 
     - 2.1.0 新增的五个写操作全部要求 `Idempotency-Key`，`operation` 取值分别为
       `DOCUMENT_RENAME`、`DOCUMENT_TAG_UPDATE`、`DOCUMENT_DELETE`、`DOCUMENT_RETRY`、`DOCUMENT_REINDEX`；
@@ -3024,6 +3034,95 @@ paths:
         '503':
           $ref: '#/components/responses/ServiceUnavailable'
 
+  /api/v1/auth/account:
+    delete:
+      tags:
+        - Auth
+      operationId: deleteAccount
+      summary: 注销当前账号
+      description: |
+        校验当前口令后注销 JWT `sub` 对应的账号：吊销该用户全部刷新令牌家族并推进访问令牌
+        吊销水位，删除或匿名化该用户的会话、消息、文档与个人记忆，随后下发过期刷新 Cookie。
+        当前口令缺失或错误统一返回 401 `USR-AUTH-001` 并计入登录失败限流；响应不含任何令牌，
+        客户端成功后必须清空本地会话并回到登录页。
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeleteAccountRequest'
+            examples:
+              confirm:
+                value:
+                  currentPassword: correct-horse-9
+      responses:
+        '204':
+          description: 账号已注销（无响应体）
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/AccountDisabled'
+        '429':
+          $ref: '#/components/responses/LoginRateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /api/v1/conversations/{conversationId}:
+    delete:
+      tags:
+        - Conversations
+      operationId: deleteConversation
+      summary: 删除会话及其消息
+      description: |
+        删除归属当前用户的会话及其全部消息，并清理相关问答缓存。会话不存在或不属于当前用户
+        统一返回 404 `AGT-NOT_FOUND-001`，不泄露资源是否存在。正在进行中的问答返回 409
+        `AGT-CONFLICT-001`，客户端应等待或停止生成后再删除。成功后返回 204 且无响应体。
+      parameters:
+        - $ref: '#/components/parameters/ConversationId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '204':
+          description: 会话已删除（无响应体）
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/ConversationNotFound'
+        '409':
+          $ref: '#/components/responses/AgentConflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /api/v1/conversations/{conversationId}/messages/{messageId}:
+    delete:
+      tags:
+        - Conversations
+      operationId: deleteConversationMessage
+      summary: 删除单条问答记录
+      description: |
+        删除归属当前用户的会话内一条消息（用户问题或助手回答）。会话或消息不存在、不属于当前用户
+        统一返回 404 `AGT-NOT_FOUND-001`。删除立即生效，后续历史查询不再返回该条记录。
+      parameters:
+        - $ref: '#/components/parameters/ConversationId'
+        - $ref: '#/components/parameters/MessageId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '204':
+          description: 消息已删除（无响应体）
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/ConversationNotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
 components:
   securitySchemes:
     bearerAuth:
@@ -3087,6 +3186,15 @@ components:
         type: string
         format: uuid
       example: 0192f3a4-8c3d-7e21-8f90-abcdef123456
+    MessageId:
+      name: messageId
+      in: path
+      required: true
+      description: 会话内消息 ID；必须属于路径中的会话与当前用户，否则统一返回 404。
+      schema:
+        type: string
+        format: uuid
+      example: 0192f3a4-b7c1-7d55-9a02-1234567890ab
     PageLimit:
       name: limit
       in: query
@@ -3783,6 +3891,20 @@ components:
           description: 新口令，必须满足与注册相同的 `RegisterRequest.password` 策略。
           example: new-battery-11
 
+    DeleteAccountRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - currentPassword
+      properties:
+        currentPassword:
+          type: string
+          format: password
+          writeOnly: true
+          minLength: 1
+          maxLength: 72
+          description: 当前口令，用于二次确认。缺失或不正确统一返回 401 并计入登录失败限流。
+
     UserRolesUpdateRequest:
       type: object
       additionalProperties: false
@@ -4331,6 +4453,16 @@ components:
           type: string
           maxLength: 255
           description: 可选展示文件名；不属于跨语言协议必带字段。
+        pageNo:
+          type: integer
+          minimum: 1
+          nullable: true
+          description: 可选：片段所在页码（PDF/PPTX 为页序号）；后端提供时前端显示并用于引用定位。
+        location:
+          type: string
+          maxLength: 200
+          nullable: true
+          description: 可选：片段所在位置的可读描述（如章节、幻灯片标题）；后端未提供时省略。
 
     PendingApproval:
       type: object
@@ -4476,6 +4608,20 @@ components:
           description: |
             可选告警：引用的检索片段中检测到疑似指令性内容时给出提示，不直接拒答；
             无告警时为空数组，旧客户端忽略该字段即可。流式响应随 `done` 帧的 data 一并返回。
+        model:
+          type: string
+          maxLength: 64
+          nullable: true
+          description: 可选：本次回答实际使用的模型名；后端未提供时省略或为 null。
+        modelMode:
+          type: string
+          nullable: true
+          enum:
+            - offline
+            - real
+          description: |
+            可选：本次回答运行在离线占位模式（offline）还是真实模型（real）；
+            后端未提供时省略，前端仅在字段存在时显示模式。
 
     AskEnvelope:
       allOf:
@@ -5709,7 +5855,9 @@ components:
       description: |
         探测失败原因。与 HTTP 状态码无关——探测失败仍返回 200，由本枚举表达结论。
         `CREDENTIAL_UNREADABLE` 表示密文解不开（主密钥轮换后旧密钥未保留、或行被搬动过），
-        处置是重新录入 Key，而不是重试。
+        处置是重新录入 Key，而不是重试。`INVALID_CREDENTIAL` 表示端点明确拒绝密钥（401/403），
+        `INSUFFICIENT_QUOTA` 表示余额或额度不足（402/429 或对端明确报余额不足），
+        `MODEL_NOT_FOUND` 表示端点可达但不存在请求的模型（404 或模型列表不含目标模型）。
       enum:
         - HTTP_4XX
         - HTTP_5XX
@@ -5719,6 +5867,9 @@ components:
         - EGRESS_BLOCKED
         - CREDENTIAL_MISSING
         - CREDENTIAL_UNREADABLE
+        - INVALID_CREDENTIAL
+        - INSUFFICIENT_QUOTA
+        - MODEL_NOT_FOUND
 
     ModelProbeData:
       type: object

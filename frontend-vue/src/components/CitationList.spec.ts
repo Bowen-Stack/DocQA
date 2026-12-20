@@ -17,7 +17,7 @@ function mountList(
       stubs: {
         RouterLink: {
           props: ['to'],
-          template: '<a :href="`/documents?documentId=${to.query.documentId}`"><slot /></a>',
+          template: '<a :href="`/documents?documentId=${to.query.documentId}&chunkIndex=${to.query.chunkIndex}`"><slot /></a>',
         },
       },
     },
@@ -111,9 +111,20 @@ describe('CitationList', () => {
 
     const frames = wrapper.findAll('.citations__frame');
     expect(frames).toHaveLength(2);
-    expect(frames[0]?.attributes('href')).toBe(`/documents?documentId=${KNOWN_ID}`);
-    expect(frames[1]?.attributes('href')).toBe(`/documents?documentId=${UNKNOWN_ID}`);
+    expect(frames[0]?.attributes('href')).toBe(`/documents?documentId=${KNOWN_ID}&chunkIndex=3`);
+    expect(frames[1]?.attributes('href')).toBe(`/documents?documentId=${UNKNOWN_ID}&chunkIndex=0`);
     expect(frames[0]?.text()).toContain('FRAME 01');
+  });
+
+  it('shows page or location when the backend provides it and carries it into the deep link', () => {
+    const wrapper = mountList([
+      { documentId: KNOWN_ID, chunkIndex: 2, score: 0.8, snippet: '片段', pageNo: 7 },
+      { documentId: KNOWN_ID, chunkIndex: 3, score: 0.8, snippet: '片段', location: '第三章第二节' },
+    ]);
+
+    const frames = wrapper.findAll('.citations__frame');
+    expect(frames[0]?.text()).toContain('第 7 页');
+    expect(frames[1]?.text()).toContain('位置：第三章第二节');
   });
 
   it('highlights only the flagged citations and exposes categories and explanation on expand', () => {

@@ -154,7 +154,7 @@ async function openStream(request: SseRequest, retried = false): Promise<Respons
     if (isAbort(error, request.signal)) {
       throw error;
     }
-    throw new ApiError(0, NETWORK_ERROR_CODE, '无法连接服务，请检查网络。', null);
+    throw new ApiError(0, NETWORK_ERROR_CODE, '无法连接服务：请检查网络连接，或确认服务地址与跨域（CORS）配置。', null);
   }
 
   if (response.status === 401) {

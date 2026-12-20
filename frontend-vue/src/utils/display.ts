@@ -117,6 +117,9 @@ export const IDENTITY_TOKEN_TTL_NOTE = '剩余有效期是本次读取时的快�
  */
 export const PASSWORD_CHANGED_NOTICE = '口令已修改，此前的登录凭据已全部失效，请用新口令重新登录。';
 
+/** 注销账号成功后落到登录页的提示。 */
+export const ACCOUNT_DELETED_NOTICE = '账号已注销，全部登录凭据已失效。';
+
 /**
  * 审计 `payload` 的「展示」标签表。键集镜像两处服务端写入白名单——
  * `audit-service` 的 `AuditPayloadSanitizer.ALLOWED_KEYS` 与 Python 的 `governance/audit.ALLOWED_PAYLOAD_KEYS`，

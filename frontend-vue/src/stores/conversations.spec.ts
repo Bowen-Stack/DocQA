@@ -195,6 +195,7 @@ describe('conversations store', () => {
   it('reuses the ask key across a manual retry and releases it once the answer lands', async () => {
     await openSession(conversations);
     await conversations.loadPickerFirst();
+    conversations.clearSelection();
     conversations.toggleDocument(INDEXED_ID);
     conversations.updateQuestion('请解释梯度下降。');
     askSuccessOnce();
@@ -216,6 +217,7 @@ describe('conversations store', () => {
   it('mints a fresh key when the question text changes after a failure', async () => {
     await openSession(conversations);
     await conversations.loadPickerFirst();
+    conversations.clearSelection();
     conversations.toggleDocument(INDEXED_ID);
     conversations.updateQuestion('第一版问题');
     askFailure(409, 'AGT-CONFLICT-001', '该会话正在处理另一个问题，请稍后重试。');
@@ -231,6 +233,7 @@ describe('conversations store', () => {
   it('appends the pair locally with the envelope trace and keeps the governance fields on the answer', async () => {
     await openSession(conversations);
     await conversations.loadPickerFirst();
+    conversations.clearSelection();
     conversations.toggleDocument(INDEXED_ID);
     conversations.updateQuestion('请解释梯度下降。');
 
@@ -266,6 +269,7 @@ describe('conversations store', () => {
     await conversations.loadListMore();
     await openSession(conversations);
     await conversations.loadPickerFirst();
+    conversations.clearSelection();
     conversations.toggleDocument(INDEXED_ID);
     conversations.updateQuestion('请解释梯度下降。');
 
@@ -278,6 +282,7 @@ describe('conversations store', () => {
   it('writes nothing locally and keeps the draft when the answer is rejected', async () => {
     await openSession(conversations);
     await conversations.loadPickerFirst();
+    conversations.clearSelection();
     conversations.toggleDocument(INDEXED_ID);
     conversations.updateQuestion('请解释梯度下降。');
     askFailure(504, 'AGT-UPSTREAM-002', 'AI 服务响应超时，请稍后重试。');
@@ -293,6 +298,7 @@ describe('conversations store', () => {
   it('surfaces the server-suggested wait without inventing one', async () => {
     await openSession(conversations);
     await conversations.loadPickerFirst();
+    conversations.clearSelection();
     conversations.toggleDocument(INDEXED_ID);
     conversations.updateQuestion('请解释梯度下降。');
     askFailure(429, 'COM-RATE_LIMIT-001', '请求过于频繁，请稍后重试。', { 'Retry-After': '30' });
@@ -304,6 +310,7 @@ describe('conversations store', () => {
 
   it('refuses locally when nothing is selected or the conversation is missing', async () => {
     await conversations.loadPickerFirst();
+    conversations.clearSelection();
     conversations.updateQuestion('请解释梯度下降。');
     await conversations.submitQuestion();
 
@@ -344,6 +351,8 @@ describe('conversations store', () => {
       ),
     );
     await conversations.loadPickerFirst();
+    expect(conversations.selected).toHaveLength(20);
+    conversations.clearSelection();
 
     for (const id of [firstId, ...restIds]) {
       conversations.toggleDocument(id);
@@ -359,6 +368,7 @@ describe('conversations store', () => {
   it('drops the pending key when another conversation is opened', async () => {
     await openSession(conversations);
     await conversations.loadPickerFirst();
+    conversations.clearSelection();
     conversations.toggleDocument(INDEXED_ID);
     conversations.updateQuestion('请解释梯度下降。');
     askFailure(503, 'AGT-UPSTREAM-001', 'AI 能力暂不可用，请稍后重试。');
@@ -446,6 +456,7 @@ describe('conversations store', () => {
     );
     await openSession(conversations);
     await conversations.loadPickerFirst();
+    conversations.clearSelection();
     conversations.toggleDocument(INDEXED_ID);
     conversations.updateQuestion('请解释梯度下降。');
 
@@ -488,6 +499,7 @@ describe('conversations store', () => {
     );
     await openSession(conversations);
     await conversations.loadPickerFirst();
+    conversations.clearSelection();
     conversations.toggleDocument(INDEXED_ID);
     conversations.updateQuestion('请解释梯度下降。');
 
@@ -514,6 +526,7 @@ describe('conversations store', () => {
     const calls = stubFetch(() => notAStreamResponse());
     await openSession(conversations);
     await conversations.loadPickerFirst();
+    conversations.clearSelection();
     conversations.toggleDocument(INDEXED_ID);
     conversations.updateQuestion('请解释梯度下降。');
 
@@ -537,6 +550,7 @@ describe('conversations store', () => {
     );
     await openSession(conversations);
     await conversations.loadPickerFirst();
+    conversations.clearSelection();
     conversations.toggleDocument(INDEXED_ID);
     conversations.updateQuestion('请解释梯度下降。');
 
@@ -567,6 +581,7 @@ describe('conversations store', () => {
     );
     await openSession(conversations);
     await conversations.loadPickerFirst();
+    conversations.clearSelection();
     conversations.toggleDocument(INDEXED_ID);
     conversations.updateQuestion('请解释梯度下降。');
 
@@ -589,6 +604,7 @@ describe('conversations store', () => {
     stubFetch((call) => sseOpenResponse([sseFrame('meta', askStreamMeta({ messageId: askData().messageId }))], call.signal));
     await openSession(conversations);
     await conversations.loadPickerFirst();
+    conversations.clearSelection();
     conversations.toggleDocument(INDEXED_ID);
     conversations.updateQuestion('请解释梯度下降。');
 
@@ -617,6 +633,7 @@ describe('approval resume (human-in-the-loop)', () => {
     const conversations = useConversationsStore();
     await openSession(conversations);
     await conversations.loadPickerFirst();
+    conversations.clearSelection();
     conversations.toggleDocument(INDEXED_ID);
     conversations.updateQuestion('请解释梯度下降。');
     server.use(

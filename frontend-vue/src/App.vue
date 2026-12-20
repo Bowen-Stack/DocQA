@@ -4,6 +4,7 @@ import { useRouter } from 'vue-router';
 import BaseButton from './components/ui/BaseButton.vue';
 import AppAlert from './components/ui/AppAlert.vue';
 import { useAuthStore } from './stores/auth';
+import { clearGlobalError, globalError } from './utils/globalError';
 import { isThemePreference, readThemePreference, saveThemePreference, type ThemePreference } from './theme';
 
 type NavItem = {
@@ -143,6 +144,23 @@ async function onSignOut(): Promise<void> {
       :detail="auth.logoutError"
       data-testid="logout-error"
     />
+    <div
+      v-if="globalError.detail !== null"
+      class="app-global-error"
+      data-testid="global-error"
+    >
+      <AppAlert
+        :detail="globalError.detail"
+        :code="globalError.code"
+        :trace-id="globalError.traceId"
+      />
+      <BaseButton
+        variant="link"
+        @click="clearGlobalError"
+      >
+        关闭错误提示
+      </BaseButton>
+    </div>
 
     <nav
       v-if="isAuthenticated"

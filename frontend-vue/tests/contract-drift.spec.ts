@@ -433,6 +433,7 @@ const MIRRORED_OBJECTS: { schema: string; file: string; iface: string }[] = [
   { schema: 'ProblemDetail', file: TYPES.api, iface: 'ProblemDetail' },
   { schema: 'LoginRequest', file: TYPES.api, iface: 'LoginRequest' },
   { schema: 'RegisterRequest', file: TYPES.api, iface: 'RegisterRequest' },
+  { schema: 'DeleteAccountRequest', file: TYPES.api, iface: 'DeleteAccountRequest' },
   { schema: 'LoginData', file: TYPES.api, iface: 'LoginData' },
   { schema: 'CurrentUserData', file: TYPES.api, iface: 'CurrentUserData' },
   { schema: 'UploadInitRequest', file: TYPES.documents, iface: 'UploadInitRequest' },
@@ -638,6 +639,8 @@ const MIRRORED_CONSTRAINTS: { schema: string; field: string; keyword: string; fi
   { schema: 'ChangePasswordRequest', field: 'currentPassword', keyword: 'maxLength', file: TYPES.users, constName: 'CURRENT_PASSWORD_MAX_LENGTH' },
   { schema: 'ChangePasswordRequest', field: 'newPassword', keyword: 'minLength', file: TYPES.api, constName: 'PASSWORD_MIN_LENGTH' },
   { schema: 'ChangePasswordRequest', field: 'newPassword', keyword: 'maxLength', file: TYPES.api, constName: 'PASSWORD_MAX_LENGTH' },
+  { schema: 'DeleteAccountRequest', field: 'currentPassword', keyword: 'minLength', file: TYPES.users, constName: 'CURRENT_PASSWORD_MIN_LENGTH' },
+  { schema: 'DeleteAccountRequest', field: 'currentPassword', keyword: 'maxLength', file: TYPES.users, constName: 'CURRENT_PASSWORD_MAX_LENGTH' },
   { schema: 'UserListData', field: 'items', keyword: 'maxItems', file: TYPES.users, constName: 'USER_LIST_LIMIT_MAX' },
   { schema: 'RegisterRequest', field: 'inviteCode', keyword: 'maxLength', file: TYPES.api, constName: 'INVITE_CODE_MAX_LENGTH' },
   { schema: 'InviteCodeCreatedData', field: 'code', keyword: 'maxLength', file: TYPES.api, constName: 'INVITE_CODE_MAX_LENGTH' },
@@ -854,8 +857,8 @@ describe('契约 ↔ 前端类型对账', () => {
 
     expect(unaccounted, `契约新增/改名的 schema 未经裁决：${unaccounted.join(', ')}`).toEqual([]);
     expect(stale, `前端镜像表里的 schema 在契约中已不存在：${stale.join(', ')}`).toEqual([]);
-    // 契约 v3.1.0 的 105 个 schema（3.0.0 的 93 个 + 邀请码注册 11 个 + 文档内容告警 ContentWarning 1 个）。契约一旦增删，这一条先红，逼着来做一次裁决。
-    expect(SCHEMA_NAMES).toHaveLength(105);
+    // 契约 v3.2.0 的 106 个 schema（3.1.0 的 105 个 + 注销账号 DeleteAccountRequest 1 个）。契约一旦增删，这一条先红，逼着来做一次裁决。
+    expect(SCHEMA_NAMES).toHaveLength(106);
   });
 
   it('mirrors every object schema field-for-field', () => {

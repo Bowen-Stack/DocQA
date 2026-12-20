@@ -84,6 +84,21 @@ function displayName(citation: Citation): string {
 function anchorId(index: number): string | undefined {
   return props.idPrefix === '' ? undefined : `${props.idPrefix}-citation-${index}`;
 }
+
+/** 引用深链带上片段定位信息；后端未提供页码/位置时只带 documentId 与 chunkIndex。 */
+function citationTarget(citation: Citation) {
+  const query: Record<string, string> = {
+    documentId: citation.documentId,
+    chunkIndex: String(citation.chunkIndex),
+  };
+  if (citation.pageNo !== undefined && citation.pageNo !== null) {
+    query.pageNo = String(citation.pageNo);
+  }
+  if (citation.location !== undefined && citation.location !== null && citation.location.length > 0) {
+    query.location = citation.location;
+  }
+  return { name: 'documents', query };
+}
 </script>
 
 <template>
@@ -108,7 +123,7 @@ function anchorId(index: number): string | undefined {
             'citations__frame--flagged': warningFor(index + 1) !== undefined,
             'citations__frame--strong': warningFor(index + 1)?.level === 'STRONG',
           }"
-          :to="{ name: 'documents', query: { documentId: citation.documentId } }"
+          :to="citationTarget(citation)"
         >
           <span class="citations__no">FRAME {{ String(index + 1).padStart(2, '0') }}</span>
           <p class="citations__snippet">
@@ -116,6 +131,8 @@ function anchorId(index: number): string | undefined {
           </p>
           <p class="citations__head">
             <span class="citations__name">{{ displayName(citation) }}</span>
+            <span v-if="citation.pageNo !== undefined && citation.pageNo !== null">第 {{ citation.pageNo }} 页</span>
+            <span v-else-if="citation.location">位置：{{ citation.location }}</span>
             <span>分块 {{ citation.chunkIndex }}</span>
             <!-- score 为 0 是「向量通道没匹配上」，不是「相关度 0%」。 -->
             <span v-if="citation.score === 0">{{ CITATION_LEXICAL_ONLY_LABEL }}</span>
