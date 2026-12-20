@@ -208,6 +208,12 @@ public enum ErrorCode {
             "agent-protocol",
             "Agent protocol violation",
             "AI 服务返回了不符合治理契约的结果，请联系管理员并提供 traceId。"),
+    AGT_APPROVAL_001(
+            "AGT-APPROVAL-001",
+            HttpStatus.FORBIDDEN,
+            "approval-required",
+            "Separate approval required",
+            "高风险工具需要由管理员或被授权的审批人批准。"),
     AGT_MODEL_001(
             "AGT-MODEL-001",
             HttpStatus.SERVICE_UNAVAILABLE,

@@ -16,6 +16,7 @@ import static org.mockito.Mockito.when;
 
 import com.docqa.agentgateway.config.ModelConnectionProperties;
 import com.docqa.agentgateway.dto.CreateModelConnectionRequest;
+import com.docqa.agentgateway.dto.CredentialRotationData;
 import com.docqa.agentgateway.dto.ModelConnection;
 import com.docqa.agentgateway.dto.ModelProbeData;
 import com.docqa.agentgateway.dto.ModelProbeFailure;
@@ -308,6 +309,65 @@ class ModelConnectionServiceTest {
                 new CreateModelConnectionRequest("DeepSeek", null, BASE_URL, "deepseek-chat", null)))
                 .isInstanceOf(IllegalStateException.class);
         verify(publisher, never()).publish(any(), any());
+    }
+
+    @Test
+    void reencryptCredentialsMovesOldKeyCiphertextToTheCurrentKey() {
+        String oldKey = base64Of(sha256("old-master-key"));
+        String newKey = base64Of(sha256("new-master-key"));
+        CredentialCipher oldCipher = new CredentialCipher(oldKey, List.of());
+        byte[] oldSealed = oldCipher.seal(SECRET.getBytes(StandardCharsets.UTF_8),
+                CredentialCipher.aad(CONNECTION_ID, TENANT_ID));
+        ModelConnectionRow oldRow = new ModelConnectionRow(
+                CONNECTION_ID, TENANT_ID, "DeepSeek", "deepseek", BASE_URL, "deepseek-chat",
+                true, false, oldSealed, oldCipher.keyId(), "UNKNOWN", null, NOW, NOW, ADMIN_ID);
+        when(repository.findAll(TENANT_ID)).thenReturn(List.of(oldRow));
+        properties.setMasterKey(newKey);
+        properties.setPreviousKeys(List.of(oldKey));
+
+        CredentialRotationData result = service.reencryptCredentials(TENANT_ID, ADMIN_ID);
+
+        assertThat(result.scanned()).isEqualTo(1);
+        assertThat(result.reencrypted()).isEqualTo(1);
+        assertThat(result.alreadyCurrent()).isZero();
+        ArgumentCaptor<byte[]> sealed = ArgumentCaptor.forClass(byte[].class);
+        ArgumentCaptor<String> keyId = ArgumentCaptor.forClass(String.class);
+        verify(repository).updateCredential(eq(TENANT_ID), eq(CONNECTION_ID), sealed.capture(), keyId.capture(),
+                eq(ADMIN_ID), eq(NOW));
+        CredentialCipher newCipher = new CredentialCipher(newKey, List.of());
+        assertThat(keyId.getValue()).isEqualTo(newCipher.keyId());
+        assertThat(new String(newCipher.open(sealed.getValue(),
+                CredentialCipher.aad(CONNECTION_ID, TENANT_ID), keyId.getValue()), StandardCharsets.UTF_8))
+                .isEqualTo(SECRET);
+        verify(publisher).publish(eq(TENANT_ID), any());
+        verify(qaCacheService).evictTenant(TENANT_ID);
+    }
+
+    @Test
+    void reencryptCredentialsSkipsRowsAlreadyOnTheCurrentKey() {
+        CredentialCipher cipher = new CredentialCipher(MASTER_KEY, List.of());
+        byte[] sealed = cipher.seal(SECRET.getBytes(StandardCharsets.UTF_8),
+                CredentialCipher.aad(CONNECTION_ID, TENANT_ID));
+        when(repository.findAll(TENANT_ID)).thenReturn(List.of(rowWithCredential(sealed, cipher.keyId())));
+
+        CredentialRotationData result = service.reencryptCredentials(TENANT_ID, ADMIN_ID);
+
+        assertThat(result.scanned()).isEqualTo(1);
+        assertThat(result.reencrypted()).isZero();
+        assertThat(result.alreadyCurrent()).isEqualTo(1);
+        verify(repository, never()).updateCredential(any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void reencryptCredentialsRefusesWhenAnyOldCiphertextIsUnreadable() {
+        byte[] sealed = new CredentialCipher(MASTER_KEY, List.of())
+                .seal(SECRET.getBytes(StandardCharsets.UTF_8), CredentialCipher.aad(CONNECTION_ID, TENANT_ID));
+        when(repository.findAll(TENANT_ID)).thenReturn(List.of(rowWithCredential(sealed, "ffffffffffff")));
+
+        assertThatThrownBy(() -> service.reencryptCredentials(TENANT_ID, ADMIN_ID))
+                .isInstanceOfSatisfying(BusinessException.class, ex ->
+                        assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.COM_INTERNAL_001));
+        verify(repository, never()).updateCredential(any(), any(), any(), any(), any(), any());
     }
 
     @Test

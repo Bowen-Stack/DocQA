@@ -29,6 +29,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
 public abstract class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     public static final String USER_ID_ATTRIBUTE = "docqa.userId";
+    public static final String ROLES_ATTRIBUTE = "docqa.roles";
 
     /** 业务 API 的统一前缀；{@code /actuator/**} 等非 API 路径不在此门禁之内。 */
     private static final String API_PATH_PREFIX = "/api/v1/";
@@ -75,6 +76,7 @@ public abstract class JwtAuthenticationFilter extends OncePerRequestFilter {
                 return;
             }
             request.setAttribute(USER_ID_ATTRIBUTE, user.userId());
+            request.setAttribute(ROLES_ATTRIBUTE, user.roles());
             request.setAttribute(TenantContext.REQUEST_ATTRIBUTE, user.tenantId());
             TenantContext.set(user.tenantId());
             try {

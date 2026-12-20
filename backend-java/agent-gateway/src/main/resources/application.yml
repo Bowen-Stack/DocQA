@@ -95,6 +95,9 @@ docqa:
     default-daily-token-limit: 500000
     quota-reservation-tokens: 2000
     auxiliary-tokens-counted: true
+    # 高风险工具审批：默认保持兼容；设为 true 后必须由 ADMIN 或 approver-user-ids 独立批准
+    approval-requires-distinct-approver: ${DOCQA_APPROVAL_REQUIRES_DISTINCT_APPROVER:false}
+    approver-user-ids: ${DOCQA_APPROVAL_APPROVER_IDS:}
   python:
     base-url: ${DOCQA_PYTHON_BASE_URL:http://127.0.0.1:8000}
     connect-timeout: 2s

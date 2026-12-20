@@ -113,6 +113,8 @@ class AskServiceStreamTest {
     private AuditEventValidator auditEventValidator;
     @Mock
     private TransactionRunner transactionRunner;
+    @Mock
+    private ToolApprovalService toolApprovalService;
 
     private final ObjectMapper objectMapper = new ObjectMapper().findAndRegisterModules();
     private final AgentProperties agentProperties = new AgentProperties();
@@ -155,7 +157,8 @@ class AskServiceStreamTest {
                 agentProperties,
                 pythonProperties,
                 sseKeepAliveScheduler,
-                new BusinessMetrics(new SimpleMeterRegistry()));
+                new BusinessMetrics(new SimpleMeterRegistry()),
+                toolApprovalService);
 
         lenient().when(piiMasker.mask(anyString()))
                 .thenAnswer(invocation -> new PiiMaskingResult(invocation.getArgument(0), List.of(), 0));

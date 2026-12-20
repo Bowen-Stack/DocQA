@@ -2,6 +2,7 @@ package com.docqa.agentgateway.service;
 
 import com.docqa.agentgateway.config.ModelConnectionProperties;
 import com.docqa.agentgateway.dto.CreateModelConnectionRequest;
+import com.docqa.agentgateway.dto.CredentialRotationData;
 import com.docqa.agentgateway.dto.ModelConnection;
 import com.docqa.agentgateway.dto.ModelConnectionListData;
 import com.docqa.agentgateway.dto.ModelProbeData;
@@ -46,6 +47,7 @@ public class ModelConnectionService {
     public static final String EVENT_DEACTIVATED = "ADMIN_AI_MODEL_CONNECTION_DEACTIVATED";
     public static final String EVENT_DELETED = "ADMIN_AI_MODEL_CONNECTION_DELETED";
     public static final String EVENT_PROBED = "ADMIN_AI_MODEL_CONNECTION_PROBED";
+    public static final String EVENT_CREDENTIALS_REENCRYPTED = "ADMIN_AI_MODEL_CONNECTION_CREDENTIALS_REENCRYPTED";
 
     /** 每租户连接数上限：管理面是小集合，封顶让列表查询天然有界，也让误操作不会堆出上千条。 */
     static final int MAX_CONNECTIONS_PER_TENANT = 20;
@@ -216,6 +218,60 @@ public class ModelConnectionService {
                 tenantId, connectionId, adminId, traceId);
     }
 
+    /**
+     * 主密钥轮换后的凭据重加密：用当前主密钥重新封装本租户所有仍用旧密钥封装的密文，
+     * 完成后旧密钥即可从 {@code DOCQA_CRED_MASTER_KEY_PREVIOUS} 中移除并停用。
+     * 只要有一条凭据无法用当前密钥环解开就整体拒绝，不做半吊子轮换。
+     */
+    public CredentialRotationData reencryptCredentials(UUID tenantId, UUID adminId) {
+        CredentialCipher credentialCipher = cipher();
+        List<ModelConnectionRow> rows = repository.findAll(tenantId);
+        int scanned = 0;
+        int alreadyCurrent = 0;
+        List<ReencryptedCredential> updates = new java.util.ArrayList<>();
+        for (ModelConnectionRow row : rows) {
+            if (!row.hasCredential()) {
+                continue;
+            }
+            scanned++;
+            if (credentialCipher.keyId().equals(row.credentialKeyId())) {
+                alreadyCurrent++;
+                continue;
+            }
+            byte[] plaintext;
+            try {
+                plaintext = credentialCipher.open(
+                        row.credential(), CredentialCipher.aad(row.id(), tenantId), row.credentialKeyId());
+            } catch (RuntimeException ex) {
+                LOGGER.warn("Model connection credential cannot be opened for rotation: tenantId={}, connectionId={}, "
+                        + "keyId={}", tenantId, row.id(), row.credentialKeyId());
+                throw new BusinessException(
+                        ErrorCode.COM_INTERNAL_001,
+                        "有凭据无法用当前密钥环解密，请确认旧主密钥仍在 DOCQA_CRED_MASTER_KEY_PREVIOUS 中，再重试轮换。");
+            }
+            byte[] sealed = credentialCipher.seal(plaintext, CredentialCipher.aad(row.id(), tenantId));
+            updates.add(new ReencryptedCredential(row, sealed));
+        }
+        if (!updates.isEmpty()) {
+            Instant now = clock.instant();
+            String traceId = TraceIdContext.currentOrCreate();
+            transactionRunner.execute(() -> {
+                for (ReencryptedCredential update : updates) {
+                    repository.updateCredential(
+                            tenantId, update.row().id(), update.sealed(),
+                            credentialCipher.keyId(), adminId, now);
+                }
+                audit(tenantId, adminId, traceId, EVENT_CREDENTIALS_REENCRYPTED, "credential-rotation", now);
+            });
+            syncActive(tenantId);
+            qaCacheService.evictTenant(tenantId);
+        }
+        LOGGER.info("Model connection credentials reencrypted: tenantId={}, scanned={}, reencrypted={}, "
+                        + "alreadyCurrent={}, adminId={}",
+                tenantId, scanned, updates.size(), alreadyCurrent, adminId);
+        return new CredentialRotationData(scanned, updates.size(), alreadyCurrent);
+    }
+
     /** 启动期重发布：把每个租户的生效连接重新写进 Redis，并清掉残留键。 */
     public void republishActiveConnections() {
         publisher.republishAll(repository.findAllActive());
@@ -287,6 +343,9 @@ public class ModelConnectionService {
                     ErrorCode.COM_INTERNAL_001,
                     "凭据主密钥格式非法：DOCQA_CRED_MASTER_KEY 必须是 base64 编码的 32 字节。");
         }
+    }
+
+    private record ReencryptedCredential(ModelConnectionRow row, byte[] sealed) {
     }
 
     private static ModelConnection toDto(ModelConnectionRow row) {

@@ -5,6 +5,9 @@ import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import java.time.Duration;
+import java.util.HashSet;
+import java.util.Set;
+import java.util.UUID;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.validation.annotation.Validated;
 
@@ -61,6 +64,16 @@ public class AgentProperties {
 
     /** 是否把向量化（embedding）与重排（rerank）token 计入日 token 配额；无论开关如何都会记录。 */
     private boolean auxiliaryTokensCounted = true;
+
+    /**
+     * 高风险工具审批模式：默认 false 保持兼容（同一请求可带 resumeApproved 自行批准）；
+     * 启用后必须由 ADMIN 或 {@link #approverUserIds} 中的审批人通过独立接口批准，
+     * 且审批人不能是发起人。
+     */
+    private boolean approvalRequiresDistinctApprover = false;
+
+    /** 被授权的审批人 userId 集合（除 ADMIN 外）。 */
+    private Set<UUID> approverUserIds = new HashSet<>();
 
     public Duration getRateLimitWindow() {
         return rateLimitWindow;
@@ -204,5 +217,21 @@ public class AgentProperties {
 
     public void setAuxiliaryTokensCounted(boolean auxiliaryTokensCounted) {
         this.auxiliaryTokensCounted = auxiliaryTokensCounted;
+    }
+
+    public boolean isApprovalRequiresDistinctApprover() {
+        return approvalRequiresDistinctApprover;
+    }
+
+    public void setApprovalRequiresDistinctApprover(boolean approvalRequiresDistinctApprover) {
+        this.approvalRequiresDistinctApprover = approvalRequiresDistinctApprover;
+    }
+
+    public Set<UUID> getApproverUserIds() {
+        return approverUserIds;
+    }
+
+    public void setApproverUserIds(Set<UUID> approverUserIds) {
+        this.approverUserIds = approverUserIds == null ? new HashSet<>() : new HashSet<>(approverUserIds);
     }
 }

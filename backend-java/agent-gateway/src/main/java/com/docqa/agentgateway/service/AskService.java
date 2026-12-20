@@ -18,6 +18,7 @@ import com.docqa.agentgateway.dto.PythonAskRequest;
 import com.docqa.agentgateway.dto.PythonAskResponse;
 import com.docqa.agentgateway.dto.PythonDocumentScope;
 import com.docqa.agentgateway.dto.PythonHistoryMessage;
+import com.docqa.agentgateway.dto.PythonPendingApproval;
 import com.docqa.agentgateway.dto.StoredMessage;
 import com.docqa.agentgateway.repository.AgentExecutionRepository;
 import com.docqa.agentgateway.repository.ConversationRepository;
@@ -94,6 +95,7 @@ public class AskService {
     private final PythonProperties pythonProperties;
     private final ThreadPoolTaskScheduler sseKeepAliveScheduler;
     private final BusinessMetrics metrics;
+    private final ToolApprovalService toolApprovalService;
 
     public AskService(
             Clock clock,
@@ -120,7 +122,8 @@ public class AskService {
             AgentProperties agentProperties,
             PythonProperties pythonProperties,
             ThreadPoolTaskScheduler sseKeepAliveScheduler,
-            BusinessMetrics metrics) {
+            BusinessMetrics metrics,
+            ToolApprovalService toolApprovalService) {
         this.clock = clock;
         this.conversationRepository = conversationRepository;
         this.conversationService = conversationService;
@@ -146,6 +149,7 @@ public class AskService {
         this.pythonProperties = pythonProperties;
         this.sseKeepAliveScheduler = sseKeepAliveScheduler;
         this.metrics = metrics;
+        this.toolApprovalService = toolApprovalService;
     }
 
     public AskData ask(UUID userId, UUID conversationId, String idempotencyKey, AskRequest request) {
@@ -280,6 +284,8 @@ public class AskService {
             }
             List<AuthorizedDocument> documents = documentScopeService.resolve(userId, documentIds);
             conversationService.ensureOwned(conversationId, userId, documentIds);
+            Boolean effectiveResumeApproved = toolApprovalService.resolveResumeApproved(
+                    tenantId, conversationId, userId, question, request.resumeApproved());
             if (killSwitch.isActive()) {
                 handleKillSwitch(tenantId, userId, conversationId, traceId, startedAt);
             }
@@ -298,7 +304,7 @@ public class AskService {
             return new PreparedAsk(
                     userId, tenantId, conversationId, key, fingerprint, question, documentIds,
                     documents, history, masked, traceId, startedAt, true, stream,
-                    Optional.empty(), usable, request.resumeApproved(), quotaCharge);
+                    Optional.empty(), usable, effectiveResumeApproved, quotaCharge);
         } catch (RuntimeException ex) {
             if (quotaCharge.claimRefund()) {
                 quotaGuard.refund(userId);
@@ -761,6 +767,10 @@ public class AskService {
                         assistantAt);
                 conversationRepository.touch(prepared.tenantId(), prepared.conversationId(), assistantAt);
                 agentExecutionRepository.insert(prepared.tenantId(), execution);
+                if (response.pendingApproval() != null
+                        && agentProperties.isApprovalRequiresDistinctApprover()) {
+                    toolApprovalService.recordPending(prepared, response.pendingApproval());
+                }
             });
         } catch (RuntimeException ex) {
             throw new BusinessException(ErrorCode.AGT_INTERNAL_001, "Unable to persist agent execution", ex);
