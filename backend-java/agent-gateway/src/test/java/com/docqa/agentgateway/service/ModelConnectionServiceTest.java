@@ -193,7 +193,7 @@ class ModelConnectionServiceTest {
                 CredentialCipher.aad(CONNECTION_ID, TENANT_ID));
         when(repository.findById(TENANT_ID, CONNECTION_ID))
                 .thenReturn(Optional.of(rowWithCredential(sealed, cipher.keyId())));
-        when(probeClient.probe(BASE_URL, SECRET)).thenReturn(ModelProbeData.success(List.of("deepseek-chat")));
+        when(probeClient.probe(BASE_URL, SECRET, "deepseek-chat")).thenReturn(ModelProbeData.success(List.of("deepseek-chat")));
 
         ModelProbeData result = service.probe(TENANT_ID, ADMIN_ID, CONNECTION_ID);
 
@@ -215,14 +215,14 @@ class ModelConnectionServiceTest {
 
         assertThat(result.ok()).isFalse();
         assertThat(result.failureReason()).isEqualTo(ModelProbeFailure.CREDENTIAL_UNREADABLE);
-        verify(probeClient, never()).probe(any(), any());
+        verify(probeClient, never()).probe(any(), any(), any());
         verify(repository).updateProbeStatus(TENANT_ID, CONNECTION_ID, "FAILED", NOW, NOW);
     }
 
     @Test
     void probeWithoutCredentialKeepsTheNeverProbedState() {
         when(repository.findById(TENANT_ID, CONNECTION_ID)).thenReturn(Optional.of(row(true, false)));
-        when(probeClient.probe(BASE_URL, null))
+        when(probeClient.probe(BASE_URL, null, "deepseek-chat"))
                 .thenReturn(ModelProbeData.failure(ModelProbeFailure.CREDENTIAL_MISSING, "这条连接还没有保存 API Key"));
 
         ModelProbeData result = service.probe(TENANT_ID, ADMIN_ID, CONNECTION_ID);

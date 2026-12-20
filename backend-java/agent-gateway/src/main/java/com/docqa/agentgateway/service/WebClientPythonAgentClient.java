@@ -17,6 +17,7 @@ import java.net.ConnectException;
 import java.net.SocketException;
 import java.nio.channels.ClosedChannelException;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
@@ -351,6 +352,14 @@ public class WebClientPythonAgentClient implements PythonAgentClient {
 
     private PythonCallException mapHttpError(int status, String body) {
         ParsedError parsed = parseError(body);
+        ErrorCode modelError = modelErrorCode(parsed);
+        if (modelError != null) {
+            return new PythonCallException(
+                    modelError,
+                    modelError.defaultDetail(),
+                    parsed.auditEvents(),
+                    parsed.malformed());
+        }
         if (status == 422 && "AGT-VALIDATION-003".equals(parsed.code())) {
             return new PythonCallException(
                     ErrorCode.AGT_VALIDATION_003,
@@ -376,11 +385,18 @@ public class WebClientPythonAgentClient implements PythonAgentClient {
 
     private ParsedError parseError(String body) {
         if (body == null || body.isBlank()) {
-            return new ParsedError(null, List.of(), true);
+            return new ParsedError(null, null, null, List.of(), true);
         }
         try {
             JsonNode node = objectMapper.readTree(body);
             String code = node.hasNonNull("code") ? node.get("code").asText() : null;
+            String kind = null;
+            if (node.hasNonNull("upstreamErrorKind")) {
+                kind = node.get("upstreamErrorKind").asText();
+            } else if (node.hasNonNull("errorKind")) {
+                kind = node.get("errorKind").asText();
+            }
+            String detail = node.hasNonNull("detail") ? node.get("detail").asText() : null;
             List<PythonAuditEvent> events = List.of();
             boolean malformed = false;
             if (node.has("auditEvents") && node.get("auditEvents").isArray()) {
@@ -390,10 +406,54 @@ public class WebClientPythonAgentClient implements PythonAgentClient {
                     malformed = true;
                 }
             }
-            return new ParsedError(code, events, malformed);
+            return new ParsedError(code, kind, detail, events, malformed);
         } catch (JsonProcessingException ex) {
-            return new ParsedError(null, List.of(), true);
+            return new ParsedError(null, null, null, List.of(), true);
         }
+    }
+
+    /**
+     * 运行期模型错误区分（DQ-20）：数据面在 ProblemDetail 的 {@code code} /
+     * {@code upstreamErrorKind} 上透出鉴权失败、余额不足与限流三类；旧版数据面只发
+     * 通用 503，保持原有映射不变。detail 仅做保守关键词匹配，命中才升级，避免误分类。
+     */
+    private static ErrorCode modelErrorCode(ParsedError parsed) {
+        String code = parsed.code() == null ? "" : parsed.code().trim().toUpperCase(java.util.Locale.ROOT);
+        if ("AGT-MODEL-001".equals(code)) {
+            return ErrorCode.AGT_MODEL_001;
+        }
+        if ("AGT-MODEL-002".equals(code)) {
+            return ErrorCode.AGT_MODEL_002;
+        }
+        if ("AGT-MODEL-003".equals(code)) {
+            return ErrorCode.AGT_MODEL_003;
+        }
+        String kind = parsed.upstreamErrorKind() == null
+                ? ""
+                : parsed.upstreamErrorKind().trim().toUpperCase(java.util.Locale.ROOT);
+        if (Set.of("AUTH_FAILED", "INVALID_API_KEY", "AUTHENTICATION_FAILED").contains(kind)) {
+            return ErrorCode.AGT_MODEL_001;
+        }
+        if (Set.of("INSUFFICIENT_QUOTA", "QUOTA_EXHAUSTED", "INSUFFICIENT_BALANCE", "BALANCE_EXHAUSTED")
+                .contains(kind)) {
+            return ErrorCode.AGT_MODEL_002;
+        }
+        if (Set.of("RATE_LIMITED", "TOO_MANY_REQUESTS").contains(kind)) {
+            return ErrorCode.AGT_MODEL_003;
+        }
+        String detail = parsed.detail() == null ? "" : parsed.detail().toLowerCase(java.util.Locale.ROOT);
+        if (detail.contains("insufficient quota") || detail.contains("insufficient balance")
+                || detail.contains("余额不足") || detail.contains("quota exhausted")) {
+            return ErrorCode.AGT_MODEL_002;
+        }
+        if (detail.contains("rate limit") || detail.contains("too many requests") || detail.contains("限流")) {
+            return ErrorCode.AGT_MODEL_003;
+        }
+        if (detail.contains("invalid api key") || detail.contains("authentication failed")
+                || detail.contains("unauthorized") || detail.contains("鉴权失败")) {
+            return ErrorCode.AGT_MODEL_001;
+        }
+        return null;
     }
 
     private PythonCallException protocolFailure(String detail, boolean auditGap) {
@@ -427,6 +487,11 @@ public class WebClientPythonAgentClient implements PythonAgentClient {
         return "00-" + traceId + "-" + spanId + "-01";
     }
 
-    private record ParsedError(String code, List<PythonAuditEvent> auditEvents, boolean malformed) {
+    private record ParsedError(
+            String code,
+            String upstreamErrorKind,
+            String detail,
+            List<PythonAuditEvent> auditEvents,
+            boolean malformed) {
     }
 }

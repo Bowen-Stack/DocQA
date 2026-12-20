@@ -119,6 +119,32 @@ class WebClientPythonAgentClientTest {
     }
 
     @Test
+    void mapsModelAuthenticationQuotaAndRateLimitErrorsSeparately() {
+        WebClientPythonAgentClient auth = client(request ->
+                Mono.just(json(HttpStatus.SERVICE_UNAVAILABLE,
+                        "{\"code\":\"AGT-MODEL-001\",\"auditEvents\":[]}")));
+        WebClientPythonAgentClient quota = client(request ->
+                Mono.just(json(HttpStatus.SERVICE_UNAVAILABLE,
+                        "{\"code\":\"AGT-UPSTREAM-001\",\"upstreamErrorKind\":\"INSUFFICIENT_QUOTA\"}")));
+        WebClientPythonAgentClient rate = client(request ->
+                Mono.just(json(HttpStatus.SERVICE_UNAVAILABLE,
+                        "{\"detail\":\"Model rate limit exceeded\"}")));
+
+        assertThatThrownBy(() -> auth.ask(request(), TRACE_ID))
+                .isInstanceOf(PythonCallException.class)
+                .extracting(ex -> ((PythonCallException) ex).getErrorCode())
+                .isEqualTo(ErrorCode.AGT_MODEL_001);
+        assertThatThrownBy(() -> quota.ask(request(), TRACE_ID))
+                .isInstanceOf(PythonCallException.class)
+                .extracting(ex -> ((PythonCallException) ex).getErrorCode())
+                .isEqualTo(ErrorCode.AGT_MODEL_002);
+        assertThatThrownBy(() -> rate.ask(request(), TRACE_ID))
+                .isInstanceOf(PythonCallException.class)
+                .extracting(ex -> ((PythonCallException) ex).getErrorCode())
+                .isEqualTo(ErrorCode.AGT_MODEL_003);
+    }
+
+    @Test
     void maps503ToUnavailable() {
         WebClientPythonAgentClient client = client(request ->
                 Mono.just(json(HttpStatus.SERVICE_UNAVAILABLE, "{\"code\":\"AGT-UPSTREAM-001\"}")));

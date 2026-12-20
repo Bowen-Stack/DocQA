@@ -165,7 +165,7 @@ public class ModelConnectionService {
                                 "凭据无法解密，请重新录入 API Key（主密钥轮换后需保留旧密钥）。"));
             }
         }
-        ModelProbeData result = probeClient.probe(row.baseUrl(), apiKey);
+        ModelProbeData result = probeClient.probe(row.baseUrl(), apiKey, row.model());
         if (result.failureReason() == ModelProbeFailure.CREDENTIAL_MISSING) {
             // 没录 Key 就没发生探测，probe_status 保持 UNKNOWN（「从未探测」而不是「探测失败」）。
             return result;
