@@ -504,4 +504,100 @@ public class JdbcDocumentRepository implements DocumentRepository {
     private static Instant toInstant(Timestamp timestamp) {
         return timestamp == null ? null : timestamp.toInstant();
     }
+
+    @Override
+    public List<DocumentRow> findByUser(UUID tenantId, UUID userId) {
+        return jdbcTemplate.query(
+                "SELECT " + COLUMNS + " FROM document WHERE tenant_id = ? AND user_id = ? ORDER BY created_at, id",
+                ROW_MAPPER,
+                tenantId.toString(),
+                userId.toString());
+    }
+
+    @Override
+    public int anonymizeAndSoftDeleteByUser(UUID tenantId, UUID userId, Instant now) {
+        return jdbcTemplate.update("""
+                        UPDATE document
+                        SET deleted_at = COALESCE(deleted_at, ?),
+                            file_name = '[deleted]',
+                            title = NULL,
+                            error_message = NULL
+                        WHERE tenant_id = ? AND user_id = ?
+                        """,
+                Timestamp.from(now),
+                tenantId.toString(),
+                userId.toString());
+    }
+
+    @Override
+    public List<TenantDocument> findRetentionCandidates(Instant deletedBefore, int limit) {
+        return jdbcTemplate.query("""
+                        SELECT %s
+                        FROM document d
+                        WHERE d.deleted_at IS NOT NULL AND d.deleted_at < ?
+                          AND d.status <> 'PARSING'
+                          AND d.pending_index_version IS NULL
+                          AND NOT EXISTS (SELECT 1 FROM object_cleanup_task o
+                                          WHERE o.tenant_id = d.tenant_id AND o.document_id = d.id)
+                          AND NOT EXISTS (SELECT 1 FROM vector_cleanup_task v
+                                          WHERE v.tenant_id = d.tenant_id AND v.document_id = d.id)
+                          AND (d.status IN ('UPLOADED', 'FAILED', 'DEAD')
+                               OR (d.vector_confirmed_at IS NOT NULL AND d.vector_confirmed_at >= d.deleted_at))
+                        ORDER BY d.deleted_at, d.id
+                        LIMIT ?
+                        """.formatted(TENANT_COLUMNS),
+                TENANT_ROW_MAPPER,
+                Timestamp.from(deletedBefore),
+                limit);
+    }
+
+    @Override
+    public long countRetentionCandidates(Instant deletedBefore) {
+        Long count = jdbcTemplate.queryForObject("""
+                        SELECT COUNT(*) FROM document d
+                        WHERE d.deleted_at IS NOT NULL AND d.deleted_at < ?
+                          AND d.status <> 'PARSING'
+                          AND d.pending_index_version IS NULL
+                          AND NOT EXISTS (SELECT 1 FROM object_cleanup_task o
+                                          WHERE o.tenant_id = d.tenant_id AND o.document_id = d.id)
+                          AND NOT EXISTS (SELECT 1 FROM vector_cleanup_task v
+                                          WHERE v.tenant_id = d.tenant_id AND v.document_id = d.id)
+                          AND (d.status IN ('UPLOADED', 'FAILED', 'DEAD')
+                               OR (d.vector_confirmed_at IS NOT NULL AND d.vector_confirmed_at >= d.deleted_at))
+                        """,
+                Long.class,
+                Timestamp.from(deletedBefore));
+        return count == null ? 0L : count;
+    }
+
+    @Override
+    public Instant oldestRetentionCandidate(Instant deletedBefore) {
+        Timestamp oldest = jdbcTemplate.queryForObject("""
+                        SELECT MIN(d.deleted_at) FROM document d
+                        WHERE d.deleted_at IS NOT NULL AND d.deleted_at < ?
+                          AND d.status <> 'PARSING'
+                          AND d.pending_index_version IS NULL
+                          AND NOT EXISTS (SELECT 1 FROM object_cleanup_task o
+                                          WHERE o.tenant_id = d.tenant_id AND o.document_id = d.id)
+                          AND NOT EXISTS (SELECT 1 FROM vector_cleanup_task v
+                                          WHERE v.tenant_id = d.tenant_id AND v.document_id = d.id)
+                          AND (d.status IN ('UPLOADED', 'FAILED', 'DEAD')
+                               OR (d.vector_confirmed_at IS NOT NULL AND d.vector_confirmed_at >= d.deleted_at))
+                        """,
+                Timestamp.class,
+                Timestamp.from(deletedBefore));
+        return oldest == null ? null : oldest.toInstant();
+    }
+
+    @Override
+    public int deleteSoftDeleted(UUID tenantId, UUID id, Instant deletedBefore) {
+        return jdbcTemplate.update("""
+                        DELETE FROM document
+                        WHERE tenant_id = ? AND id = ? AND deleted_at IS NOT NULL AND deleted_at < ?
+                          AND status <> 'PARSING' AND pending_index_version IS NULL
+                        """,
+                tenantId.toString(),
+                id.toString(),
+                Timestamp.from(deletedBefore));
+    }
 }

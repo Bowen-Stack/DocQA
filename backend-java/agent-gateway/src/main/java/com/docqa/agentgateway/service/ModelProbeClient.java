@@ -17,6 +17,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.TimeoutException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -132,7 +133,7 @@ public class ModelProbeClient {
     }
 
     /** apiKey 为 null 或空表示这条连接还没录入凭据；本地无 Key 端点由调用方决定是否允许跳过探测。 */
-    public ModelProbeData probe(String baseUrl, String apiKey) {
+    public ModelProbeData probe(String baseUrl, String apiKey, String model) {
         LlmEgressPolicy.ValidatedEndpoint endpoint;
         try {
             endpoint = egressPolicy.validate(baseUrl);
@@ -142,37 +143,131 @@ public class ModelProbeClient {
         if (apiKey == null || apiKey.isBlank()) {
             return ModelProbeData.failure(ModelProbeFailure.CREDENTIAL_MISSING, "这条连接还没有保存 API Key");
         }
-        String url = endpoint.baseUrl() + "/models";
-        // 配置了 pins 校验时，用固定 IP 的 client 出网；allowPrivate=true 时 pinnedIp 为空，
-        // 沿用默认 client（本地开发场景，host 已显式放行）。
         WebClient probeClient = endpoint.pinnedIp() == null || endpoint.pinnedIp().isBlank()
                 ? client : pinnedClient(endpoint.pinnedIp());
         try {
-            ModelProbeData result = probeClient.get()
-                    .uri(url)
-                    .header("Authorization", "Bearer " + apiKey)
-                    .header("Accept", "application/json")
-                    .exchangeToMono(response -> {
-                        HttpStatusCode status = response.statusCode();
-                        if (status.isError()) {
-                            return response.releaseBody().thenReturn(ModelProbeData.failure(
-                                    status.is4xxClientError() ? ModelProbeFailure.HTTP_4XX : ModelProbeFailure.HTTP_5XX,
-                                    "端点返回 HTTP " + status.value()));
-                        }
-                        return response.bodyToMono(String.class)
-                                .defaultIfEmpty("")
-                                .map(this::parseModels);
-                    })
-                    .timeout(properties.getProbeTimeout())
-                    .block();
-            return result == null
-                    ? ModelProbeData.failure(ModelProbeFailure.NOT_OPENAI_COMPATIBLE, "端点没有返回响应体")
-                    : result;
+            ModelProbeData chatResult = probeChat(probeClient, endpoint.baseUrl(), apiKey, model);
+            if (!chatResult.ok()) {
+                return chatResult;
+            }
+            List<String> models = fetchModels(probeClient, endpoint.baseUrl(), apiKey);
+            if (!models.isEmpty() && model != null && !model.isBlank() && !models.contains(model)) {
+                return ModelProbeData.failure(
+                        ModelProbeFailure.MODEL_NOT_FOUND,
+                        "模型不存在：端点可达但模型列表中没有该模型，请检查模型名称。");
+            }
+            return ModelProbeData.success(models);
         } catch (RuntimeException ex) {
             ModelProbeFailure reason = classify(ex);
             LOGGER.warn("Model connection probe failed: host={}, reason={}", endpoint.host(), reason);
             return ModelProbeData.failure(reason, describe(reason));
         }
+    }
+
+    /**
+     * 最小对话探测：POST /chat/completions，max_tokens=1。只验证「能用这个 Key 和模型完成一次对话」，
+     * 不把对端响应体透传出去（可能含账号信息）。
+     */
+    private ModelProbeData probeChat(WebClient probeClient, String baseUrl, String apiKey, String model) {
+        Map<String, Object> body = Map.of(
+                "model", model,
+                "messages", List.of(Map.of("role", "user", "content", "ping")),
+                "max_tokens", 1,
+                "temperature", 0,
+                "stream", false);
+        ModelProbeData spec = probeClient.post()
+                .uri(baseUrl + "/chat/completions")
+                .header("Authorization", "Bearer " + apiKey)
+                .header("Accept", "application/json")
+                .contentType(org.springframework.http.MediaType.APPLICATION_JSON)
+                .bodyValue(body)
+                .exchangeToMono(response -> {
+                    HttpStatusCode status = response.statusCode();
+                    if (status.isError()) {
+                        int statusCode = status.value();
+                        return response.bodyToMono(String.class)
+                                .defaultIfEmpty("")
+                                .onErrorReturn("")
+                                .map(errorBody -> ModelProbeData.failure(
+                                        classifyHttpStatus(statusCode, errorBody),
+                                        describeHttpStatus(statusCode, errorBody)));
+                    }
+                    return response.bodyToMono(String.class)
+                            .defaultIfEmpty("")
+                            .map(this::validateChatBody);
+                })
+                .timeout(properties.getProbeTimeout())
+                .block();
+        return spec == null
+                ? ModelProbeData.failure(ModelProbeFailure.NOT_OPENAI_COMPATIBLE, "端点没有返回响应体")
+                : spec;
+    }
+
+    private ModelProbeData validateChatBody(String body) {
+        if (body == null || body.isBlank()) {
+            return ModelProbeData.success(List.of());
+        }
+        try {
+            JsonNode root = objectMapper.readTree(body);
+            if (root == null || !root.isObject()) {
+                return ModelProbeData.failure(ModelProbeFailure.NOT_OPENAI_COMPATIBLE, "端点响应不是合法 JSON 对象");
+            }
+            JsonNode choices = root.get("choices");
+            if (choices == null || !choices.isArray()) {
+                return ModelProbeData.failure(ModelProbeFailure.NOT_OPENAI_COMPATIBLE, "端点没有返回对话结果 choices");
+            }
+            return ModelProbeData.success(List.of());
+        } catch (Exception ex) {
+            return ModelProbeData.failure(ModelProbeFailure.NOT_OPENAI_COMPATIBLE, "端点响应不是合法 JSON");
+        }
+    }
+
+    /** 模型清单是附加信息：对话探测成功后再取，取不到不影响「连接可用」的结论。 */
+    private List<String> fetchModels(WebClient probeClient, String baseUrl, String apiKey) {
+        try {
+            String body = probeClient.get()
+                    .uri(baseUrl + "/models")
+                    .header("Authorization", "Bearer " + apiKey)
+                    .header("Accept", "application/json")
+                    .retrieve()
+                    .bodyToMono(String.class)
+                    .defaultIfEmpty("")
+                    .timeout(properties.getProbeTimeout())
+                    .block();
+            ModelProbeData parsed = parseModels(body == null ? "" : body);
+            return parsed.ok() ? parsed.models() : List.of();
+        } catch (RuntimeException ex) {
+            LOGGER.info("Model list fetch after successful chat probe failed: {}", ex.getClass().getSimpleName());
+            return List.of();
+        }
+    }
+
+    static ModelProbeFailure classifyHttpStatus(int status, String errorBody) {
+        String normalized = errorBody == null ? "" : errorBody.toLowerCase(java.util.Locale.ROOT);
+        if (status == 401 || status == 403) {
+            return ModelProbeFailure.INVALID_CREDENTIAL;
+        }
+        if (status == 402 || status == 429
+                || normalized.contains("insufficient_quota") || normalized.contains("insufficient quota")
+                || normalized.contains("balance") || normalized.contains("arrears")) {
+            return ModelProbeFailure.INSUFFICIENT_QUOTA;
+        }
+        if (status == 404 || normalized.contains("model_not_found") || normalized.contains("does not exist")
+                || normalized.contains("model not found")) {
+            return ModelProbeFailure.MODEL_NOT_FOUND;
+        }
+        return status >= 500 ? ModelProbeFailure.HTTP_5XX : ModelProbeFailure.HTTP_4XX;
+    }
+
+    static String describeHttpStatus(int status, String errorBody) {
+        ModelProbeFailure reason = classifyHttpStatus(status, errorBody);
+        return switch (reason) {
+            case INVALID_CREDENTIAL -> "密钥无效：端点拒绝了该 API Key，请检查 Key 是否正确、过期或被吊销。";
+            case INSUFFICIENT_QUOTA -> "余额或额度不足：请检查服务商账户余额与配额。";
+            case MODEL_NOT_FOUND -> "端点或模型不存在（404）：请检查 Base URL 与模型名称。";
+            case HTTP_5XX -> "模型服务暂不可用（HTTP " + status + "）：请稍后重试。";
+            default -> "模型服务拒绝了请求（HTTP " + status + "）：请检查模型名称与请求参数。";
+        };
     }
 
     private ModelProbeData parseModels(String body) {
@@ -226,6 +321,9 @@ public class ModelProbeClient {
         return switch (reason) {
             case TIMEOUT -> "探测超时，检查网络或换一个端点";
             case NOT_OPENAI_COMPATIBLE -> "端点响应超过大小上限或不像 OpenAI 兼容服务";
+            case INVALID_CREDENTIAL -> "密钥无效：端点拒绝了该 API Key，请检查 Key 是否正确、过期或被吊销。";
+            case INSUFFICIENT_QUOTA -> "余额或额度不足：请检查服务商账户余额与配额。";
+            case MODEL_NOT_FOUND -> "端点或模型不存在（404）：请检查 Base URL 与模型名称。";
             default -> "端点连接不上，检查 Base URL 与出网环境";
         };
     }

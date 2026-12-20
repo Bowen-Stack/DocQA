@@ -39,6 +39,7 @@ import com.docqa.document.repository.VectorCleanupTaskRepository;
 import com.docqa.document.storage.ObjectStorage;
 import com.docqa.document.storage.ObjectStorageException;
 import com.docqa.document.storage.UploadPart;
+import com.docqa.document.support.FileSignatureValidator;
 import com.docqa.document.support.Fingerprints;
 import com.docqa.document.support.ObjectKeys;
 import com.docqa.document.support.TagNormalizer;
@@ -68,7 +69,7 @@ public class DocumentService {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(DocumentService.class);
     private static final Duration LOCK_WAIT = Duration.ofSeconds(3);
-    private static final long MAX_SIZE_BYTES = 50L * 1024 * 1024;
+    private static final int SIGNATURE_HEAD_BYTES = 4096;
     private static final String IDEMPOTENCY_KEY_PATTERN = "^[A-Za-z0-9._:-]{8,64}$";
     private static final int MIN_PAGE_SIZE = 1;
     private static final int MAX_PAGE_SIZE = 100;
@@ -77,11 +78,6 @@ public class DocumentService {
     private static final int MAX_TAGS_PER_DOCUMENT = 20;
     private static final Pattern INDEX_VERSION_PATTERN = Pattern.compile("^v(\\d{1,8})$");
     private static final String DELETED_MARKER = "DELETED";
-    private static final Set<String> ALLOWED_CONTENT_TYPES = Set.of(
-            "application/pdf",
-            "application/vnd.openxmlformats-officedocument.presentationml.presentation",
-            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-            "text/plain");
 
     private final DocumentRepository documentRepository;
     private final ChunkRepository chunkRepository;
@@ -279,6 +275,53 @@ public class DocumentService {
                     tenantId, now));
             return DELETED_MARKER;
         });
+    }
+
+    /**
+     * 账号注销：软删并匿名化该用户全部文档，删除标签与关联，登记对象/向量清理任务并立即
+     * 尽力发布删除与移除对象。文档行保留到保留期清理任务确认向量与对象均已清理后再物理删除。
+     */
+    public int purgeUser(UUID userId) {
+        UUID tenantId = TenantContext.require();
+        List<DocumentRow> documents = documentRepository.findByUser(tenantId, userId);
+        Instant now = clock.instant();
+        transactionRunner.execute(() -> {
+            for (DocumentRow document : documents) {
+                chunkRepository.deleteByDocument(tenantId, document.id());
+                objectCleanupTasks.enqueue(tenantId, document.id(), userId, document.objectKey(), now);
+                if (document.pendingIndexVersion() != null && !document.pendingIndexVersion().isBlank()) {
+                    cleanupTasks.enqueue(
+                            tenantId,
+                            document.id(),
+                            userId,
+                            document.pendingIndexVersion(),
+                            VectorChangeOperation.DELETE_VERSION.name(),
+                            now);
+                }
+            }
+            documentRepository.anonymizeAndSoftDeleteByUser(tenantId, userId, now);
+            tagRepository.deleteAllByUser(tenantId, userId);
+            return Boolean.TRUE;
+        });
+        for (DocumentRow document : documents) {
+            if (document.pendingIndexVersion() != null && !document.pendingIndexVersion().isBlank()) {
+                publishVectorChangeQuietly(VectorChangeRequestedEvent.deleteVersion(
+                        TraceIdContext.currentOrCreate(),
+                        document.id(),
+                        userId,
+                        tenantId,
+                        document.pendingIndexVersion(),
+                        now));
+            }
+            if (document.status() == DocumentStatus.UPLOADED) {
+                cleanupUploadSessionQuietly(document);
+            }
+            removeObjectQuietly(tenantId, document.id(), document.objectKey());
+            publishVectorChangeQuietly(VectorChangeRequestedEvent.deleteDocument(
+                    TraceIdContext.currentOrCreate(), document.id(), userId, tenantId, now));
+        }
+        LOGGER.info("Purged user documents: tenantId={}, userId={}, documents={}", tenantId, userId, documents.size());
+        return documents.size();
     }
 
     /**
@@ -854,6 +897,14 @@ public class DocumentService {
             cleanupFailedUpload(document, session);
             throw new BusinessException(ErrorCode.DOC_VALIDATION_004);
         }
+        try {
+            validateFileSignature(document);
+        } catch (BusinessException ex) {
+            if (ex.getErrorCode() == ErrorCode.DOC_VALIDATION_004) {
+                cleanupFailedUpload(document, session);
+            }
+            throw ex;
+        }
 
         Instant now = clock.instant();
         int updated = transactionRunner.execute(
@@ -1065,10 +1116,7 @@ public class DocumentService {
 
     private void validateInitRequest(UploadInitRequest request) {
         String fileName = request.fileName();
-        if (fileName == null || fileName.isBlank() || fileName.length() > 255
-                || fileName.indexOf('/') >= 0
-                || fileName.indexOf('\\') >= 0
-                || fileName.chars().anyMatch(Character::isISOControl)) {
+        if (!isSafeFileName(fileName)) {
             throw new BusinessException(
                     ErrorCode.COM_VALIDATION_001,
                     null,
@@ -1081,11 +1129,20 @@ public class DocumentService {
                     null,
                     List.of(FieldViolation.of("sizeBytes", "must be greater than 0")));
         }
-        if (sizeBytes > MAX_SIZE_BYTES) {
-            throw new BusinessException(ErrorCode.DOC_VALIDATION_001);
+        long maxUploadBytes = documentProperties.getMaxUploadBytes();
+        if (sizeBytes > maxUploadBytes) {
+            throw new BusinessException(
+                    ErrorCode.DOC_VALIDATION_001,
+                    "文件不能超过 " + humanSize(maxUploadBytes) + "。");
         }
-        if (request.contentType() == null || !ALLOWED_CONTENT_TYPES.contains(request.contentType())) {
+        if (request.contentType() == null
+                || !FileSignatureValidator.isAllowedContentType(request.contentType())) {
             throw new BusinessException(ErrorCode.DOC_VALIDATION_002);
+        }
+        if (!FileSignatureValidator.extensionMatches(fileName, request.contentType())) {
+            throw new BusinessException(
+                    ErrorCode.DOC_VALIDATION_002,
+                    "文件扩展名与声明的文件类型不一致。");
         }
         String md5 = request.md5();
         if (md5 == null || !md5.matches("^[a-f0-9]{32}$")) {
@@ -1093,6 +1150,54 @@ public class DocumentService {
                     ErrorCode.COM_VALIDATION_001,
                     null,
                     List.of(FieldViolation.of("md5", "must be 32 lowercase hexadecimal characters")));
+        }
+    }
+
+    private static boolean isSafeFileName(String fileName) {
+        if (fileName == null || fileName.isBlank() || fileName.length() > 255) {
+            return false;
+        }
+        String trimmed = fileName.strip();
+        if (trimmed.isEmpty() || ".".equals(trimmed) || "..".equals(trimmed)) {
+            return false;
+        }
+        if (fileName.indexOf('/') >= 0 || fileName.indexOf('\\') >= 0) {
+            return false;
+        }
+        return fileName.chars().noneMatch(ch ->
+                Character.isISOControl(ch) || Character.getType(ch) == Character.FORMAT);
+    }
+
+    private static String humanSize(long bytes) {
+        long mib = 1024L * 1024L;
+        if (bytes % mib == 0) {
+            return (bytes / mib) + "MiB";
+        }
+        if (bytes % 1024L == 0) {
+            return (bytes / 1024L) + "KiB";
+        }
+        return bytes + " 字节";
+    }
+
+    private void validateFileSignature(DocumentRow document) {
+        byte[] head;
+        List<String> zipEntries = List.of();
+        try {
+            head = objectStorage.head(document.objectKey(), SIGNATURE_HEAD_BYTES);
+            if (FileSignatureValidator.DOCX.equals(document.contentType())
+                    || FileSignatureValidator.PPTX.equals(document.contentType())) {
+                zipEntries = objectStorage.zipEntryNames(
+                        document.objectKey(), FileSignatureValidator.maxZipEntries());
+            }
+        } catch (ObjectStorageException ex) {
+            if ("INVALID_ZIP".equals(ex.getCode())) {
+                throw new BusinessException(
+                        ErrorCode.DOC_VALIDATION_004, "文件内容与声明的类型不一致。", ex);
+            }
+            throw mapStorageFailure(ex);
+        }
+        if (!FileSignatureValidator.matchesContent(document.contentType(), head, zipEntries)) {
+            throw new BusinessException(ErrorCode.DOC_VALIDATION_004, "文件内容与声明的类型不一致。");
         }
     }
 

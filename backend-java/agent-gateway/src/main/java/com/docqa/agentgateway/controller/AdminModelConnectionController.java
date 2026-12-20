@@ -2,6 +2,7 @@ package com.docqa.agentgateway.controller;
 
 import com.docqa.agentgateway.dto.AuthorizeModelConnectionRequest;
 import com.docqa.agentgateway.dto.CreateModelConnectionRequest;
+import com.docqa.agentgateway.dto.CredentialRotationData;
 import com.docqa.agentgateway.dto.ModelConnection;
 import com.docqa.agentgateway.dto.ModelConnectionListData;
 import com.docqa.agentgateway.dto.ModelPresetListData;
@@ -76,6 +77,14 @@ public class AdminModelConnectionController {
             @PathVariable UUID connectionId,
             @Valid @RequestBody AuthorizeModelConnectionRequest request) {
         return ApiResponse.ok(service.authorize(tenantId, adminId, connectionId, request.secret()));
+    }
+
+    /** 主密钥轮换后重新加密本租户所有旧密钥封装的凭据；返回计数，不含任何密钥材料。 */
+    @PostMapping("/reencrypt")
+    public ApiResponse<CredentialRotationData> reencryptCredentials(
+            @RequestAttribute(TenantContext.REQUEST_ATTRIBUTE) UUID tenantId,
+            @RequestAttribute(JwtAuthenticationFilter.USER_ID_ATTRIBUTE) UUID adminId) {
+        return ApiResponse.ok(service.reencryptCredentials(tenantId, adminId));
     }
 
     @PostMapping("/{connectionId}/probe")

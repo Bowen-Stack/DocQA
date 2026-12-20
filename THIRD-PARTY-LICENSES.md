@@ -10,7 +10,58 @@ Apache-2.0 第 4 节要求保留第三方归属与许可声明，本文件是该
 若此处与发行包内 `LICENSE` / `METADATA` 不一致，以发行包内文本为准。
 本文件不构成法律意见。
 
-共识别 117 个第三方发行包，18 类许可证声明。
+共识别 117 个第三方 Python 发行包，18 类许可证声明。以下另行补充 Java 后端依赖、数据库驱动与
+基础设施镜像的来源说明；Java 依赖版本由 `backend-java/pom.xml` 与 Spring Boot BOM 管理，完整坐标与哈希以
+`backend-java/*/target` 构建产物及 SBOM artifact 为准。
+
+## Java 后端依赖与数据库驱动
+
+### 主要运行时依赖
+
+| 组件 | 版本 | 许可证 | 说明 |
+| --- | --- | --- | --- |
+| Spring Boot / Spring Framework / Spring Security Crypto | 3.5.16 / 6.2.x | Apache-2.0 | Web、JDBC、Validation、Actuator、Security Crypto（BCrypt） |
+| Spring Cloud Gateway MVC | 2025.0.3 | Apache-2.0 | 网关路由（与其传递依赖 Spring Cloud Commons 等） |
+| Tomcat Embed | 10.1.63 | Apache-2.0 | 内嵌 Servlet 容器（父 POM 安全补丁版本） |
+| Jackson Databind / Core / Annotations | 2.21.10 | Apache-2.0 | JSON 序列化 |
+| HikariCP | Spring Boot BOM 管理 | Apache-2.0 | JDBC 连接池 |
+| Micrometer + Prometheus simpleclient | Spring Boot BOM 管理 | Apache-2.0 | 指标注册与导出 |
+| Resilience4j | Spring Boot BOM 管理 | Apache-2.0 | 熔断器 |
+| Apache RocketMQ Client | 5.5.1 | Apache-2.0 | 解析/向量/审计消息生产与消费 |
+| Flyway Core / Flyway MySQL | Spring Boot BOM 管理 | Apache-2.0 | 数据库迁移（仅 document-service） |
+| MinIO Java SDK | 8.6.0 | Apache-2.0 | 对象存储访问（其传递依赖 OkHttp / Kotlin stdlib 等） |
+| Redisson | 3.52.0 | Apache-2.0 | 分布式锁（仅 document-service） |
+| JJWT (api / impl / jackson) | 0.12.7 | Apache-2.0 | JWT 签发与验签 |
+| BouncyCastle | 1.87 | Bouncy Castle Licence（MIT 风格） | 密码学算法支持（传递依赖） |
+| Logback Classic / Core | Spring Boot BOM 管理 | EPL-1.0 或 LGPL-2.1（双许可） | 日志实现 |
+| SLF4J | Spring Boot BOM 管理 | MIT | 日志门面 |
+| Apache Log4j（API / 实现组件） | 2.26.1 | Apache-2.0 | RocketMQ 客户端日志传递依赖 |
+| Apache Commons Lang3 | 3.22.0 | Apache-2.0 | 工具库 |
+| Guava | 33.8.0-jre | Apache-2.0 | 工具库 |
+| Protocol Buffers Java | 3.25.9 | BSD-3-Clause | RocketMQ 协议依赖 |
+| gRPC / OpenTelemetry | 1.86.0 / 1.69.1 | Apache-2.0 | RocketMQ 客户端传递依赖 |
+| LZ4 Java / Snappy Java | 1.16.0 / 1.1.10.12 | Apache-2.0 | RocketMQ 消息压缩传递依赖 |
+| Testcontainers / ArchUnit / JUnit（仅测试） | pom 声明版本 | MIT / Apache-2.0 | 仅测试与构建期，不进入运行镜像 |
+
+### 数据库驱动
+
+| 组件 | 版本 | 许可证条款与说明 |
+| --- | --- | --- |
+| `com.mysql:mysql-connector-j` | 由 Spring Boot BOM 管理（本机解析 9.7.0） | **GPL-2.0 with Universal FOSS Exception**（也可向 Oracle 购买商业许可）。该项目以 Apache-2.0 发布应用代码，通过「Universal FOSS Exception」在 GPL-2.0 下使用该驱动；该例外允许在采用 OSI 认可开源许可证（包括 Apache-2.0）的项目中分发而不触发传染。若分发闭源商业版本或修改驱动本身，需要单独评估并考虑商业许可。 |
+| `org.postgresql:postgresql` | 仅 Python 数据面通过 `psycopg` 访问，Java 不引入 | Python 侧 `psycopg` / `psycopg-binary` 为 LGPL-3.0-only（见下方 Python 清单）；Java 后端只连接 MySQL。 |
+| `pgvector/pgvector:pg16` 镜像 | `ops/docker-compose.infra.yml` 固定 digest | PostgreSQL License + pgvector PostgreSQL License；仅作基础设施镜像。 |
+
+> 说明：Java 项目本身未引入 JDBC 之外的数据库访问层；MySQL 8.4 服务端镜像（`mysql:8.4`，GPL-2.0）
+> 仅以独立容器运行，不与应用代码链接。
+
+### 基础设施镜像来源
+
+| 镜像 | 来源 / 许可证 | 说明 |
+| --- | --- | --- |
+| `milvusdb/minio:RELEASE.2024-12-18T13-15-44Z` | Docker Hub 的 `milvusdb` 命名空间（Milvus 项目维护的 MinIO 镜像）；MinIO 本体采用 **AGPL-3.0** | `ops/docker-compose.infra.yml` 固定 digest 使用该镜像作为本地/单机对象存储。未修改 MinIO 源码；如需对外分发含 MinIO 的服务，应评估 AGPL-3.0 的网络提供义务，或改用商业许可/其他 S3 兼容存储。 |
+| `mysql:8.4`、`redis:7-alpine`、`apache/rocketmq:5.3.1`、`pgvector/pgvector:pg16` | 各自官方/社区镜像，固定 digest | 作为独立基础设施容器运行；许可证分别为 GPL-2.0、BSD-3-Clause/SSPL 历史版本（Redis 7 为 BSD-3-Clause）、Apache-2.0、PostgreSQL License。 |
+
+本文件不构成法律意见；如需正式发布，请结合发行包内的 LICENSE/NOTICE 与法务意见复核。
 
 ## 3-Clause BSD License（1）
 

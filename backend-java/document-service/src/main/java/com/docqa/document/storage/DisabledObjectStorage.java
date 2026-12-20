@@ -45,6 +45,16 @@ public class DisabledObjectStorage implements ObjectStorage {
     }
 
     @Override
+    public byte[] head(String objectKey, int maxBytes) {
+        throw unavailable();
+    }
+
+    @Override
+    public List<String> zipEntryNames(String objectKey, int maxEntries) {
+        throw unavailable();
+    }
+
+    @Override
     public void remove(String objectKey) {
         throw unavailable();
     }

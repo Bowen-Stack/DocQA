@@ -59,6 +59,9 @@ public class AuthProperties {
     @NotBlank
     private String cookieSameSite = "Lax";
 
+    /** 网关调用内部账号端点（注销账号前的口令校验与最终删除）时携带的共享令牌；空表示不校验（仅本地）。 */
+    private String internalToken = "";
+
     public int getMaxLoginFailures() {
         return maxLoginFailures;
     }
@@ -169,5 +172,13 @@ public class AuthProperties {
 
     public void setCookieSameSite(String cookieSameSite) {
         this.cookieSameSite = cookieSameSite;
+    }
+
+    public String getInternalToken() {
+        return internalToken;
+    }
+
+    public void setInternalToken(String internalToken) {
+        this.internalToken = internalToken;
     }
 }

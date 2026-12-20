@@ -52,6 +52,30 @@ class PythonResponseValidatorTest {
     }
 
     @Test
+    void passesThroughOptionalPageNoAndLocationWhenValid() {
+        ValidatedAnswer answer = validator.validate(
+                response(List.of(new PythonCitation(DOCUMENT_ID, 2, 0.8, "片段", 7, " 第三章 ")), 0.9, "OK", 10, 0, 1),
+                TRACE_ID, USER_ID, CONVERSATION_ID,
+                List.of(new AuthorizedDocument(DOCUMENT_ID, "v1")),
+                budget(10, 0, 1));
+
+        assertThat(answer.citations()).singleElement().satisfies(citation -> {
+            assertThat(citation.pageNo()).isEqualTo(7);
+            assertThat(citation.location()).isEqualTo("第三章");
+        });
+    }
+
+    @Test
+    void rejectsInvalidOptionalCitationLocationFields() {
+        assertViolation(response(
+                List.of(new PythonCitation(DOCUMENT_ID, 0, 0.9, "片段", 0, null)), 0.9, "OK", 10, 0, 1),
+                budget(10, 0, 1));
+        assertViolation(response(
+                List.of(new PythonCitation(DOCUMENT_ID, 0, 0.9, "片段", null, "x".repeat(201))), 0.9, "OK", 10, 0, 1),
+                budget(10, 0, 1));
+    }
+
+    @Test
     void downgradesAnswerWithoutCitationsToLowConfidence() {
         ValidatedAnswer answer = validator.validate(
                 response(List.of(), 0.9, "OK", 10, 0, 1),

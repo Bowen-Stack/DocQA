@@ -1,9 +1,11 @@
 package com.docqa.document.service;
 
+import com.docqa.common.metrics.BusinessMetrics;
 import com.docqa.document.config.DocumentProperties;
 import com.docqa.document.repository.ObjectCleanupTaskRepository;
 import com.docqa.document.storage.ObjectStorage;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import org.slf4j.Logger;
@@ -26,16 +28,19 @@ public class ObjectCleanupJob {
     private final ObjectCleanupTaskRepository cleanupTasks;
     private final ObjectStorage objectStorage;
     private final DocumentProperties properties;
+    private final BusinessMetrics metrics;
     private final Clock clock;
 
     public ObjectCleanupJob(
             ObjectCleanupTaskRepository cleanupTasks,
             ObjectStorage objectStorage,
             DocumentProperties properties,
+            BusinessMetrics metrics,
             Clock clock) {
         this.cleanupTasks = cleanupTasks;
         this.objectStorage = objectStorage;
         this.properties = properties;
+        this.metrics = metrics;
         this.clock = clock;
     }
 
@@ -43,14 +48,31 @@ public class ObjectCleanupJob {
             fixedDelayString = "${docqa.document.object-cleanup-interval-ms:15000}",
             initialDelayString = "${docqa.document.object-cleanup-initial-delay-ms:15000}")
     public void cleanupPendingObjects() {
-        Instant now = clock.instant();
+        Instant started = clock.instant();
+        Instant now = started;
         Instant eligibleBefore = now.minus(properties.getObjectCleanupRetryBackoff());
+        long pending = 0;
+        Instant oldest = null;
+        try {
+            pending = cleanupTasks.countPending(eligibleBefore);
+            oldest = cleanupTasks.oldestPending(eligibleBefore);
+            Duration oldestAge = oldest == null ? null : Duration.between(oldest, started);
+            metrics.backgroundJobBacklog("object_cleanup", pending, oldestAge);
+            if (pending > 0) {
+                LOGGER.info("Object cleanup backlog: pending={}, oldestAgeSeconds={}",
+                        pending, oldestAge == null ? 0 : oldestAge.toSeconds());
+            }
+        } catch (RuntimeException ex) {
+            LOGGER.warn("Unable to measure object cleanup backlog; continuing cleanup", ex);
+        }
         List<ObjectCleanupTaskRepository.Task> tasks =
                 cleanupTasks.findPending(eligibleBefore, properties.getReconcileBatchSize());
+        int processed = 0;
         for (ObjectCleanupTaskRepository.Task task : tasks) {
             try {
                 objectStorage.remove(task.objectKey());
                 cleanupTasks.remove(task.id());
+                processed++;
                 LOGGER.info(
                         "Removed document object from storage: documentId={}, taskId={}, attempts={}",
                         task.documentId(),
@@ -73,6 +95,11 @@ public class ObjectCleanupJob {
                             markEx);
                 }
             }
+        }
+        metrics.backgroundJobRun("object_cleanup", "OK", processed, Duration.between(started, clock.instant()));
+        if (pending > tasks.size()) {
+            LOGGER.warn("Object cleanup backlog remains after batch: pendingBefore={}, processed={}",
+                    pending, processed);
         }
     }
 }

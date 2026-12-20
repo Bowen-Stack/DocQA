@@ -20,5 +20,11 @@ public interface ObjectStorage {
 
     String md5(String objectKey);
 
+    /** 读取对象头部至多 {@code maxBytes} 字节，用于文件头（魔数）校验。 */
+    byte[] head(String objectKey, int maxBytes);
+
+    /** 读取 ZIP 结构的前 {@code maxEntries} 个条目名；不是合法 ZIP 或无法读取时抛出存储异常。 */
+    List<String> zipEntryNames(String objectKey, int maxEntries);
+
     void remove(String objectKey);
 }

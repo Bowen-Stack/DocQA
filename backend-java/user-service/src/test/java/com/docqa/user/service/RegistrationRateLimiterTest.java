@@ -98,10 +98,17 @@ class RegistrationRateLimiterTest {
 
     @Test
     @SuppressWarnings({"unchecked", "rawtypes"})
-    void failsOpenWhenRedisIsUnavailable() {
+    void fallsBackToLocalCounterWhenRedisIsUnavailable() {
         doThrow(new QueryTimeoutException("redis down"))
                 .when(redisTemplate).execute(any(RedisScript.class), anyList(), anyString());
 
         assertThat(limiter.check(GATEWAY_IP, "alice").allowed()).isTrue();
+        assertThat(limiter.check(GATEWAY_IP, "alice").allowed()).isTrue();
+        assertThat(limiter.check(GATEWAY_IP, "alice").allowed())
+                .as("缓存故障时本地计数超过 2 次/窗口必须拒绝，不能直接放行")
+                .isFalse();
+        assertThat(limiter.check(GATEWAY_IP, "bob").allowed())
+                .as("本地计数仍按 (IP, 用户名) 维度隔离")
+                .isTrue();
     }
 }

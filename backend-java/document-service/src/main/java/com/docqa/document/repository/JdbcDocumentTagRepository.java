@@ -176,4 +176,65 @@ public class JdbcDocumentTagRepository implements DocumentTagRepository {
                     }
                 });
     }
+
+    @Override
+    public void deleteAllByUser(UUID tenantId, UUID userId) {
+        jdbcTemplate.update("""
+                        DELETE l FROM document_tag_link l
+                        JOIN document d ON d.id = l.document_id AND d.tenant_id = l.tenant_id
+                        WHERE l.tenant_id = ? AND d.user_id = ?
+                        """,
+                tenantId.toString(),
+                userId.toString());
+        jdbcTemplate.update(
+                "DELETE FROM document_tag WHERE tenant_id = ? AND user_id = ?",
+                tenantId.toString(),
+                userId.toString());
+    }
+
+    @Override
+    public int deleteOrphanTagsBefore(Instant cutoff, int limit) {
+        return jdbcTemplate.update("""
+                        DELETE FROM document_tag
+                        WHERE created_at < ?
+                          AND NOT EXISTS (
+                            SELECT 1 FROM document_tag_link l
+                            WHERE l.tenant_id = document_tag.tenant_id AND l.tag_id = document_tag.id
+                          )
+                        ORDER BY created_at, id
+                        LIMIT ?
+                        """,
+                Timestamp.from(cutoff),
+                limit);
+    }
+
+    @Override
+    public long countOrphanTagsBefore(Instant cutoff) {
+        Long count = jdbcTemplate.queryForObject("""
+                        SELECT COUNT(*) FROM document_tag t
+                        WHERE t.created_at < ?
+                          AND NOT EXISTS (
+                            SELECT 1 FROM document_tag_link l
+                            WHERE l.tenant_id = t.tenant_id AND l.tag_id = t.id
+                          )
+                        """,
+                Long.class,
+                Timestamp.from(cutoff));
+        return count == null ? 0L : count;
+    }
+
+    @Override
+    public Instant oldestOrphanTagBefore(Instant cutoff) {
+        Timestamp oldest = jdbcTemplate.queryForObject("""
+                        SELECT MIN(t.created_at) FROM document_tag t
+                        WHERE t.created_at < ?
+                          AND NOT EXISTS (
+                            SELECT 1 FROM document_tag_link l
+                            WHERE l.tenant_id = t.tenant_id AND l.tag_id = t.id
+                          )
+                        """,
+                Timestamp.class,
+                Timestamp.from(cutoff));
+        return oldest == null ? null : oldest.toInstant();
+    }
 }

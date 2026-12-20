@@ -50,7 +50,8 @@ Copy-Item ops/env/local.env.example ops/env/local.env
 
 首次数据搬迁时，当时的既有 `docqa` 库（16 张表、含 Flyway V1–V10 与 `default` 租户行；其中
 `reminder` / `reminder_trigger` 已在 v3.0.0 随提醒域移除）经 `mysqldump` 导入 `docqa-mysql` 容器卷；
-备份统一放在 `ops/backup/`（gitignored，不入库）。
+备份脚本在 `ops/backup/`（备份产物默认写入 `./backups/`，不入库），步骤见
+`docs/00-infra/backup-restore.md`。
 `start-dev.ps1` 每次启动会幂等重放 `ops/sql/least-privilege.sql.tmpl`（账号 host 为 `%`，因为
 Windows 侧经端口映射连入时 MySQL 看到的是 bridge 网关地址）。迁移仍由 document-service 启动时跑 Flyway。
 
@@ -212,6 +213,8 @@ LangFuse v3 自托管追踪面由 compose 的 `langfuse` profile 承载（web / 
   记忆不改变可用工具与引用规则。
 - **管理页** `/admin/memories`（导航「记忆」，仅 ADMIN）：按用户 ID 查询清单、两步确认删除；
   没有写入口。网关经内部端点代理数据面，未启用记忆时页面如实报 503 而不是空清单。
+- **用户自己的记忆接口**：`GET /api/v1/memories` 查看、`DELETE /api/v1/memories/{memoryKey}` 删除；
+  按 JWT 中的 `(tenantId, userId)` 命名空间访问，无需管理员权限。管理员导出用户数据时也会尽量包含记忆清单。
 
 ### 回滚
 
@@ -219,7 +222,8 @@ LangFuse v3 自托管追踪面由 compose 的 `langfuse` profile 承载（web / 
 `local-stack.compose.yaml` / `install-wsl-autostart.sh` / `wsl-boot.sh` / `setup-parse-worker.sh` /
 `rocketmq-broker.conf`）已于 2026-11-24 **整体删除**：端口方案、凭据注入方式与 worker 运行位
 均与现行链冲突，保留只会误导克隆者。确需回滚时从 git 历史取回删除前的版本。
-数据库备份见 `ops/backup/`（gitignored）。
+数据库备份、恢复与未完成分片清理脚本见 `ops/backup/`，操作步骤与检查清单见
+`docs/00-infra/backup-restore.md`。
 
 ---
 

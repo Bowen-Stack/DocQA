@@ -167,6 +167,27 @@ public class JdbcUserRepository implements UserRepository {
                 id.toString());
     }
 
+    @Override
+    public int deleteById(UUID tenantId, UUID id) {
+        return jdbcTemplate.update(
+                "DELETE FROM app_user WHERE tenant_id = ? AND id = ?",
+                tenantId.toString(),
+                id.toString());
+    }
+
+    @Override
+    public long countOtherActiveAdmins(UUID tenantId, UUID excludeUserId) {
+        Long count = jdbcTemplate.queryForObject("""
+                        SELECT COUNT(*) FROM app_user u
+                        JOIN app_user_role r ON r.tenant_id = u.tenant_id AND r.user_id = u.id
+                        WHERE u.tenant_id = ? AND u.id <> ? AND u.status = 'ACTIVE' AND r.role = 'ADMIN'
+                        """,
+                Long.class,
+                tenantId.toString(),
+                excludeUserId.toString());
+        return count == null ? 0L : count;
+    }
+
     private static Instant toInstant(ResultSet rs, String column) throws SQLException {
         Timestamp value = rs.getTimestamp(column);
         return value == null ? null : value.toInstant();
