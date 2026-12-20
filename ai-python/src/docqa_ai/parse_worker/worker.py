@@ -441,7 +441,20 @@ def main() -> int:
     loop = asyncio.new_event_loop()
     asyncio.set_event_loop(loop)
     try:
-        loop.run_until_complete(verify_embedding_space(pg_provider, settings.pg_table, settings.embedding_model))
+        mismatched = loop.run_until_complete(
+            verify_embedding_space(
+                pg_provider,
+                settings.pg_table,
+                settings.embedding_model,
+                auto_clean=settings.auto_clean_mismatched_vectors,
+            )
+        )
+        if mismatched and settings.auto_clean_mismatched_vectors:
+            LOGGER.warning(
+                "removed %d mismatched embedding model(s) from %s before start",
+                len(mismatched),
+                settings.pg_table,
+            )
     except Exception as exc:  # noqa: BLE001 - startup refusal must surface clearly
         print(f"parse worker refused to start: {exc}", file=sys.stderr)
         loop.run_until_complete(pg_provider.aclose())
