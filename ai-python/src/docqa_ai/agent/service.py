@@ -34,6 +34,7 @@ from docqa_ai.governance.budget import (
     Deadline,
 )
 from docqa_ai.governance.experiment_budget import ExperimentBudgetStore
+from docqa_ai.governance.injection import detect_injection
 from docqa_ai.governance.kill_switch import KillSwitch
 from docqa_ai.governance.memory import MemoryStore, close_memory_store, memory_command_fact
 from docqa_ai.governance.model_connection import PlannerResolver, ResolvedPlanner
@@ -76,6 +77,7 @@ LOGGER = logging.getLogger(__name__)
 
 _MEMORY_ACK = "已记住这条信息，后续问答会把它作为参考；它不会改变工具与引用规则。"
 _MEMORY_EMPTY = "记忆内容为空，未写入。请在「记住：」之后补充要记忆的事实。"
+_MEMORY_REJECTED = "这条记忆包含疑似指令性内容，未通过安全检查，未写入。请改写为客观事实后再试。"
 # 取消后等待图任务收口的超时：图任务被取消后仍应向调用方归还检查点锁与响应体。
 _STREAM_CANCEL_TIMEOUT_S = 1.0
 
@@ -454,7 +456,9 @@ class AgentAskService:
                 memory_notes = await self._memory.recall(
                     request.tenant_id,
                     request.user_id,
-                    limit=5,
+                    query=question,
+                    min_relevance=self._settings.memory_min_relevance,
+                    limit=self._settings.memory_recall_limit,
                     max_chars=self._settings.memory_max_chars,
                 )
             except Exception as exc:
@@ -517,6 +521,19 @@ class AgentAskService:
             self._audit_pii_block(collector, check.categories, check.count)
             raise pii_blocked(audit_events=collector.events(), trace_id=request.trace_id)
         text = check.masked.strip()
+        # 写入前的内容评审：与检索片段同一套确定性注入检测，命中则不落库、不回显命中原文。
+        injection_hits = detect_injection(text) if text else ()
+        if injection_hits:
+            log_event(
+                LOGGER,
+                logging.WARNING,
+                "Memory write rejected by content review",
+                step="memory",
+                operation="remember",
+                injectionCategories=",".join(sorted({hit.category for hit in injection_hits})),
+                status="rejected",
+            )
+            text = ""
         try:
             budget_snapshot = await self._budget.snapshot(request.trace_id)
         except BudgetError as exc:
@@ -539,10 +556,14 @@ class AgentAskService:
                     errorCode=AGT_UPSTREAM_001,
                 )
                 raise upstream_unavailable(audit_events=collector.events(), trace_id=request.trace_id) from exc
+        if injection_hits:
+            answer = _MEMORY_REJECTED
+        else:
+            answer = _MEMORY_ACK if text else _MEMORY_EMPTY
         return self._build_response(
             request,
             GraphOutput(
-                answer=_MEMORY_ACK if text else _MEMORY_EMPTY,
+                answer=answer,
                 citation_indexes=(),
                 token_in=0,
                 token_out=0,
