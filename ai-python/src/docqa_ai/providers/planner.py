@@ -868,13 +868,14 @@ class OpenAIPlanner:
             if retry_reason is None:
                 break
             if attempt >= _MAX_STREAM_ATTEMPTS:
-                kind, message, upstream_status, upstream_error_kind = last_failure or (
+                # A fresh name: ``kind`` above holds the classified literal for this attempt.
+                failure_kind, message, upstream_status, upstream_error_kind = last_failure or (
                     "unavailable",
                     "llm stream failed",
                     None,
                     None,
                 )
-                if kind == "timeout":
+                if failure_kind == "timeout":
                     raise PlannerTimeout(message)
                 raise PlannerUnavailable(
                     message,
@@ -893,13 +894,13 @@ class OpenAIPlanner:
         content = "".join(chunks)
         # 有真值用真值，没有则与 plan 同口径回退估算（供应商差异不改治理语义）。
         if self._tool_protocol == "native" and tool_acc:
-            message = {
+            tool_message = {
                 "tool_calls": [
                     {"function": {"name": tool_acc[idx]["name"], "arguments": tool_acc[idx]["arguments"]}}
                     for idx in sorted(tool_acc)
                 ]
             }
-            parsed = self._parse_message(message, context)
+            parsed = self._parse_message(tool_message, context)
             raw_out = content + "".join(tool_acc[idx]["arguments"] for idx in sorted(tool_acc))
         else:
             parsed = self._parse_content(content)

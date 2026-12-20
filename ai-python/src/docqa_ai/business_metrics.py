@@ -197,9 +197,10 @@ class BusinessMetrics:
         }
         for state, value in mapping.items():
             try:
-                self._pg_pool_connections.labels(state=state).set(float(value))
+                numeric = float(value) if isinstance(value, (int, float, str)) else None
             except (TypeError, ValueError):
-                self._pg_pool_connections.labels(state=state).set(0)
+                numeric = None
+            self._pg_pool_connections.labels(state=state).set(numeric or 0.0)
 
     def set_readiness(self, ready: bool, dependencies: Mapping[str, bool] | None = None) -> None:
         self._ready.set(1 if ready else 0)

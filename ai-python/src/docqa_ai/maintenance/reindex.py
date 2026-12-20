@@ -19,6 +19,7 @@ import uuid
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
+from decimal import Decimal
 
 from docqa_ai.parse_worker.vector_writer import VectorRecord, VectorWriter, make_vector_id
 from docqa_ai.pii.masker import mask_text
@@ -134,13 +135,15 @@ class ReindexSource:
         table: str,
         tenant_id: str,
         document_ids: Sequence[uuid.UUID],
-    ) -> list[ReindexScope]: ...
+    ) -> list[ReindexScope]:
+        raise NotImplementedError
 
     async def fetch_chunks(
         self,
         table: str,
         scope: ReindexScope,
-    ) -> list[SourceChunk]: ...
+    ) -> list[SourceChunk]:
+        raise NotImplementedError
 
 
 class PgReindexSource:
@@ -246,9 +249,9 @@ class InMemoryReindexSource:
     async def fetch_chunks(self, table: str, scope: ReindexScope) -> list[SourceChunk]:
         chunks = [
             SourceChunk(
-                chunk_index=int(row["chunk_index"]),
+                chunk_index=ReindexJobStore._as_int(row["chunk_index"]),
                 content=str(row["content"]),
-                metadata=dict(row.get("metadata") or {}),
+                metadata=dict(raw_meta) if isinstance((raw_meta := row.get("metadata")), dict) else {},
             )
             for row in self.rows
             if str(row["tenant_id"]) == scope.tenant_id
@@ -262,13 +265,38 @@ class InMemoryReindexSource:
 
 
 class ReindexJobStore:
-    async def create(self, job: ReindexJob) -> None: ...
+    """Persistence port for re-index jobs; row shapes are validated at the boundary."""
 
-    async def get(self, job_id: uuid.UUID) -> ReindexJob | None: ...
+    async def create(self, job: ReindexJob) -> None:
+        raise NotImplementedError
 
-    async def update(self, job: ReindexJob) -> None: ...
+    async def get(self, job_id: uuid.UUID) -> ReindexJob | None:
+        raise NotImplementedError
 
-    async def list(self, *, tenant_id: str | None = None, limit: int = 50) -> list[ReindexJob]: ...
+    async def update(self, job: ReindexJob) -> None:
+        raise NotImplementedError
+
+    async def list(self, *, tenant_id: str | None = None, limit: int = 50) -> list[ReindexJob]:
+        raise NotImplementedError
+
+    @staticmethod
+    def _as_int(value: object) -> int:
+        """Numeric columns come back as int, Decimal or str depending on the driver."""
+        if isinstance(value, (int, float, Decimal)):
+            return int(value)
+        if isinstance(value, str):
+            return int(value)
+        raise TypeError(f"re-index job column is not numeric: {type(value).__name__}")
+
+    @staticmethod
+    def _as_datetime(value: object) -> datetime:
+        if isinstance(value, datetime):
+            return value
+        raise TypeError(f"re-index job column is not a timestamp: {type(value).__name__}")
+
+    @classmethod
+    def _as_optional_datetime(cls, value: object) -> datetime | None:
+        return None if value is None else cls._as_datetime(value)
 
 
 class InMemoryReindexJobStore:
@@ -298,9 +326,12 @@ class PgReindexJobStore:
 
     @staticmethod
     def _job_from_row(row: Sequence[object]) -> ReindexJob:
-        raw_ids = row[2] or []
+        raw_ids: object = row[2] or []
         if isinstance(raw_ids, str):
             raw_ids = json.loads(raw_ids)
+        if not isinstance(raw_ids, (list, tuple)):
+            raise TypeError("re-index job document_ids column is not a JSON array")
+        as_int = ReindexJobStore._as_int
         return ReindexJob(
             job_id=row[0] if isinstance(row[0], uuid.UUID) else uuid.UUID(str(row[0])),
             tenant_id=str(row[1]),
@@ -309,18 +340,18 @@ class PgReindexJobStore:
             target_table=str(row[4]),
             embedding_model=str(row[5]),
             status=str(row[6]),
-            total_documents=int(row[7]),
-            processed_documents=int(row[8]),
-            failed_documents=int(row[9]),
-            total_chunks=int(row[10]),
-            processed_chunks=int(row[11]),
-            attempt=int(row[12]),
+            total_documents=as_int(row[7]),
+            processed_documents=as_int(row[8]),
+            failed_documents=as_int(row[9]),
+            total_chunks=as_int(row[10]),
+            processed_chunks=as_int(row[11]),
+            attempt=as_int(row[12]),
             cancel_requested=bool(row[13]),
             error_message=str(row[14]) if row[14] is not None else None,
-            created_at=row[15],
-            started_at=row[16],
-            finished_at=row[17],
-            updated_at=row[18],
+            created_at=ReindexJobStore._as_datetime(row[15]),
+            started_at=ReindexJobStore._as_optional_datetime(row[16]),
+            finished_at=ReindexJobStore._as_optional_datetime(row[17]),
+            updated_at=ReindexJobStore._as_datetime(row[18]),
         )
 
     async def create(self, job: ReindexJob) -> None:
