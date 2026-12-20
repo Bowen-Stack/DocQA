@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia';
-import { completeUpload, getDocumentStatus, initUpload, uploadPart } from '../api/documents';
+import { completeUpload, getDocumentStatus, initUpload, retryDocumentParse, uploadPart } from '../api/documents';
 import { ApiError } from '../api/errors';
 import { newIdempotencyKey } from '../api/http';
 import type { CompletedPart, DocumentStatus, PresignedPart, UploadContentType } from '../types/documents';
@@ -52,6 +52,8 @@ interface Handle {
 
 /** 计时器与取消通道不是视图状态，放在模块级非响应式表里，避免 Vue 代理宿主对象。 */
 const handles = new Map<string, Handle>();
+/** 失败任务保留原始文件，供「重试」重新发起上传；不进响应式状态。 */
+const failedFiles = new Map<string, File>();
 
 function sleep(ms: number, taskId: string): Promise<void> {
   return new Promise((resolve) => {
@@ -114,6 +116,7 @@ export const useUploadsStore = defineStore('uploads', {
       });
       // push 之后取回的是响应式代理，后续必须改它；改入参对象不会驱动视图更新。
       const task = this.tasks[this.tasks.length - 1];
+      failedFiles.set(task.id, file);
       handles.set(task.id, handle);
       try {
         await this.runPipeline(task, file, handle.controller.signal);
@@ -148,7 +151,61 @@ export const useUploadsStore = defineStore('uploads', {
     },
 
     clearFinished(): void {
+      for (const task of this.tasks) {
+        if (!handles.has(task.id)) {
+          failedFiles.delete(task.id);
+        }
+      }
       this.tasks = this.tasks.filter((task) => handles.has(task.id));
+    },
+
+    /**
+     * 失败任务的重试入口：
+     * - 已有 documentId（解析失败/死信）→ 调 retryDocumentParse 重新投递并恢复轮询；
+     * - 尚未拿到 documentId（上传阶段失败）→ 用保留的原始文件重新发起一次完整上传。
+     */
+    async retry(taskId: string): Promise<void> {
+      if (handles.has(taskId)) {
+        return;
+      }
+      const task = this.tasks.find((item) => item.id === taskId);
+      if (task === undefined || task.phase !== 'failed') {
+        return;
+      }
+      const file = failedFiles.get(taskId);
+      if (task.documentId === null) {
+        if (file === undefined) {
+          return;
+        }
+        task.phase = 'canceled';
+        await this.upload(file);
+        return;
+      }
+      const handle: Handle = { controller: new AbortController(), timer: null, wake: null };
+      handles.set(taskId, handle);
+      task.phase = 'indexing';
+      task.detail = null;
+      task.errorCode = null;
+      task.progressBytes = 0;
+      try {
+        const data = await retryDocumentParse(task.documentId, newIdempotencyKey());
+        task.status = data.status;
+        task.errorCode = data.errorCode;
+        if (data.status === 'INDEXED') {
+          task.phase = 'done';
+          task.progressBytes = task.sizeBytes;
+          return;
+        }
+        await this.pollUntilTerminal(task, task.documentId, handle.controller.signal);
+      } catch (error) {
+        reject(task, error);
+      } finally {
+        if (handle.controller.signal.aborted) {
+          task.phase = 'canceled';
+          task.detail = null;
+        }
+        handles.delete(taskId);
+      }
     },
 
     async runPipeline(task: UploadTask, file: File, signal: AbortSignal): Promise<void> {

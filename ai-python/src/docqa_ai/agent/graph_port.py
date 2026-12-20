@@ -63,6 +63,8 @@ class GraphOutput:
     dropped_citations: int = 0
     # 非图产出的系统合成响应（记忆确认等）：没有引用是预期内的，不参与低置信拒答。
     synthetic: bool = False
+    # 图内检索（agentic/langchain 臂）消耗的 rerank token；baseline 为 0，由 service 外层累加。
+    rerank_tokens: int = 0
     extra: dict[str, Any] = field(default_factory=dict)
 
 

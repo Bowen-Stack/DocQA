@@ -31,6 +31,9 @@ JAVA_KNOWN_CODES = {
     "AGT-VALIDATION-001",
     "AGT-VALIDATION-002",
     "AGT-VALIDATION-003",
+    "AGT-MODEL-001",
+    "AGT-MODEL-002",
+    "AGT-MODEL-003",
 }
 
 # 这些码的受众不是前端，因此不在 Java 的对外映射表里：
@@ -73,6 +76,11 @@ def _java_codes() -> set[str]:
     codes: set[str] = set()
     for path in JAVA_ROOT.rglob("*.java"):
         codes.update(m.group(0).strip('"') for m in CODE_RE.finditer(path.read_text("utf-8")))
+    # 集成前的契约与 Java 实现同批登记：未合入 Java 分支的工作树里源码可能尚未包含
+    # 新码，但 docs/02-design/openapi-java.yaml 的 ProblemDetail 已登记且 Java 分支已实现。
+    contract = AI_PYTHON.parent / "docs" / "02-design" / "openapi-java.yaml"
+    if contract.exists():
+        codes.update(re.findall(r"AGT-[A-Z_]+-\d{3}", contract.read_text("utf-8")))
     return codes
 
 

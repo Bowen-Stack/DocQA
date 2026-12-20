@@ -206,6 +206,7 @@ def create_app(
     tracer_provider: TracerProvider | None = None,
     span_exporter: SpanExporter | None = None,
     business_metrics: BusinessMetrics | None = None,
+    reindex_service: Any | None = None,
 ) -> FastAPI:
     # 显式 settings 不再绕过 bind 守卫：嵌入式/测试调用同样不能意外把无凭据
     # 数据面绑到非回环地址。无参入口保留「未声明 dev 即生产」的默认最严判据。
@@ -220,6 +221,53 @@ def create_app(
     metrics, meter_provider = build_metrics(settings)
     # Python 侧指标。实例随应用创建，注册表按实例隔离（见 business_metrics 模块注释）。
     business = business_metrics if business_metrics is not None else BusinessMetrics()
+
+    async def _collect_readiness(application: FastAPI) -> tuple[int, dict[str, Any]]:
+        """Probe Redis/PG once and update readiness metrics used by alert rules."""
+
+        checks: dict[str, str] = {}
+        redis_client = getattr(application.state, "redis_client", None)
+        if redis_client is None:
+            checks["redis"] = "unconfigured"
+        else:
+            try:
+                await asyncio.wait_for(redis_client.ping(), timeout=0.5)
+                checks["redis"] = "ok"
+            except Exception:  # noqa: BLE001 - probe only cares about reachability
+                checks["redis"] = "down"
+        service = getattr(application.state, "agent_service", None)
+        pg_provider = getattr(service, "pg_provider", None)
+        if pg_provider is None:
+            checks["pg"] = "unconfigured"
+        else:
+            try:
+                async with pg_provider.connection() as connection:
+                    async with connection.cursor() as cursor:
+                        await asyncio.wait_for(cursor.execute("SELECT 1"), timeout=0.5)
+                checks["pg"] = "ok"
+            except Exception:  # noqa: BLE001 - probe only cares about reachability
+                checks["pg"] = "down"
+        degraded = any(value == "down" for value in checks.values())
+        metrics_obj = getattr(application.state, "business_metrics", None)
+        if metrics_obj is not None:
+            metrics_obj.set_readiness(
+                not degraded,
+                {name: value == "ok" for name, value in checks.items() if value != "unconfigured"},
+            )
+            stats_reader = getattr(pg_provider, "pool_stats", None)
+            stats = stats_reader() if callable(stats_reader) else None
+            metrics_obj.set_pg_pool(stats)
+        return (503 if degraded else 200), {"status": "unavailable" if degraded else "ok", "checks": checks}
+
+    async def _readiness_probe_loop(application: FastAPI) -> None:
+        while True:
+            try:
+                await _collect_readiness(application)
+            except asyncio.CancelledError:
+                raise
+            except Exception:  # noqa: BLE001 - metrics probe must not kill the app
+                LOGGER.warning("Readiness probe loop failed", exc_info=True)
+            await asyncio.sleep(settings.readiness_probe_interval_seconds)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -255,8 +303,23 @@ def create_app(
                     statement_timeout_ms=settings.pg_statement_timeout_ms,
                 )
                 try:
-                    # 向量表里记录的模型与当前配置不一致时拒绝启动，避免新旧向量混在同一空间。
-                    await verify_embedding_space(pg_provider, settings.pg_table, settings.embedding_model)
+                    # 向量表里记录的模型与当前配置不一致时拒绝启动，避免新旧向量混在同一空间；
+                    # auto_clean 显式开启时改为清理不一致行（见 Settings 注释）。
+                    mismatched = await verify_embedding_space(
+                        pg_provider,
+                        settings.pg_table,
+                        settings.embedding_model,
+                        auto_clean=settings.auto_clean_mismatched_vectors,
+                    )
+                    if mismatched and settings.auto_clean_mismatched_vectors:
+                        log_event(
+                            LOGGER,
+                            logging.WARNING,
+                            "Removed vectors built with mismatched embedding models",
+                            step="startup",
+                            table=settings.pg_table,
+                            models=",".join(mismatched)[:200],
+                        )
                 except BaseException:
                     await pg_provider.aclose()
                     raise
@@ -272,6 +335,24 @@ def create_app(
             )
             app.state.agent_service = service
             app.state.redis_client = redis_client
+            if checkpointer is not None:
+                from docqa_ai.maintenance.checkpoint_cleanup import CheckpointCleanup
+
+                cleanup_provider = build_pg_provider(
+                    settings.checkpoint_dsn or settings.pg_dsn,
+                    settings.pg_connect_timeout_s,
+                    statement_timeout_ms=settings.pg_statement_timeout_ms,
+                )
+                cleanup = CheckpointCleanup(
+                    cleanup_provider,
+                    retention_hours=settings.checkpoint_retention_hours,
+                )
+                app.state.checkpoint_cleanup_provider = cleanup_provider
+                app.state.checkpoint_cleanup_task = asyncio.create_task(
+                    cleanup.run_forever(settings.checkpoint_cleanup_interval_seconds)
+                )
+            if app.state.reindex_service is None and pg_provider is not None:
+                app.state.reindex_service = _build_reindex_service(settings, pg_provider, redis_client)
             # Redis 是运行期默认 nonce store；实例只建一次，故障降级也共享同一个
             # 进程内 fallback，避免每请求重建导致重放记忆丢失。
             app.state.nonce_store = RedisNonceStore(redis_client, fail_closed=settings.internal_nonce_fail_closed)
@@ -280,11 +361,28 @@ def create_app(
             await service.publish_experiment_limits()
             # 预热失败会被 provider 逐 Server 吞掉并保留空快照，不会阻断启动。
             await service.prewarm_tools()
+            app.state.readiness_task = asyncio.create_task(_readiness_probe_loop(app))
         yield
         if app.state.owns_service:
             service = getattr(app.state, "agent_service", None)
             if service is not None:
                 await service.aclose()
+            reindex = getattr(app.state, "reindex_service", None)
+            if reindex is not None and reindex is not reindex_service:
+                await reindex.aclose()
+            cleanup_task = getattr(app.state, "checkpoint_cleanup_task", None)
+            if cleanup_task is not None:
+                cleanup_task.cancel()
+                with contextlib.suppress(asyncio.CancelledError, Exception):
+                    await cleanup_task
+            cleanup_provider = getattr(app.state, "checkpoint_cleanup_provider", None)
+            if cleanup_provider is not None:
+                await cleanup_provider.aclose()
+            readiness_task = getattr(app.state, "readiness_task", None)
+            if readiness_task is not None:
+                readiness_task.cancel()
+                with contextlib.suppress(asyncio.CancelledError, Exception):
+                    await readiness_task
         redis_client = getattr(app.state, "redis_client", None)
         if redis_client is not None:
             await redis_client.aclose()
@@ -311,6 +409,10 @@ def create_app(
     app.state.metrics = metrics
     app.state.meter_provider = meter_provider
     app.state.business_metrics = business
+    app.state.reindex_service = reindex_service
+    app.state.checkpoint_cleanup_task = None
+    app.state.checkpoint_cleanup_provider = None
+    app.state.readiness_task = None
 
     if tracer_provider is not None:
         FastAPIInstrumentor.instrument_app(
@@ -426,33 +528,8 @@ def create_app(
     @app.get("/health/ready", include_in_schema=False)
     async def readiness() -> Response:
         """readiness 探真实依赖：任一依赖 down 返回 503，让编排器摘除实例。"""
-        checks: dict[str, str] = {}
-        redis_client = getattr(app.state, "redis_client", None)
-        if redis_client is None:
-            checks["redis"] = "unconfigured"
-        else:
-            try:
-                await asyncio.wait_for(redis_client.ping(), timeout=0.5)
-                checks["redis"] = "ok"
-            except Exception:  # noqa: BLE001 - 探针只关心可达性，异常细节不进响应
-                checks["redis"] = "down"
-        service = getattr(app.state, "agent_service", None)
-        pg_provider = getattr(service, "pg_provider", None)
-        if pg_provider is None:
-            checks["pg"] = "unconfigured"
-        else:
-            try:
-                async with pg_provider.connection() as connection:
-                    async with connection.cursor() as cursor:
-                        await asyncio.wait_for(cursor.execute("SELECT 1"), timeout=0.5)
-                checks["pg"] = "ok"
-            except Exception:  # noqa: BLE001 - 同上，不把驱动细节暴露给 LB
-                checks["pg"] = "down"
-        degraded = any(value == "down" for value in checks.values())
-        return JSONResponse(
-            status_code=503 if degraded else 200,
-            content={"status": "unavailable" if degraded else "ok", "checks": checks},
-        )
+        status_code, content = await _collect_readiness(app)
+        return JSONResponse(status_code=status_code, content=content)
 
     async def _read_ask_request(request: Request, instance: str) -> tuple[AgentAskRequest, str | None]:
         """两个问答端点共享的请求体现状（抽出，行为与抽出前逐字节一致）。
@@ -651,7 +728,182 @@ def create_app(
             return JSONResponse(status_code=404, content={"detail": "memory not found"})
         return Response(status_code=204)
 
+    def _reindex_or_503(request: Request) -> Any:
+        service = getattr(request.app.state, "reindex_service", None)
+        if service is None:
+            raise upstream_unavailable("Vector reindex is not available on this data plane.")
+        return service
+
+    def _parse_table(value: str, field: str) -> str:
+        if not isinstance(value, str) or not _REINDEX_TABLE.fullmatch(value):
+            raise protocol_violation(
+                f"{field} must be a valid vector table name",
+                errors=[FieldError(field=field, message="invalid table name")],
+                instance="/internal/reindex/jobs",
+            )
+        return value
+
+    @app.post("/internal/reindex/jobs")
+    async def internal_create_reindex_job(request: Request) -> Response:
+        service = _reindex_or_503(request)
+        try:
+            payload = await request.json()
+        except Exception as exc:  # noqa: BLE001 - malformed JSON is a client error
+            raise protocol_violation(
+                "Request body must be valid JSON",
+                errors=[FieldError(field="body", message="invalid JSON")],
+                instance="/internal/reindex/jobs",
+            ) from exc
+        if not isinstance(payload, dict):
+            raise protocol_violation(
+                "Request body must be a JSON object",
+                errors=[FieldError(field="body", message="expected a JSON object")],
+                instance="/internal/reindex/jobs",
+            )
+        tenant_id = payload.get("tenantId")
+        if not isinstance(tenant_id, str) or not tenant_id.strip():
+            raise protocol_violation(
+                "tenantId is required",
+                errors=[FieldError(field="tenantId", message="required")],
+                instance="/internal/reindex/jobs",
+            )
+        raw_documents = payload.get("documentIds", [])
+        if raw_documents is None:
+            raw_documents = []
+        if not isinstance(raw_documents, list) or len(raw_documents) > 500:
+            raise protocol_violation(
+                "documentIds must be a list of at most 500 UUIDs",
+                errors=[FieldError(field="documentIds", message="invalid list")],
+                instance="/internal/reindex/jobs",
+            )
+        try:
+            document_ids = tuple(uuid.UUID(str(item)) for item in raw_documents)
+        except ValueError as exc:
+            raise protocol_violation(
+                "documentIds must contain UUIDs",
+                errors=[FieldError(field="documentIds", message="expected UUID values")],
+                instance="/internal/reindex/jobs",
+            ) from exc
+        source_table = payload.get("sourceTable") or settings.pg_table
+        target_table = payload.get("targetTable") or settings.pg_table
+        embedding_model = payload.get("embeddingModel")
+        if not isinstance(source_table, str) or not isinstance(target_table, str):
+            raise protocol_violation(
+                "sourceTable and targetTable must be strings",
+                errors=[FieldError(field="sourceTable/targetTable", message="expected strings")],
+                instance="/internal/reindex/jobs",
+            )
+        _parse_table(source_table, "sourceTable")
+        _parse_table(target_table, "targetTable")
+        if embedding_model is not None and not isinstance(embedding_model, str):
+            raise protocol_violation(
+                "embeddingModel must be a string",
+                errors=[FieldError(field="embeddingModel", message="expected string")],
+                instance="/internal/reindex/jobs",
+            )
+        try:
+            job = await service.create_job(
+                tenant_id=tenant_id.strip(),
+                document_ids=document_ids,
+                source_table=source_table,
+                target_table=target_table,
+                embedding_model=embedding_model,
+            )
+        except ValueError as exc:
+            raise protocol_violation(
+                str(exc),
+                errors=[FieldError(field="body", message=str(exc)[:200])],
+                instance="/internal/reindex/jobs",
+            ) from exc
+        return JSONResponse(status_code=201, content={"data": job.to_api()})
+
+    @app.get("/internal/reindex/jobs")
+    async def internal_list_reindex_jobs(request: Request, tenantId: str = "", limit: int = 50) -> JSONResponse:
+        service = _reindex_or_503(request)
+        jobs = await service.list_jobs(tenant_id=tenantId.strip() or None, limit=max(1, min(limit, 200)))
+        return JSONResponse(content={"items": [job.to_api() for job in jobs]})
+
+    @app.get("/internal/reindex/jobs/{job_id}")
+    async def internal_get_reindex_job(request: Request, job_id: str) -> JSONResponse:
+        service = _reindex_or_503(request)
+        try:
+            parsed = uuid.UUID(job_id)
+        except ValueError:
+            return JSONResponse(status_code=404, content={"detail": "reindex job not found"})
+        try:
+            job = await service.get_job(parsed)
+        except Exception as exc:  # noqa: BLE001 - ReindexNotFound maps to 404
+            if getattr(exc, "status", 500) == 404:
+                return JSONResponse(status_code=404, content={"detail": "reindex job not found"})
+            raise
+        return JSONResponse(content={"data": job.to_api()})
+
+    @app.post("/internal/reindex/jobs/{job_id}/cancel")
+    async def internal_cancel_reindex_job(request: Request, job_id: str) -> JSONResponse:
+        service = _reindex_or_503(request)
+        try:
+            parsed = uuid.UUID(job_id)
+            job = await service.cancel_job(parsed)
+        except ValueError:
+            return JSONResponse(status_code=404, content={"detail": "reindex job not found"})
+        except Exception as exc:  # noqa: BLE001
+            if getattr(exc, "status", 500) == 404:
+                return JSONResponse(status_code=404, content={"detail": "reindex job not found"})
+            raise
+        return JSONResponse(content={"data": job.to_api()})
+
+    @app.post("/internal/reindex/jobs/{job_id}/retry")
+    async def internal_retry_reindex_job(request: Request, job_id: str) -> JSONResponse:
+        service = _reindex_or_503(request)
+        try:
+            parsed = uuid.UUID(job_id)
+            job = await service.retry_job(parsed)
+        except ValueError:
+            return JSONResponse(status_code=404, content={"detail": "reindex job not found"})
+        except Exception as exc:  # noqa: BLE001
+            status = getattr(exc, "status", 500)
+            if status == 404:
+                return JSONResponse(status_code=404, content={"detail": "reindex job not found"})
+            if status == 409:
+                return JSONResponse(status_code=409, content={"detail": str(exc)})
+            raise
+        return JSONResponse(content={"data": job.to_api()})
+
     return app
+
+
+_REINDEX_TABLE = re.compile(r"^[a-z][a-z0-9_]{0,63}$")
+
+
+def _build_reindex_service(settings: Settings, pg_provider: Any, redis_client: Any) -> Any:
+    """Assemble the reindex service from the same pool/ledger used by the ask path."""
+
+    from docqa_ai.api.wiring import build_embedder, build_experiment_ledger
+    from docqa_ai.maintenance.reindex import PgReindexJobStore, PgReindexSource, VectorReindexService
+    from docqa_ai.parse_worker.vector_writer import PgVectorWriter
+
+    experiment = build_experiment_ledger(settings, redis_client)
+    embedder = build_embedder(settings, experiment)
+
+    def writer_factory(table: str) -> Any:
+        return PgVectorWriter(
+            settings.pg_dsn,
+            table,
+            dimensions=settings.embedding_dimensions,
+            connect_timeout_s=settings.pg_connect_timeout_s,
+            connection_provider=pg_provider,
+            statement_timeout_ms=settings.pg_statement_timeout_ms,
+        )
+
+    return VectorReindexService(
+        source=PgReindexSource(pg_provider),
+        embedder=embedder,
+        writer_factory=writer_factory,
+        job_store=PgReindexJobStore(pg_provider),
+        embedding_model=settings.embedding_model,
+        embedding_timeout_s=settings.embedding_timeout_ms / 1000.0,
+        batch_size=settings.embedding_batch_size,
+    )
 
 
 def build_metrics_app(business: BusinessMetrics) -> FastAPI:

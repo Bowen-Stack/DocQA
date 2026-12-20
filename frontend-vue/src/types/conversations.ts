@@ -57,6 +57,10 @@ export interface Citation {
   score: number;
   snippet: string;
   fileName?: string;
+  /** 可选：后端提供片段所在页码时显示并用于引用定位。 */
+  pageNo?: number | null;
+  /** 可选：后端提供片段所在位置的可读描述。 */
+  location?: string | null;
 }
 
 export type ContentWarningLevel = 'WARN' | 'STRONG';
@@ -88,6 +92,10 @@ export interface AskData {
   refused?: boolean;
   /** 可选告警：引用的片段中检测到疑似指令性内容；无告警时为空数组或缺失。 */
   contentWarnings?: ContentWarning[];
+  /** 可选：本次回答实际使用的模型名；后端未提供时省略或为 null。 */
+  model?: string | null;
+  /** 可选：本次回答运行在离线占位模式还是真实模型；后端未提供时省略。 */
+  modelMode?: 'offline' | 'real' | null;
 }
 
 /** 契约 `AskStreamMeta` 的 `data`：`messageId` 在流首即固定，本地行从第一刻起就能与服务端历史对账。 */

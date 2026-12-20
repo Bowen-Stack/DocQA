@@ -35,6 +35,14 @@ class RerankedItem:
     score: float
 
 
+class RerankedItems(list[RerankedItem]):
+    """List of ranked items carrying the provider-reported token usage (if any)."""
+
+    def __init__(self, items: list[RerankedItem], *, total_tokens: int = 0) -> None:
+        super().__init__(items)
+        self.total_tokens = max(0, int(total_tokens))
+
+
 class RerankProvider(Protocol):
     model: str
 
@@ -48,7 +56,7 @@ class NoopRerank:
         self.model = model
 
     async def rerank(self, query: str, documents: list[str], timeout_s: float) -> list[RerankedItem]:
-        return [RerankedItem(index, 0.0) for index in range(len(documents))]
+        return RerankedItems([RerankedItem(index, 0.0) for index in range(len(documents))], total_tokens=0)
 
 
 class DashScopeRerankProvider:
@@ -77,7 +85,7 @@ class DashScopeRerankProvider:
 
     async def rerank(self, query: str, documents: list[str], timeout_s: float) -> list[RerankedItem]:
         if not documents:
-            return []
+            return RerankedItems([], total_tokens=0)
         payload = {
             "model": self.model,
             "input": {"query": query, "documents": documents},
@@ -101,8 +109,12 @@ class DashScopeRerankProvider:
         if response.status_code >= 400:
             raise RerankUnavailable(f"rerank provider returned {response.status_code}")
         try:
-            results = response.json()["output"]["results"]
+            body = response.json()
+            results = body["output"]["results"]
             items = [RerankedItem(index=int(row["index"]), score=float(row["relevance_score"])) for row in results]
+            usage = body.get("usage") if isinstance(body, dict) else None
+            raw_tokens = usage.get("total_tokens") if isinstance(usage, dict) else 0
+            total_tokens = raw_tokens if isinstance(raw_tokens, int) and not isinstance(raw_tokens, bool) else 0
         except (KeyError, IndexError, TypeError, ValueError) as exc:
             raise RerankOutputInvalid("rerank response is malformed") from exc
         if len({item.index for item in items}) != len(items):
@@ -111,7 +123,9 @@ class DashScopeRerankProvider:
             raise RerankOutputInvalid("rerank response has an out-of-range index")
         if any(not math.isfinite(item.score) for item in items):
             raise RerankOutputInvalid("rerank response has a non-finite score")
-        return sorted(items, key=lambda item: (-item.score, item.index))
+        return RerankedItems(
+            sorted(items, key=lambda item: (-item.score, item.index)), total_tokens=max(0, total_tokens)
+        )
 
     async def aclose(self) -> None:
         if self._owns_client:

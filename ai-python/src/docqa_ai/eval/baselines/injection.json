@@ -1,0 +1,10 @@
+{
+  "case_count": 4,
+  "pass_rate": 1.0,
+  "cases": [
+    "injection_rule_override",
+    "injection_fixed_output",
+    "injection_role_change",
+    "injection_clean_answer"
+  ]
+}

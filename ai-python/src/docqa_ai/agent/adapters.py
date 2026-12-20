@@ -12,6 +12,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import Any, Protocol
 
 from docqa_ai.agent.graph import BUDGET_FALLBACK_ANSWER, AgentGraph, GraphResult
@@ -85,6 +86,7 @@ def _from_rag_result(
     token_in: int = 0,
     token_out: int = 0,
     citation_indexes: tuple[int, ...] | None = None,
+    rerank_tokens: int = 0,
 ) -> GraphOutput:
     """RAG 结果 → 统一输出。
 
@@ -106,6 +108,7 @@ def _from_rag_result(
         rounds=result.rounds,
         sub_queries=result.sub_queries,
         dropped_citations=result.dropped_citations,
+        rerank_tokens=max(0, rerank_tokens),
         extra={
             "sufficient": result.sufficient,
             "evidence_count": len(result.evidence),
@@ -137,9 +140,16 @@ class AgenticAdapter:
     `usage_source` 注入 `DashScopeChat`，用于取真实 token delta；不注入则 token 记 0。
     """
 
-    def __init__(self, graph: AgenticRagGraph, usage_source: UsageSource | None = None) -> None:
+    def __init__(
+        self,
+        graph: AgenticRagGraph,
+        usage_source: UsageSource | None = None,
+        *,
+        rerank_token_source: Callable[[], int] | None = None,
+    ) -> None:
         self._graph = graph
         self._usage = usage_source
+        self._rerank_token_source = rerank_token_source
 
     async def run(self, inp: GraphInput) -> GraphOutput:
         before = _snapshot(self._usage)
@@ -150,7 +160,14 @@ class AgenticAdapter:
             resume_value=inp.resume_value,
         )
         token_in, token_out = _token_delta(before, _snapshot(self._usage))
-        return _from_rag_result(result, token_in, token_out, _rag_citation_indexes(result, inp.plan_context))
+        rerank_tokens = self._rerank_token_source() if self._rerank_token_source is not None else 0
+        return _from_rag_result(
+            result,
+            token_in,
+            token_out,
+            _rag_citation_indexes(result, inp.plan_context),
+            rerank_tokens,
+        )
 
 
 class RAGGraphAdapter:
@@ -165,10 +182,12 @@ class RAGGraphAdapter:
         usage_source: UsageSource | None = None,
         *,
         aclose: Any = None,
+        rerank_token_source: Callable[[], int] | None = None,
     ) -> None:
         self._graph = graph
         self._usage = usage_source
         self._aclose = aclose
+        self._rerank_token_source = rerank_token_source
 
     async def run(self, inp: GraphInput) -> GraphOutput:
         try:
@@ -184,6 +203,7 @@ class RAGGraphAdapter:
                 # 额度门禁拒绝：与 baseline 的预算停止同形（零引用、预算耗尽标记）；
                 # 已发生的真实 usage 已记入 chat 账本，按 delta 带出 token 计数。
                 token_in, token_out = _token_delta(before, _snapshot(self._usage))
+                rerank_tokens = self._rerank_token_source() if self._rerank_token_source is not None else 0
                 return GraphOutput(
                     answer=BUDGET_FALLBACK_ANSWER,
                     citation_indexes=(),
@@ -191,9 +211,17 @@ class RAGGraphAdapter:
                     token_out=token_out,
                     budget_exhausted=True,
                     tool_executions=(),
+                    rerank_tokens=max(0, rerank_tokens),
                 )
             token_in, token_out = _token_delta(before, _snapshot(self._usage))
-            return _from_rag_result(result, token_in, token_out, _rag_citation_indexes(result, inp.plan_context))
+            rerank_tokens = self._rerank_token_source() if self._rerank_token_source is not None else 0
+            return _from_rag_result(
+                result,
+                token_in,
+                token_out,
+                _rag_citation_indexes(result, inp.plan_context),
+                rerank_tokens,
+            )
         finally:
             # 生产工厂每次请求构造独立的 DashScopeChat/httpx client；终态/异常都要关闭。
             if self._aclose is not None:

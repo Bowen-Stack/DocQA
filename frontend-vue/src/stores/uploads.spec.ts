@@ -18,6 +18,7 @@ const api = vi.hoisted(() => ({
   initUpload: vi.fn(),
   completeUpload: vi.fn(),
   getDocumentStatus: vi.fn(),
+  retryDocumentParse: vi.fn(),
   uploadPart: vi.fn(),
 }));
 
@@ -123,6 +124,28 @@ describe('uploads store', () => {
     expect(api.uploadPart).toHaveBeenCalledTimes(1);
     expect(api.getDocumentStatus).toHaveBeenCalledTimes(2);
     expect(uploads.indexedCount).toBe(1);
+  });
+
+  it('retries a failed parse through retryDocumentParse and resumes polling', async () => {
+    api.initUpload.mockResolvedValue(initResponse());
+    api.getDocumentStatus
+      .mockResolvedValueOnce(statusResponse('FAILED', { errorCode: 'DOC-VALIDATION-001', errorMessage: '文档页数超过 500 页上限。' }))
+      .mockResolvedValueOnce(statusResponse('INDEXED'));
+    api.retryDocumentParse.mockResolvedValue(statusResponse('PARSING'));
+    const pending = uploads.upload(textFile());
+    await vi.runAllTimersAsync();
+    await pending;
+
+    const task = uploads.tasks[0];
+    expect(task.phase).toBe('failed');
+    expect(task.detail).toContain('500 页');
+
+    const retrying = uploads.retry(task.id);
+    await vi.runAllTimersAsync();
+    await retrying;
+    expect(api.retryDocumentParse).toHaveBeenCalledWith(DEMO_DOCUMENT_ID, expect.any(String));
+    expect(task.phase).toBe('done');
+    expect(task.status).toBe('INDEXED');
   });
 
   it('sends the same stable idempotency key for init and complete of one attempt', async () => {

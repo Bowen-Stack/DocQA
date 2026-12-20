@@ -60,14 +60,59 @@ describe('UploadPanel', () => {
 
     const rows = wrapper.findAll('.upload-task');
     expect(rows).toHaveLength(2);
-    expect(rows[0]?.find('progress').attributes('max')).toBe('2048');
-    expect(rows[0]?.text()).toContain('等待解析与索引');
+    // 解析阶段没有字节进度可报告，使用不确定进度条并展示阶段说明。
+    expect(rows[0]?.find('[data-testid="parse-progress"]').attributes('max')).toBeUndefined();
+    expect(rows[0]?.text()).toContain('解析与索引');
+    expect(rows[0]?.text()).toContain('等待解析与索引结果');
     expect(rows[1]?.find('progress').exists()).toBe(false);
     expect(rows[1]?.text()).toContain('服务端状态：已可检索');
 
     await rows[0]?.find('button').trigger('click');
 
     expect(cancel).toHaveBeenCalledWith('running');
+  });
+
+  it('accepts files dropped onto the dropzone and routes them to the upload pipeline', async () => {
+    const upload = vi.spyOn(useUploadsStore(), 'upload').mockResolvedValue(undefined);
+    const { wrapper } = await mountPanel();
+    const file = new File(['a'], 'dropped.pdf', { type: 'application/pdf' });
+    const dropzone = wrapper.get('[data-testid="dropzone"]');
+
+    await dropzone.trigger('dragover');
+    expect(dropzone.classes()).toContain('dropzone--active');
+    await dropzone.trigger('drop', { dataTransfer: { files: [file] } });
+
+    expect(dropzone.classes()).not.toContain('dropzone--active');
+    expect(upload).toHaveBeenCalledWith(file);
+  });
+
+  it('shows an explicit reason and a retry entry for a failed parse task', async () => {
+    const uploads = useUploadsStore();
+    const retry = vi.spyOn(uploads, 'retry').mockResolvedValue(undefined);
+    uploads.tasks.push(task({
+      id: 'parse-failed',
+      phase: 'failed',
+      documentId: 'doc-1',
+      status: 'FAILED',
+      errorCode: 'DOC-VALIDATION-001',
+      detail: '文档页数超过 500 页上限，无法建立索引。',
+    }));
+    const { wrapper } = await mountPanel();
+    const row = wrapper.find('.upload-task');
+
+    expect(row.text()).toContain('文档页数超过 500 页上限');
+    expect(row.text()).toContain('服务端状态：解析失败');
+    await row.find('[data-testid="upload-retry"]').trigger('click');
+    expect(retry).toHaveBeenCalledWith('parse-failed');
+  });
+
+  it('explains the parsing stage while polling and keeps the cancel entry', async () => {
+    const uploads = useUploadsStore();
+    uploads.tasks.push(task({ id: 'parsing', phase: 'indexing', status: 'PARSING' }));
+    const { wrapper } = await mountPanel();
+    const row = wrapper.find('.upload-task');
+    expect(row.text()).toContain('正在解析文档并建立索引');
+    expect(row.text()).toContain('取消等待');
   });
 
   it('renders an untrusted file name and detail as escaped text', async () => {

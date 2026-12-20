@@ -11,7 +11,7 @@
 | [archunit-rules.md](00-infra/archunit-rules.md) | 架构约束与 ArchUnit 规则 |
 | [api-doc-convention.md](00-infra/api-doc-convention.md) | 接口文档与错误码约定 |
 | [git-workflow.md](00-infra/git-workflow.md) | 分支模型、提交规范、PR 检查项 |
-| [dual-tenant-e2e-drill.md](00-infra/dual-tenant-e2e-drill.md) | 本地双租户 HTTP 演练报告、证据矩阵与界面截图 |
+| [dual-tenant-e2e-drill.md](00-infra/dual-tenant-e2e-drill.md) | 本地双租户 HTTP 演练报告、证据矩阵与界面截图（截图为 2026-11-19 旧版界面，已标注版本） |
 | [rollback-runbook.md](00-infra/rollback-runbook.md) | 回滚操作手册 |
 | [naming.md](00-infra/naming.md) | 命名与改名边界（哪些能改、哪些是契约） |
 | [ci-pipeline.yml](00-infra/ci-pipeline.yml) | CI 门禁清单与本地等价命令 |
@@ -31,13 +31,14 @@
 | 文档 | 内容 |
 |---|---|
 | [storage.md](02-design/storage.md) | 表结构、索引、向量存储与迁移 |
-| [openapi-java.yaml](02-design/openapi-java.yaml) | Java 对外接口契约（OpenAPI 3.0） |
+| [openapi-java.yaml](02-design/openapi-java.yaml) | Java 对外接口契约（OpenAPI 3.0，当前 3.2.0） |
 | [cross-language-protocol.md](02-design/cross-language-protocol.md) | Java ↔ Python 跨语言治理协议 |
 | [saas-kernel-upgrade.md](02-design/saas-kernel-upgrade.md) | SaaS 内核升级方案与落地记录 |
 | [saas-tenant-decisions.md](02-design/saas-tenant-decisions.md) | 多租户遗留决策清单 |
 | [retrieval-eval.md](02-design/retrieval-eval.md) | 检索质量评估 harness（Recall@k / MRR / nDCG@k 离线回归） |
 | [retrieval-golden-set.md](02-design/retrieval-golden-set.md) | 可溯源语料黄金集设计与覆盖说明 |
 | [performance-baseline.md](02-design/performance-baseline.md) | 本地离线检索压测基线与复现方法 |
+| [prompt-injection-defense.md](02-design/prompt-injection-defense.md) | 提示注入防护的检测规则、告警级别与已知局限 |
 | [rag-closed-loop-protocol.md](02-design/rag-closed-loop-protocol.md) | S4 Agentic RAG 闭环预注册对照（baseline vs 闭环，含 keep 判定与边界） |
 | [rag-three-arm-protocol.md](02-design/rag-three-arm-protocol.md) | S5 三臂预注册对照（baseline / agentic / langchain），组件层替换保真判定 |
 | [migration-comment-codes.md](02-design/migration-comment-codes.md) | 历史迁移注释代号索引（仅供追溯） |

@@ -29,6 +29,26 @@ const tone = computed(() => {
   }
   return props.governance.budgetStatus === 'OK' ? 'ok' : 'warn';
 });
+
+/** 后端提供模型信息时显示真实模型或离线模式；未提供时整项不出现，不自行猜测。 */
+const modelText = computed(() => {
+  const governance = props.governance;
+  if (governance === null) {
+    return null;
+  }
+  const mode = governance.modelMode ?? null;
+  const model = governance.model ?? null;
+  if (mode === 'real') {
+    return model ? `真实模型（${model}）` : '真实模型';
+  }
+  if (mode === 'offline') {
+    return model ? `离线模式（${model}）` : '离线模式';
+  }
+  if (model !== null && model.length > 0) {
+    return model.toLowerCase().startsWith('offline') ? `离线模式（${model}）` : `模型 ${model}`;
+  }
+  return null;
+});
 </script>
 
 <template>
@@ -43,6 +63,11 @@ const tone = computed(() => {
       class="governance__item"
     >{{ LOW_CONFIDENCE_NOTE }}</span>
     <template v-if="governance !== null">
+      <span
+        v-if="modelText !== null"
+        class="governance__item"
+        data-testid="model-mode"
+      >{{ modelText }}</span>
       <span class="governance__item">置信度 {{ formatRatio(governance.confidence) }}</span>
       <span class="governance__item">token {{ governance.tokenUsed }}</span>
       <span class="governance__item">工具调用 {{ governance.toolCallsMade }}</span>

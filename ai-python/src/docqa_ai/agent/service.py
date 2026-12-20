@@ -34,6 +34,7 @@ from docqa_ai.governance.budget import (
     Deadline,
 )
 from docqa_ai.governance.experiment_budget import ExperimentBudgetStore
+from docqa_ai.governance.injection import detect_injection
 from docqa_ai.governance.kill_switch import KillSwitch
 from docqa_ai.governance.memory import MemoryStore, close_memory_store, memory_command_fact
 from docqa_ai.governance.model_connection import PlannerResolver, ResolvedPlanner
@@ -52,6 +53,8 @@ from docqa_ai.protocol.errors import (
     deadline_exceeded,
     internal_error,
     kill_switch_open,
+    model_call_failed,
+    model_error_code,
     pii_blocked,
     upstream_unavailable,
 )
@@ -61,6 +64,7 @@ from docqa_ai.protocol.models import (
 )
 from docqa_ai.providers.planner import ContextBlock, PlanContext, Planner, PlannerTimeout, PlannerUnavailable
 from docqa_ai.providers.tokens import estimate_tokens
+from docqa_ai.providers.upstream import MODEL_ERROR_KINDS
 from docqa_ai.rag.pg_connection import PgConnectionProvider
 from docqa_ai.rag.service import (
     RetrievalDeadlineExceeded,
@@ -76,6 +80,7 @@ LOGGER = logging.getLogger(__name__)
 
 _MEMORY_ACK = "已记住这条信息，后续问答会把它作为参考；它不会改变工具与引用规则。"
 _MEMORY_EMPTY = "记忆内容为空，未写入。请在「记住：」之后补充要记忆的事实。"
+_MEMORY_REJECTED = "这条记忆包含疑似指令性内容，未通过安全检查，未写入。请改写为客观事实后再试。"
 # 取消后等待图任务收口的超时：图任务被取消后仍应向调用方归还检查点锁与响应体。
 _STREAM_CANCEL_TIMEOUT_S = 1.0
 
@@ -125,6 +130,7 @@ class _Prepared:
     plan_context: PlanContext
     tools: ToolRegistry
     resolved: ResolvedPlanner
+    rerank_tokens: int = 0
 
 
 @dataclass
@@ -165,6 +171,24 @@ def _map_agent_error(
     if isinstance(exc, PiiLeakError):
         _audit_pii_block(collector, exc.categories, exc.count)
         return pii_blocked(audit_events=collector.events(), trace_id=request.trace_id)
+    model_kind, upstream_status = _find_model_error(exc)
+    if model_kind is not None:
+        collector.add(
+            "AGENT_FAILED",
+            "agent_service",
+            severity="ERROR",
+            errorCode=model_error_code(model_kind),
+        )
+        log_event(
+            LOGGER,
+            logging.ERROR,
+            "Agent model call failed",
+            step="agent",
+            errorType=type(exc).__name__,
+            modelErrorKind=model_kind,
+            upstreamStatus=upstream_status,
+        )
+        return model_call_failed(model_kind, audit_events=collector.events(), trace_id=request.trace_id)
     if isinstance(exc, PlannerTimeout):
         expired = deadline.expired()
         collector.add(
@@ -196,6 +220,25 @@ def _map_agent_error(
     return internal_error(audit_events=collector.events(), trace_id=request.trace_id)
 
 
+def _find_model_error(exc: BaseException) -> tuple[str | None, int | None]:
+    """Walk the exception chain for a classified upstream model failure.
+
+    Only the stable kind and status leave this helper; upstream response bodies are never
+    carried on the exception attributes and never logged.
+    """
+
+    current: BaseException | None = exc
+    seen: set[int] = set()
+    while current is not None and id(current) not in seen:
+        seen.add(id(current))
+        kind = getattr(current, "upstream_error_kind", None)
+        if isinstance(kind, str) and kind in MODEL_ERROR_KINDS:
+            status = getattr(current, "upstream_status", None)
+            return kind, status if isinstance(status, int) and not isinstance(status, bool) else None
+        current = current.__cause__ or current.__context__
+    return None, None
+
+
 async def _aclose_if_present(resource: object) -> None:
     closer = getattr(resource, "aclose", None)
     if closer is None:
@@ -215,6 +258,25 @@ def _approval_predicate(settings: Settings):
         return name in entries or any(e.endswith("*") and name.startswith(e[:-1]) for e in entries)
 
     return check
+
+
+def _citation_page_no(metadata: dict[str, object] | None) -> int | None:
+    raw = (metadata or {}).get("page_no")
+    if isinstance(raw, int) and not isinstance(raw, bool) and raw >= 1:
+        return raw
+    return None
+
+
+def _citation_location(metadata: dict[str, object] | None) -> str | None:
+    data = metadata or {}
+    for key in ("location", "section", "heading"):
+        raw = data.get(key)
+        if isinstance(raw, str) and raw.strip():
+            return raw.strip()[:200]
+    page_no = _citation_page_no(data)
+    if page_no is not None:
+        return f"第 {page_no} 页"
+    return None
 
 
 class AgentAskService:
@@ -364,6 +426,7 @@ class AgentAskService:
                 collector,
                 started,
                 model=prepared.resolved.model,
+                rerank_tokens=prepared.rerank_tokens + result.rerank_tokens,
             )
         except AgentError:
             raise
@@ -454,7 +517,9 @@ class AgentAskService:
                 memory_notes = await self._memory.recall(
                     request.tenant_id,
                     request.user_id,
-                    limit=5,
+                    query=question,
+                    min_relevance=self._settings.memory_min_relevance,
+                    limit=self._settings.memory_recall_limit,
                     max_chars=self._settings.memory_max_chars,
                 )
             except Exception as exc:
@@ -496,6 +561,7 @@ class AgentAskService:
             plan_context=plan_context,
             tools=tools,
             resolved=resolved,
+            rerank_tokens=retrieved.rerank_tokens,
         )
 
     async def _remember(
@@ -517,6 +583,19 @@ class AgentAskService:
             self._audit_pii_block(collector, check.categories, check.count)
             raise pii_blocked(audit_events=collector.events(), trace_id=request.trace_id)
         text = check.masked.strip()
+        # 写入前的内容评审：与检索片段同一套确定性注入检测，命中则不落库、不回显命中原文。
+        injection_hits = detect_injection(text) if text else ()
+        if injection_hits:
+            log_event(
+                LOGGER,
+                logging.WARNING,
+                "Memory write rejected by content review",
+                step="memory",
+                operation="remember",
+                injectionCategories=",".join(sorted({hit.category for hit in injection_hits})),
+                status="rejected",
+            )
+            text = ""
         try:
             budget_snapshot = await self._budget.snapshot(request.trace_id)
         except BudgetError as exc:
@@ -539,10 +618,14 @@ class AgentAskService:
                     errorCode=AGT_UPSTREAM_001,
                 )
                 raise upstream_unavailable(audit_events=collector.events(), trace_id=request.trace_id) from exc
+        if injection_hits:
+            answer = _MEMORY_REJECTED
+        else:
+            answer = _MEMORY_ACK if text else _MEMORY_EMPTY
         return self._build_response(
             request,
             GraphOutput(
-                answer=_MEMORY_ACK if text else _MEMORY_EMPTY,
+                answer=answer,
                 citation_indexes=(),
                 token_in=0,
                 token_out=0,
@@ -861,6 +944,7 @@ class AgentAskService:
                 collector,
                 started,
                 model=prepared.resolved.model,
+                rerank_tokens=prepared.rerank_tokens + result.rerank_tokens,
             )
             yield AskStreamEvent(kind="done", response=response)
         except asyncio.CancelledError:
@@ -999,6 +1083,8 @@ class AgentAskService:
                 content=chunk.content,
                 score=chunk.score,
                 confidence=chunk.confidence,
+                page_no=_citation_page_no(chunk.metadata),
+                location=_citation_location(chunk.metadata),
             )
             for chunk in retrieved.chunks
             if chunk.document_id in scopes
@@ -1028,6 +1114,7 @@ class AgentAskService:
         started: float,
         *,
         model: str,
+        rerank_tokens: int = 0,
     ) -> AgentAskResponse:
         """响应装配已拆至 agent/response.py（引用筛选/置信度/拒答语义），此处只注入 settings/clock."""
         return build_agent_response(
@@ -1041,6 +1128,7 @@ class AgentAskService:
             model=model,
             settings=self._settings,
             clock=self._clock,
+            rerank_tokens=rerank_tokens,
         )
 
     @staticmethod

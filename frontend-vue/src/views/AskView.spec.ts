@@ -19,6 +19,7 @@ import {
   conversationListItem,
   documentListItem,
   envelope,
+  messageHistoryItem,
   problem,
   sseFrame,
 } from '../../tests/fixtures';
@@ -28,7 +29,11 @@ import { CONTENT_WARNING_TEXT } from '../utils/display';
 
 const INDEXED_ID = documentListItem(1).documentId;
 
-async function mountView() {
+function messageHistory() {
+  return messageHistoryItem(1, 'assistant');
+}
+
+async function mountView(options: { keepDefaultSelection?: boolean } = {}) {
   const wrapper = mount(AskView, {
     global: {
       stubs: {
@@ -41,11 +46,15 @@ async function mountView() {
   });
   const store = useConversationsStore();
   await vi.waitFor(() => expect(store.listLoaded && store.pickerLoaded).toBe(true));
+  // 既有用例默认只勾选第一份；默认全选行为由专门用例覆盖。
+  if (!options.keepDefaultSelection) {
+    store.clearSelection();
+  }
   return { wrapper, store };
 }
 
 async function openSession(wrapper: VueWrapper, index = 0): Promise<void> {
-  const sessions = wrapper.findAll('.ask__sessions button');
+  const sessions = wrapper.findAll('.ask__session-open');
   await sessions[index]?.trigger('click');
   await vi.waitFor(() => expect(useConversationsStore().historyLoaded).toBe(true));
 }
@@ -103,7 +112,7 @@ describe('AskView', () => {
 
   it('lists sessions on entry and opens the one that was clicked', async () => {
     const { wrapper } = await mountView();
-    const sessions = wrapper.findAll('.ask__sessions button');
+    const sessions = wrapper.findAll('.ask__session-open');
     const rows = wrapper.findAll('.ask__sessions li');
 
     expect(sessions).toHaveLength(2);
@@ -168,6 +177,77 @@ describe('AskView', () => {
     expect(wrapper.text()).toContain('片段 1');
     expect(wrapper.text()).toContain('note-1.pdf');
     expect(wrapper.text()).toContain('相关度 87.0%');
+  });
+
+  it('selects all ready documents by default and guides when nothing is selected', async () => {
+    const { wrapper, store } = await mountView({ keepDefaultSelection: true });
+    expect(store.selected.sort()).toEqual([
+      documentListItem(1).documentId,
+      documentListItem(2).documentId,
+    ].sort());
+    expect(wrapper.find('[data-testid="no-docs-guidance"]').exists()).toBe(false);
+
+    await wrapper.get('[data-testid="clear-doc-selection"]').trigger('click');
+    await nextTick();
+    expect(store.selected).toEqual([]);
+    expect(wrapper.get('[data-testid="no-docs-guidance"]').text()).toContain('还没有选择检索文档');
+
+    await wrapper.get('[data-testid="select-all-docs"]').trigger('click');
+    await nextTick();
+    expect(store.selected).toHaveLength(2);
+  });
+
+  it('deletes a conversation after confirmation and removes it from the list', async () => {
+    const target = conversationListItem(1).conversationId;
+    server.use(
+      mswHttp.delete('/api/v1/conversations/:conversationId', () => new HttpResponse(null, { status: 204 })),
+    );
+    const { wrapper, store } = await mountView();
+    await wrapper.get(`[data-testid="delete-conversation-${target}"]`).trigger('click');
+    expect(wrapper.text()).toContain('确认删除该会话及其全部消息');
+    await wrapper.get(`[data-testid="confirm-delete-conversation-${target}"]`).trigger('click');
+    await vi.waitFor(() => expect(store.items).toHaveLength(1));
+    expect(store.items[0]?.conversationId).toBe(conversationListItem(2).conversationId);
+  });
+
+  it('hides conversation deletion with a notice when the backend lacks the endpoint', async () => {
+    const target = conversationListItem(1).conversationId;
+    server.use(
+      mswHttp.delete('/api/v1/conversations/:conversationId', () =>
+        HttpResponse.json(problem({ status: 404, code: 'COM-NOT_FOUND-001', detail: '路径不存在。' }), {
+          status: 404,
+          headers: { 'Content-Type': 'application/problem+json' },
+        }),
+      ),
+    );
+    const { wrapper, store } = await mountView();
+    await wrapper.get(`[data-testid="delete-conversation-${target}"]`).trigger('click');
+    await wrapper.get(`[data-testid="confirm-delete-conversation-${target}"]`).trigger('click');
+    await vi.waitFor(() => expect(store.detail).toContain('暂不支持删除会话'));
+    await nextTick();
+    expect(wrapper.find('[data-testid="conversation-delete-unavailable"]').exists()).toBe(true);
+    expect(wrapper.find(`[data-testid="delete-conversation-${target}"]`).exists()).toBe(false);
+  });
+
+  it('deletes a single persisted message after confirmation', async () => {
+    const messageId = '00000000-0000-0000-0000-0000000000d1';
+    server.use(
+      mswHttp.get('/api/v1/conversations/:conversationId/messages', () =>
+        HttpResponse.json(envelope({
+          conversationId: DEMO_CONVERSATION_ID,
+          items: [{ ...messageHistory(), messageId }],
+          nextCursor: null,
+          limit: 20,
+        })),
+      ),
+      mswHttp.delete('/api/v1/conversations/:conversationId/messages/:messageId', () => new HttpResponse(null, { status: 204 })),
+    );
+    const { wrapper, store } = await mountView();
+    await openSession(wrapper);
+    expect(store.messages).toHaveLength(1);
+    await wrapper.get(`[data-testid="delete-message-${messageId}"]`).trigger('click');
+    await wrapper.get(`[data-testid="confirm-delete-message-${messageId}"]`).trigger('click');
+    await vi.waitFor(() => expect(store.messages).toHaveLength(0));
   });
 
   it('renders untrusted answer, citation name and snippet as escaped text', async () => {
@@ -419,11 +499,54 @@ describe('AskView', () => {
     await wrapper.get('[data-testid="submit"]').trigger('click');
     await vi.waitFor(() => expect(store.pendingApproval).not.toBeNull());
     expect(store.pendingApproval?.conversationId).toBe(store.currentId);
+    await vi.waitFor(() => expect(store.submitting).toBe(false));
 
     await openSession(wrapper, 1);
 
     expect(store.pendingApproval).toBeNull();
     expect(wrapper.find('[data-testid="approval-card"]').exists()).toBe(false);
+  });
+
+  it('switches to a waiting-for-approval hint when self-approval is rejected by distinct approver mode', async () => {
+    let approved = false;
+    server.use(
+      mswHttp.post('/api/v1/conversations/:conversationId/ask', async ({ request }) => {
+        const body = (await request.json()) as Record<string, unknown>;
+        if (body.resumeApproved === true) {
+          if (!approved) {
+            return HttpResponse.json(
+              problem({ status: 403, code: 'AGT-APPROVAL-001', detail: '高风险工具需要由管理员或被授权的审批人批准。', instance: '/x' }),
+              { status: 403, headers: { 'Content-Type': 'application/problem+json' } },
+            );
+          }
+          return HttpResponse.json(envelope(askData()), { status: 201 });
+        }
+        return HttpResponse.json(
+          envelope(askData({ budgetStatus: 'PENDING_APPROVAL', pendingApproval: { tool: 'shell.exec', input: '{"cmd":"ls"}' } })),
+          { status: 201 },
+        );
+      }),
+    );
+    const { wrapper, store } = await mountView();
+    await openSession(wrapper);
+    await wrapper.findAll('.ask__docs input[type="checkbox"]')[0]?.setValue(true);
+    await wrapper.get('[data-testid="question"]').setValue('请执行清理');
+    await wrapper.get('[data-testid="submit"]').trigger('click');
+    await vi.waitFor(() => expect(store.pendingApproval).not.toBeNull());
+    await nextTick();
+    expect(wrapper.find('[data-testid="approval-approve"]').exists()).toBe(true);
+
+    await wrapper.get('[data-testid="approval-approve"]').trigger('click');
+    await vi.waitFor(() => expect(store.approvalRequiresDistinctApprover).toBe(true));
+    await nextTick();
+    expect(wrapper.find('[data-testid="approval-waiting"]').text()).toContain('等待审批');
+    expect(wrapper.find('[data-testid="approval-approve"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="approval-continue"]').exists()).toBe(true);
+
+    // 审批人批准后，发起人点「继续执行」即可用同一问题续跑。
+    approved = true;
+    await wrapper.get('[data-testid="approval-continue"]').trigger('click');
+    await vi.waitFor(() => expect(store.pendingApproval).toBeNull());
   });
 
   it('shows the content warning bar, highlights the cited frame and locates it on click', async () => {

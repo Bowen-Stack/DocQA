@@ -123,6 +123,9 @@ const currentPassword = ref('');
 const newPassword = ref('');
 const submitting = ref(false);
 const reloading = ref(false);
+const deletePassword = ref('');
+const deleteConfirmed = ref(false);
+const deleteLocalError = ref<string | null>(null);
 
 /** 429 的等待秒数由服务端给定，本地时钟只活在视图层：本页没有 store，跨路由保留也没有意义。 */
 const retryAfterSeconds = ref<number | null>(null);
@@ -150,6 +153,24 @@ const canSubmit = computed(
     && currentPassword.value.length > 0
     && newPassword.value.length > 0,
 );
+
+async function requestAccountDeletion(): Promise<void> {
+  deleteLocalError.value = null;
+  if (deletePassword.value.length === 0) {
+    deleteLocalError.value = '请输入当前口令以确认注销。';
+    return;
+  }
+  if (!deleteConfirmed.value) {
+    deleteLocalError.value = '请勾选确认：注销后账号与个人数据无法恢复。';
+    return;
+  }
+  const ok = await auth.deleteAccount(deletePassword.value);
+  deletePassword.value = '';
+  deleteConfirmed.value = false;
+  if (ok) {
+    await router.replace({ name: 'login', query: { notice: 'account-deleted' } });
+  }
+}
 
 function resetMessages(): void {
   errorDetail.value = null;
@@ -519,5 +540,55 @@ async function submit(): Promise<void> {
         修改成功后该用户的全部登录凭据即刻失效，本页会退出并回到登录页。
       </p>
     </details>
+  </BaseCard>
+
+  <BaseCard title="注销账号">
+    <p class="muted">
+      注销会删除或匿名化你的会话、消息、文档与记忆，并吊销全部登录凭据；操作无法撤销。
+    </p>
+    <p
+      v-if="auth.accountDeleteSupported === false"
+      class="muted"
+      data-testid="account-delete-unavailable"
+    >
+      当前服务端版本暂不支持注销账号。
+    </p>
+    <form
+      v-else
+      @submit.prevent="requestAccountDeletion"
+    >
+      <BaseField
+        label="当前口令"
+        :error="deleteLocalError"
+      >
+        <input
+          v-model="deletePassword"
+          name="deletePassword"
+          type="password"
+          :maxlength="CURRENT_PASSWORD_MAX_LENGTH"
+          autocomplete="current-password"
+          data-testid="delete-account-password"
+        >
+      </BaseField>
+      <BaseField label="确认注销">
+        <label>
+          <input
+            v-model="deleteConfirmed"
+            type="checkbox"
+            data-testid="delete-account-confirm"
+          >
+          我确认注销账号并删除个人数据，且了解无法恢复。
+        </label>
+      </BaseField>
+      <AppAlert :detail="auth.accountDeleteError" />
+      <BaseButton
+        variant="danger"
+        submit
+        :disabled="auth.accountDeletePending"
+        data-testid="delete-account-submit"
+      >
+        {{ auth.accountDeletePending ? '注销中…' : '注销账号' }}
+      </BaseButton>
+    </form>
   </BaseCard>
 </template>

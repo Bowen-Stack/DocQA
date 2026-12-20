@@ -26,6 +26,10 @@ const editingId = ref<string | null>(null);
 const titleDraft = ref('');
 const tagsDraft = ref('');
 const pendingDeleteId = ref<string | null>(null);
+/** 从引用深链带来的片段定位信息（后端提供 pageNo/location 时一并展示）。 */
+const citationTarget = ref<{ documentId: string; chunkIndex: string; pageNo: string | null; location: string | null } | null>(
+  null,
+);
 
 /** store 的串行锁锁的是整页，不只是被点的那一行：在途期间所有写操作按钮一起禁用。 */
 const idle = computed(() => documents.busyId === null);
@@ -122,6 +126,17 @@ async function locateFromQuery(): Promise<void> {
   if (!documents.items.some((doc) => doc.documentId === target)) {
     return;
   }
+  const params = new URLSearchParams(window.location.search);
+  const chunkIndex = params.get('chunkIndex');
+  citationTarget.value =
+    chunkIndex === null
+      ? null
+      : {
+          documentId: target,
+          chunkIndex,
+          pageNo: params.get('pageNo'),
+          location: params.get('location'),
+        };
   if (documents.statusViewId !== target) {
     documents.toggleStatusView(target);
   }
@@ -389,6 +404,15 @@ watch(() => uploads.indexedCount, (n, o) => {
                     </dd>
                   </div>
                 </dl>
+                <p
+                  v-if="citationTarget !== null && citationTarget.documentId === doc.documentId"
+                  class="muted"
+                  data-testid="citation-location"
+                >
+                  引用定位：分块 {{ citationTarget.chunkIndex }}
+                  <span v-if="citationTarget.pageNo !== null">，第 {{ citationTarget.pageNo }} 页</span>
+                  <span v-if="citationTarget.location !== null">，位置 {{ citationTarget.location }}</span>
+                </p>
                 <p class="muted">
                   行数对照是「最后一次确认」的结果，不是跨库实时比对；删除的即时事实是本行已从列表消失。
                 </p>

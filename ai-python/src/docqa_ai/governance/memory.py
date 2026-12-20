@@ -29,6 +29,32 @@ _TTL_MINUTES = float(TTL_DAYS * 24 * 60)
 # 只对掩码后的问题做前缀判定；「记住」后必须紧跟分隔符，避免把普通问句误判成写入指令。
 _MEMORY_COMMAND = re.compile(r"^(记住[:：,，\s]|remember[:：\s])")
 
+_WORD = re.compile(r"[a-z0-9]{2,}")
+_CJK_RUN = re.compile(r"[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]+")
+
+
+def _terms(text: str) -> set[str]:
+    """Deterministic lexical terms used for the configurable memory relevance gate."""
+
+    lowered = text.lower()
+    terms = set(_WORD.findall(lowered))
+    for run in _CJK_RUN.findall(lowered):
+        if len(run) == 1:
+            terms.add(run)
+        else:
+            terms.update(run[index : index + 2] for index in range(len(run) - 1))
+    return terms
+
+
+def memory_relevance(query: str, fact: str) -> float:
+    """Share of query terms covered by a memory fact (0..1); empty query is neutral."""
+
+    query_terms = _terms(query)
+    if not query_terms:
+        return 1.0
+    fact_terms = _terms(fact)
+    return sum(1 for term in query_terms if term in fact_terms) / len(query_terms)
+
 
 def memory_command_fact(masked_question: str) -> str | None:
     """命中显式记忆指令时返回前缀之后的事实文本（可为空串）；未命中返回 None。"""
@@ -98,13 +124,21 @@ class MemoryStore:
         tenant_id: object,
         user_id: object,
         *,
+        query: str | None = None,
+        min_relevance: float = 0.0,
         limit: int = 5,
         max_chars: int = 800,
     ) -> tuple[str, ...]:
-        items = await self._store.asearch(_namespace(tenant_id, user_id), limit=limit)
+        items = await self._store.asearch(_namespace(tenant_id, user_id), limit=MAX_FACTS_PER_USER * 4)
+        facts = self._fresh(items)
+        if query is not None and min_relevance > 0.0:
+            scored = [(memory_relevance(query, fact.text), fact) for fact in facts]
+            passed = [item for item in scored if item[0] >= min_relevance]
+            passed.sort(key=lambda item: (-item[0], -item[1].created_at.timestamp()))
+            facts = tuple(fact for _, fact in passed)
         notes: list[str] = []
         remaining = max_chars
-        for fact in self._fresh(items)[:limit]:
+        for fact in facts[:limit]:
             if remaining <= 0:
                 break
             text = fact.text[:remaining]

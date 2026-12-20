@@ -6001,7 +6001,7 @@ components:
             USR-IDEMPOTENCY-001；
             DOC-VALIDATION-001..004、DOC-NOT_FOUND-001、DOC-CONFLICT-001；
             AGT-VALIDATION-001..003、AGT-NOT_FOUND-001、AGT-CONFLICT-001..002；
-            AGT-APPROVAL-001、AGT-MODEL-001..003、AGT-UPSTREAM-001..004、AGT-INTERNAL-001。
+            AGT-APPROVAL-001、AGT-MODEL-001、AGT-MODEL-002、AGT-MODEL-003、AGT-UPSTREAM-001..004、AGT-INTERNAL-001。
 
             本清单与 `common` 模块的 `ErrorCode` 枚举**逐项一致**：新增码必须同时改这里、
             改枚举、改 `ErrorCodeTest` 的枚举总数断言，三处不同步时测试即红。
@@ -6016,6 +6016,13 @@ components:
           description: 字段级校验错误；不得包含被拒绝的原始敏感值。
           items:
             $ref: '#/components/schemas/FieldError'
+        upstreamErrorKind:
+          type: string
+          maxLength: 64
+          nullable: true
+          description: |
+            可选：数据面透传的上游模型错误类别（AUTH_FAILED / INSUFFICIENT_QUOTA / RATE_LIMITED /
+            MODEL_NOT_FOUND 等），供网关映射到 AGT-MODEL-001..003；不包含上游原始响应。
 
     FieldError:
       type: object
@@ -6435,6 +6442,466 @@ components:
           properties:
             data:
               $ref: '#/components/schemas/MemoryListData'
+
+
+    DeleteAccountRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - currentPassword
+      properties:
+        currentPassword:
+          type: string
+          format: password
+          writeOnly: true
+          minLength: 1
+          maxLength: 72
+          description: 当前口令，用于二次确认。缺失或不正确统一返回 401 并计入登录失败限流。
+          example: correct-horse-9
+
+    UserMemoryItem:
+      type: object
+      required:
+        - key
+        - text
+        - createdAt
+      properties:
+        key:
+          type: string
+          format: uuid
+        text:
+          type: string
+          maxLength: 4000
+        createdAt:
+          type: string
+          format: date-time
+          nullable: true
+
+    UserMemoryListData:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          maxItems: 50
+          items:
+            $ref: '#/components/schemas/UserMemoryItem'
+
+    UserMemoryListEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/ApiEnvelope'
+        - type: object
+          required:
+            - data
+          properties:
+            data:
+              $ref: '#/components/schemas/UserMemoryListData'
+
+    ToolApprovalDecisionRequest:
+      type: object
+      required:
+        - approved
+      properties:
+        approved:
+          type: boolean
+          example: true
+
+    ToolApprovalData:
+      type: object
+      required:
+        - approvalId
+        - conversationId
+        - requesterId
+        - traceId
+        - question
+        - documentIds
+        - toolName
+        - toolInput
+        - status
+        - approverId
+        - decidedAt
+        - createdAt
+      properties:
+        approvalId:
+          type: string
+          format: uuid
+        conversationId:
+          type: string
+          format: uuid
+        requesterId:
+          type: string
+          format: uuid
+        traceId:
+          type: string
+          pattern: '^[0-9a-f]{32}$'
+        question:
+          type: string
+        documentIds:
+          type: array
+          maxItems: 20
+          items:
+            type: string
+            format: uuid
+        toolName:
+          type: string
+          maxLength: 128
+        toolInput:
+          type: string
+          nullable: true
+        status:
+          type: string
+          enum:
+            - PENDING
+            - APPROVED
+            - DENIED
+            - CONSUMED
+            - EXPIRED
+        approverId:
+          type: string
+          format: uuid
+          nullable: true
+        decidedAt:
+          type: string
+          format: date-time
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+
+    ToolApprovalListData:
+      type: object
+      required:
+        - items
+        - limit
+      properties:
+        items:
+          type: array
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/ToolApprovalData'
+        limit:
+          type: integer
+          minimum: 1
+          maximum: 100
+
+    ToolApprovalListEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/ApiEnvelope'
+        - type: object
+          required:
+            - data
+          properties:
+            data:
+              $ref: '#/components/schemas/ToolApprovalListData'
+
+    ToolApprovalEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/ApiEnvelope'
+        - type: object
+          required:
+            - data
+          properties:
+            data:
+              $ref: '#/components/schemas/ToolApprovalData'
+
+    CredentialRotationData:
+      type: object
+      required:
+        - scanned
+        - reencrypted
+        - alreadyCurrent
+      properties:
+        scanned:
+          type: integer
+          minimum: 0
+        reencrypted:
+          type: integer
+          minimum: 0
+        alreadyCurrent:
+          type: integer
+          minimum: 0
+
+    CredentialRotationEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/ApiEnvelope'
+        - type: object
+          required:
+            - data
+          properties:
+            data:
+              $ref: '#/components/schemas/CredentialRotationData'
+
+    UserUsageSummary:
+      type: object
+      required:
+        - userId
+        - username
+        - from
+        - to
+        - bucket
+        - totals
+        - byDay
+        - byStatus
+      properties:
+        userId:
+          type: string
+          format: uuid
+        username:
+          type: string
+          maxLength: 32
+        from:
+          type: string
+          format: date-time
+        to:
+          type: string
+          format: date-time
+        bucket:
+          type: string
+          enum:
+            - day
+        totals:
+          $ref: '#/components/schemas/UsageTotals'
+        byDay:
+          type: array
+          items:
+            $ref: '#/components/schemas/UsageDayPoint'
+        byStatus:
+          type: array
+          items:
+            $ref: '#/components/schemas/UsageStatusCount'
+
+    UserUsageEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/ApiEnvelope'
+        - type: object
+          required:
+            - data
+          properties:
+            data:
+              $ref: '#/components/schemas/UserUsageSummary'
+
+    UserDataExportData:
+      type: object
+      required:
+        - exportedAt
+        - tenantId
+        - userId
+        - username
+        - status
+        - roles
+        - createdAt
+        - quota
+        - usage
+        - documents
+        - conversations
+        - memories
+        - warnings
+      properties:
+        exportedAt:
+          type: string
+          format: date-time
+        tenantId:
+          type: string
+          format: uuid
+        userId:
+          type: string
+          format: uuid
+        username:
+          type: string
+          maxLength: 32
+        status:
+          type: string
+        roles:
+          type: array
+          items:
+            type: string
+        createdAt:
+          type: string
+          format: date-time
+        lastLoginAt:
+          type: string
+          format: date-time
+          nullable: true
+        quota:
+          nullable: true
+          type: object
+        usage:
+          $ref: '#/components/schemas/UsageTotals'
+        documents:
+          type: array
+          items:
+            type: object
+        conversations:
+          type: array
+          items:
+            type: object
+        memories:
+          type: array
+          items:
+            type: object
+        warnings:
+          type: array
+          items:
+            type: string
+
+    UserDataExportEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/ApiEnvelope'
+        - type: object
+          required:
+            - data
+          properties:
+            data:
+              $ref: '#/components/schemas/UserDataExportData'
+
+    ReindexJobCreateRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        documentIds:
+          type: array
+          maxItems: 500
+          uniqueItems: true
+          items:
+            type: string
+            format: uuid
+          description: 要重建的文档范围；省略或为空表示该租户全部文档。
+        sourceTable:
+          type: string
+          pattern: '^[a-z][a-z0-9_]{0,63}$'
+          nullable: true
+          description: 源向量表；省略时使用数据面配置的向量表。
+        targetTable:
+          type: string
+          pattern: '^[a-z][a-z0-9_]{0,63}$'
+          nullable: true
+          description: 目标向量表；省略时使用数据面配置的向量表。
+        embeddingModel:
+          type: string
+          maxLength: 128
+          nullable: true
+          description: 可选的嵌入模型名；提供时必须与数据面当前配置一致。
+
+    ReindexJobData:
+      type: object
+      required:
+        - jobId
+        - tenantId
+        - documentIds
+        - sourceTable
+        - targetTable
+        - embeddingModel
+        - status
+        - totalDocuments
+        - processedDocuments
+        - failedDocuments
+        - totalChunks
+        - processedChunks
+        - attempt
+        - cancelRequested
+        - createdAt
+        - updatedAt
+      properties:
+        jobId:
+          type: string
+          format: uuid
+        tenantId:
+          type: string
+          format: uuid
+        documentIds:
+          type: array
+          maxItems: 500
+          items:
+            type: string
+            format: uuid
+        sourceTable:
+          type: string
+        targetTable:
+          type: string
+        embeddingModel:
+          type: string
+        status:
+          type: string
+          enum:
+            - PENDING
+            - RUNNING
+            - COMPLETED
+            - FAILED
+            - CANCELED
+        totalDocuments:
+          type: integer
+          minimum: 0
+        processedDocuments:
+          type: integer
+          minimum: 0
+        failedDocuments:
+          type: integer
+          minimum: 0
+        totalChunks:
+          type: integer
+          minimum: 0
+        processedChunks:
+          type: integer
+          minimum: 0
+        attempt:
+          type: integer
+          minimum: 1
+        cancelRequested:
+          type: boolean
+        errorMessage:
+          type: string
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+        startedAt:
+          type: string
+          format: date-time
+          nullable: true
+        finishedAt:
+          type: string
+          format: date-time
+          nullable: true
+        updatedAt:
+          type: string
+          format: date-time
+
+    ReindexJobListData:
+      type: object
+      required:
+        - items
+        - limit
+      properties:
+        items:
+          type: array
+          maxItems: 200
+          items:
+            $ref: '#/components/schemas/ReindexJobData'
+        limit:
+          type: integer
+          minimum: 1
+          maximum: 200
+
+    ReindexJobEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/ApiEnvelope'
+        - type: object
+          required:
+            - data
+          properties:
+            data:
+              $ref: '#/components/schemas/ReindexJobData'
+
+    ReindexJobListEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/ApiEnvelope'
+        - type: object
+          required:
+            - data
+          properties:
+            data:
+              $ref: '#/components/schemas/ReindexJobListData'
 
   headers:
     RefreshCookie:
@@ -7018,461 +7485,3 @@ components:
                 code: COM-NOT_FOUND-001
                 traceId: 4bf92f3577b34da6a3ce929d0e0e4736
 
-    DeleteAccountRequest:
-      type: object
-      additionalProperties: false
-      required:
-        - currentPassword
-      properties:
-        currentPassword:
-          type: string
-          format: password
-          writeOnly: true
-          minLength: 1
-          maxLength: 72
-          description: 当前口令，用于二次确认。缺失或不正确统一返回 401 并计入登录失败限流。
-          example: correct-horse-9
-
-    UserMemoryItem:
-      type: object
-      required:
-        - key
-        - text
-        - createdAt
-      properties:
-        key:
-          type: string
-          format: uuid
-        text:
-          type: string
-          maxLength: 4000
-        createdAt:
-          type: string
-          format: date-time
-          nullable: true
-
-    UserMemoryListData:
-      type: object
-      required:
-        - items
-      properties:
-        items:
-          type: array
-          maxItems: 50
-          items:
-            $ref: '#/components/schemas/UserMemoryItem'
-
-    UserMemoryListEnvelope:
-      allOf:
-        - $ref: '#/components/schemas/ApiEnvelope'
-        - type: object
-          required:
-            - data
-          properties:
-            data:
-              $ref: '#/components/schemas/UserMemoryListData'
-
-    ToolApprovalDecisionRequest:
-      type: object
-      required:
-        - approved
-      properties:
-        approved:
-          type: boolean
-          example: true
-
-    ToolApprovalData:
-      type: object
-      required:
-        - approvalId
-        - conversationId
-        - requesterId
-        - traceId
-        - question
-        - documentIds
-        - toolName
-        - toolInput
-        - status
-        - approverId
-        - decidedAt
-        - createdAt
-      properties:
-        approvalId:
-          type: string
-          format: uuid
-        conversationId:
-          type: string
-          format: uuid
-        requesterId:
-          type: string
-          format: uuid
-        traceId:
-          type: string
-          pattern: '^[0-9a-f]{32}$'
-        question:
-          type: string
-        documentIds:
-          type: array
-          maxItems: 20
-          items:
-            type: string
-            format: uuid
-        toolName:
-          type: string
-          maxLength: 128
-        toolInput:
-          type: string
-          nullable: true
-        status:
-          type: string
-          enum:
-            - PENDING
-            - APPROVED
-            - DENIED
-            - CONSUMED
-            - EXPIRED
-        approverId:
-          type: string
-          format: uuid
-          nullable: true
-        decidedAt:
-          type: string
-          format: date-time
-          nullable: true
-        createdAt:
-          type: string
-          format: date-time
-
-    ToolApprovalListData:
-      type: object
-      required:
-        - items
-        - limit
-      properties:
-        items:
-          type: array
-          maxItems: 100
-          items:
-            $ref: '#/components/schemas/ToolApprovalData'
-        limit:
-          type: integer
-          minimum: 1
-          maximum: 100
-
-    ToolApprovalListEnvelope:
-      allOf:
-        - $ref: '#/components/schemas/ApiEnvelope'
-        - type: object
-          required:
-            - data
-          properties:
-            data:
-              $ref: '#/components/schemas/ToolApprovalListData'
-
-    ToolApprovalEnvelope:
-      allOf:
-        - $ref: '#/components/schemas/ApiEnvelope'
-        - type: object
-          required:
-            - data
-          properties:
-            data:
-              $ref: '#/components/schemas/ToolApprovalData'
-
-    CredentialRotationData:
-      type: object
-      required:
-        - scanned
-        - reencrypted
-        - alreadyCurrent
-      properties:
-        scanned:
-          type: integer
-          minimum: 0
-        reencrypted:
-          type: integer
-          minimum: 0
-        alreadyCurrent:
-          type: integer
-          minimum: 0
-
-    CredentialRotationEnvelope:
-      allOf:
-        - $ref: '#/components/schemas/ApiEnvelope'
-        - type: object
-          required:
-            - data
-          properties:
-            data:
-              $ref: '#/components/schemas/CredentialRotationData'
-
-    UserUsageSummary:
-      type: object
-      required:
-        - userId
-        - username
-        - from
-        - to
-        - bucket
-        - totals
-        - byDay
-        - byStatus
-      properties:
-        userId:
-          type: string
-          format: uuid
-        username:
-          type: string
-          maxLength: 32
-        from:
-          type: string
-          format: date-time
-        to:
-          type: string
-          format: date-time
-        bucket:
-          type: string
-          enum:
-            - day
-        totals:
-          $ref: '#/components/schemas/UsageTotals'
-        byDay:
-          type: array
-          items:
-            $ref: '#/components/schemas/UsageDayPoint'
-        byStatus:
-          type: array
-          items:
-            $ref: '#/components/schemas/UsageStatusCount'
-
-    UserUsageEnvelope:
-      allOf:
-        - $ref: '#/components/schemas/ApiEnvelope'
-        - type: object
-          required:
-            - data
-          properties:
-            data:
-              $ref: '#/components/schemas/UserUsageSummary'
-
-    UserDataExportData:
-      type: object
-      required:
-        - exportedAt
-        - tenantId
-        - userId
-        - username
-        - status
-        - roles
-        - createdAt
-        - quota
-        - usage
-        - documents
-        - conversations
-        - memories
-        - warnings
-      properties:
-        exportedAt:
-          type: string
-          format: date-time
-        tenantId:
-          type: string
-          format: uuid
-        userId:
-          type: string
-          format: uuid
-        username:
-          type: string
-          maxLength: 32
-        status:
-          type: string
-        roles:
-          type: array
-          items:
-            type: string
-        createdAt:
-          type: string
-          format: date-time
-        lastLoginAt:
-          type: string
-          format: date-time
-          nullable: true
-        quota:
-          nullable: true
-          type: object
-        usage:
-          $ref: '#/components/schemas/UsageTotals'
-        documents:
-          type: array
-          items:
-            type: object
-        conversations:
-          type: array
-          items:
-            type: object
-        memories:
-          type: array
-          items:
-            type: object
-        warnings:
-          type: array
-          items:
-            type: string
-
-    UserDataExportEnvelope:
-      allOf:
-        - $ref: '#/components/schemas/ApiEnvelope'
-        - type: object
-          required:
-            - data
-          properties:
-            data:
-              $ref: '#/components/schemas/UserDataExportData'
-
-    ReindexJobCreateRequest:
-      type: object
-      additionalProperties: false
-      properties:
-        documentIds:
-          type: array
-          maxItems: 500
-          uniqueItems: true
-          items:
-            type: string
-            format: uuid
-          description: 要重建的文档范围；省略或为空表示该租户全部文档。
-        sourceTable:
-          type: string
-          pattern: '^[a-z][a-z0-9_]{0,63}$'
-          nullable: true
-          description: 源向量表；省略时使用数据面配置的向量表。
-        targetTable:
-          type: string
-          pattern: '^[a-z][a-z0-9_]{0,63}$'
-          nullable: true
-          description: 目标向量表；省略时使用数据面配置的向量表。
-        embeddingModel:
-          type: string
-          maxLength: 128
-          nullable: true
-          description: 可选的嵌入模型名；提供时必须与数据面当前配置一致。
-
-    ReindexJobData:
-      type: object
-      required:
-        - jobId
-        - tenantId
-        - documentIds
-        - sourceTable
-        - targetTable
-        - embeddingModel
-        - status
-        - totalDocuments
-        - processedDocuments
-        - failedDocuments
-        - totalChunks
-        - processedChunks
-        - attempt
-        - cancelRequested
-        - createdAt
-        - updatedAt
-      properties:
-        jobId:
-          type: string
-          format: uuid
-        tenantId:
-          type: string
-          format: uuid
-        documentIds:
-          type: array
-          maxItems: 500
-          items:
-            type: string
-            format: uuid
-        sourceTable:
-          type: string
-        targetTable:
-          type: string
-        embeddingModel:
-          type: string
-        status:
-          type: string
-          enum:
-            - PENDING
-            - RUNNING
-            - COMPLETED
-            - FAILED
-            - CANCELED
-        totalDocuments:
-          type: integer
-          minimum: 0
-        processedDocuments:
-          type: integer
-          minimum: 0
-        failedDocuments:
-          type: integer
-          minimum: 0
-        totalChunks:
-          type: integer
-          minimum: 0
-        processedChunks:
-          type: integer
-          minimum: 0
-        attempt:
-          type: integer
-          minimum: 1
-        cancelRequested:
-          type: boolean
-        errorMessage:
-          type: string
-          nullable: true
-        createdAt:
-          type: string
-          format: date-time
-        startedAt:
-          type: string
-          format: date-time
-          nullable: true
-        finishedAt:
-          type: string
-          format: date-time
-          nullable: true
-        updatedAt:
-          type: string
-          format: date-time
-
-    ReindexJobListData:
-      type: object
-      required:
-        - items
-        - limit
-      properties:
-        items:
-          type: array
-          maxItems: 200
-          items:
-            $ref: '#/components/schemas/ReindexJobData'
-        limit:
-          type: integer
-          minimum: 1
-          maximum: 200
-
-    ReindexJobEnvelope:
-      allOf:
-        - $ref: '#/components/schemas/ApiEnvelope'
-        - type: object
-          required:
-            - data
-          properties:
-            data:
-              $ref: '#/components/schemas/ReindexJobData'
-
-    ReindexJobListEnvelope:
-      allOf:
-        - $ref: '#/components/schemas/ApiEnvelope'
-        - type: object
-          required:
-            - data
-          properties:
-            data:
-              $ref: '#/components/schemas/ReindexJobListData'

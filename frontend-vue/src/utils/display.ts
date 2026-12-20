@@ -4,6 +4,8 @@ import type { DocumentStatus, VectorConsistency } from '../types/documents';
 import type { BudgetStatus, ContentWarningCategory, MessageRole } from '../types/conversations';
 import type { AuditSeverity, UsageStatus } from '../types/admin';
 import type { UploadPhase } from '../stores/uploads';
+import type { ToolApprovalStatus } from '../types/approvals';
+import type { ReindexJobStatus } from '../types/reindex';
 
 export const STATUS_LABELS: Readonly<Record<DocumentStatus, string>> = {
   UPLOADED: '已上传',
@@ -117,6 +119,9 @@ export const IDENTITY_TOKEN_TTL_NOTE = '剩余有效期是本次读取时的快�
  */
 export const PASSWORD_CHANGED_NOTICE = '口令已修改，此前的登录凭据已全部失效，请用新口令重新登录。';
 
+/** 注销账号成功后落到登录页的提示。 */
+export const ACCOUNT_DELETED_NOTICE = '账号已注销，全部登录凭据已失效。';
+
 /**
  * 审计 `payload` 的「展示」标签表。键集镜像两处服务端写入白名单——
  * `audit-service` 的 `AuditPayloadSanitizer.ALLOWED_KEYS` 与 Python 的 `governance/audit.ALLOWED_PAYLOAD_KEYS`，
@@ -212,3 +217,22 @@ export function formatRatio(value: number): string {
 export function formatPercent(value: number): string {
   return `${(value * 100).toFixed(1)}%`;
 }
+
+
+/** 契约 `ToolApprovalData.status` 的展示文案。 */
+export const APPROVAL_STATUS_LABELS: Readonly<Record<ToolApprovalStatus, string>> = {
+  PENDING: '待审批',
+  APPROVED: '已批准',
+  DENIED: '已拒绝',
+  CONSUMED: '已续跑消费',
+  EXPIRED: '已过期',
+};
+
+/** 契约 `ReindexJobData.status` 的展示文案。 */
+export const REINDEX_STATUS_LABELS: Readonly<Record<ReindexJobStatus, string>> = {
+  PENDING: '排队中',
+  RUNNING: '运行中',
+  COMPLETED: '已完成',
+  FAILED: '失败',
+  CANCELED: '已取消',
+};

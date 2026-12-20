@@ -10,7 +10,7 @@ import {
 } from '../api/modelConnections';
 import { ApiError } from '../api/errors';
 import type { ModelConnection, ModelPreset, ModelProbeData } from '../types/modelConnections';
-import { mergeModels, probeFailureMessage } from '../utils/modelConnection';
+import { mergeModels, probeFailureMessage, probeSuccessMessage } from '../utils/modelConnection';
 
 interface FailureFields {
   detail: string | null;
@@ -200,9 +200,9 @@ export const useAdminModelConnectionsStore = defineStore('adminModelConnections'
           if (!probe.ok) {
             warning = `端点未提供模型清单（${probeFailureMessage(probe.failureReason, probe.detail)}），已按填写的模型名保存，请在问答中确认`;
           }
-          if (probe.ok && probe.models.length > 0) {
+          if (probe.ok) {
             // 探测到的候选只用于展示与后续编辑，不落库（契约有意不持久化瞬态清单）。
-            this.notice = `探测通过，可用模型：${mergeModels([input.model], probe.models).join('、')}`;
+            this.notice = probeSuccessMessage(mergeModels([input.model], probe.models));
           }
         } else {
           warning = '未使用 API Key，跳过自动探测，请在问答中确认';
@@ -290,7 +290,7 @@ export const useAdminModelConnectionsStore = defineStore('adminModelConnections'
         const probe = await probeModelConnection(connectionId);
         this.probe = probe;
         this.notice = probe.ok
-          ? `探测通过，可用模型：${probe.models.join('、')}`
+          ? probeSuccessMessage(probe.models)
           : probeFailureMessage(probe.failureReason, probe.detail);
         await this.fetch();
         this.clearFailure();

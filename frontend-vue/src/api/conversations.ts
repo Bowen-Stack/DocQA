@@ -10,7 +10,7 @@ import type {
   MessageHistoryData,
 } from '../types/conversations';
 import type { ProblemDetail } from '../types/api';
-import { get, isProblemDetail, post, postWithTrace, type Traced } from './http';
+import { deleteNoContent, get, isProblemDetail, post, postWithTrace, type Traced } from './http';
 import { postSseStream } from './sse';
 import { ApiError, STREAM_PROTOCOL_ERROR_CODE } from './errors';
 
@@ -165,4 +165,22 @@ function requireDoneFields(payload: unknown): Partial<AskStreamDonePayload> {
 /** 502 与契约里的 `ProtocolViolation` 同判据；不能用 0，否则 `isNetworkFailure` 会把协议违例误读成连不上服务。 */
 function streamProtocolError(detail: string): ApiError {
   return new ApiError(502, STREAM_PROTOCOL_ERROR_CODE, `流式响应不符合帧协议：${detail}`, null);
+}
+
+
+/** 删除会话及其消息（契约 `deleteConversation`，204 无响应体）。 */
+export function deleteConversation(conversationId: string, idempotencyKey: string): Promise<void> {
+  return deleteNoContent(`/conversations/${encodeURIComponent(conversationId)}`, idempotencyKey);
+}
+
+/** 删除会话内单条消息（契约 `deleteConversationMessage`，204 无响应体）。 */
+export function deleteConversationMessage(
+  conversationId: string,
+  messageId: string,
+  idempotencyKey: string,
+): Promise<void> {
+  return deleteNoContent(
+    `/conversations/${encodeURIComponent(conversationId)}/messages/${encodeURIComponent(messageId)}`,
+    idempotencyKey,
+  );
 }

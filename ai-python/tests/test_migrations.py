@@ -15,6 +15,7 @@ TENANT_MIGRATION = "004_add_tenant_id.sql"
 FINALIZE_MIGRATION = "005_drop_tenant_default.sql"
 TENANT_BACKFILL_MIGRATION = "006_tenant_backfill_finalize.sql"
 CJK_EXTENDED_MIGRATION = "007_cjk_extended_lexical_index.sql"
+REINDEX_JOB_MIGRATION = "008_vector_reindex_job.sql"
 OFFLINE_TABLE = "chunk_embedding_1024"
 REAL_MODEL_TABLE = "chunk_embedding_1024_text_embedding_v4"
 
@@ -63,6 +64,7 @@ def test_gate_discovers_every_migration_file() -> None:
         FINALIZE_MIGRATION,
         TENANT_BACKFILL_MIGRATION,
         CJK_EXTENDED_MIGRATION,
+        REINDEX_JOB_MIGRATION,
     ]
 
 

@@ -166,7 +166,9 @@ function toApiError(error: unknown): never {
   if (error instanceof AxiosError) {
     const response = error.response;
     if (response === undefined) {
-      const detail = error.code === 'ECONNABORTED' ? '请求超时，请稍后重试。' : '无法连接服务，请检查网络。';
+      const detail = error.code === 'ECONNABORTED'
+        ? '请求超时，请稍后重试。'
+        : '无法连接服务：请检查网络连接，或确认服务地址与跨域（CORS）配置。';
       throw new ApiError(0, NETWORK_ERROR_CODE, detail, null);
     }
     const problem = isProblemDetail(response.data) ? response.data : null;
@@ -249,9 +251,14 @@ export function patch<T>(path: string, body?: unknown, idempotencyKey?: string):
 }
 
 /** 契约上返回 204 的删除：没有信封可解包，因此与 `postNoContent` 同样绕开通用解包路径。 */
-export async function deleteNoContent(path: string, idempotencyKey?: string): Promise<void> {
+export async function deleteNoContent(path: string, idempotencyKey?: string, body?: unknown): Promise<void> {
   try {
-    await http.request({ method: 'delete', url: path, headers: keyHeaders(idempotencyKey) });
+    await http.request({
+      method: 'delete',
+      url: path,
+      data: body,
+      headers: keyHeaders(idempotencyKey),
+    });
   } catch (error) {
     return toApiError(error);
   }

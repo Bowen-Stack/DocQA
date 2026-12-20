@@ -9,6 +9,8 @@ import type {
   UpdateAiQuotaRequest,
   UsageBucket,
   UsageSummary,
+  UserDataExportData,
+  UserUsageSummary,
 } from '../types/admin';
 import { get, put } from './http';
 
@@ -126,4 +128,25 @@ export function getAiUsage(query: AiUsageQuery): Promise<UsageSummary> {
 /** 可观测性入口：`langfuseBaseUrl` 空串 = 未部署 LangFuse，调用方不得渲染追踪链接。 */
 export function getObservability(): Promise<ObservabilityData> {
   return get<ObservabilityData>('/admin/observability');
+}
+
+
+/** 管理面按用户查看 AI 用量（契约 3.2.0 `getUserUsage`）。 */
+export interface UserUsageQuery {
+  from?: string;
+  to?: string;
+  bucket?: UsageBucket;
+}
+
+export function getUserUsage(userId: string, query: UserUsageQuery = {}): Promise<UserUsageSummary> {
+  return get<UserUsageSummary>(`/admin/users/${encodeURIComponent(userId)}/usage`, {
+    from: query.from,
+    to: query.to,
+    bucket: query.bucket,
+  });
+}
+
+/** 管理面导出用户数据（契约 3.2.0 `exportUserData`）；不含口令哈希与刷新令牌摘要。 */
+export function exportUserData(userId: string): Promise<UserDataExportData> {
+  return get<UserDataExportData>(`/admin/users/${encodeURIComponent(userId)}/export`);
 }

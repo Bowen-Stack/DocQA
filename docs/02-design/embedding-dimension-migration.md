@@ -12,8 +12,11 @@
   `metadata->>'embedding_model'`；只要发现任何一条已记录模型与当前
   `DOCQA_AI_EMBEDDING_MODEL` 不一致，进程直接拒绝启动（`EmbeddingSpaceMismatch`），
   错误信息包含表名、旧模型名与新模型名。
-  - 修复方式只有一种：**新建向量空间（新的向量表，通过 `DOCQA_AI_PG_TABLE` 指向它）
+  - 推荐修复方式：**新建向量空间（新的向量表，通过 `DOCQA_AI_PG_TABLE` 指向它）
     并使用当前模型重建索引**；不要试图把两种模型的向量写进同一张表。
+  - 若运维已确认旧向量可丢弃，可显式设置 `DOCQA_AI_AUTO_CLEAN_MISMATCHED_VECTORS=true`
+    （默认 false）：启动守卫会删除 `metadata->>'embedding_model' <> 当前模型` 的行后再启动。
+    这是破坏性清理，不能回滚旧向量，生产默认不要打开。
   - 检查是只读、有界的 `SELECT ... WHERE metadata->>'embedding_model' <> %s LIMIT 5`，
     不接受用高成本全表聚合作为启动前置条件。
 - **切换以“读路径可验证”为准**：双写阶段只做影子读写对比，不直接对外切换回答。
@@ -26,10 +29,21 @@
      `index_version`、`embedding_model` 列与联合索引；同租户/同文档授权谓词与现表逐字同形。
    - 配置新增 `DOCQA_AI_EMBEDDING_DIMENSIONS=D2` 与 `DOCQA_AI_EMBEDDING_MODEL=<new-model>`；
      启动守卫校验 D2 与表定义一致，不一致拒绝启动（fail-fast，不留到查询期）。
-2. **离线回填**
-   - `vector-worker` 以旧 `chunk` 文本为源，按新模型重新 embedding 写入 v2；
-     记录 `embedding_model` 与 `content_hash`，重复消费幂等（唯一键 `(document_id, index_version, chunk_index, embedding_model)`）。
-   - 回填期间新上传文档同时写 v1 与 v2（双写），写失败只告警并重试，不阻塞上传。
+2. **批量重建（已实现入口）**
+   - 数据面提供 `maintenance/reindex.py` 与内部端点（受 internal-token/HMAC 保护，供 Java 管理面调用）：
+     - `POST /internal/reindex/jobs`：请求体 `{tenantId, documentIds?, sourceTable, targetTable, embeddingModel?}`；
+       `documentIds` 省略/为空表示该租户全部文档，`embeddingModel` 省略时取数据面当前配置模型（若提供必须与之一致）。
+     - `GET /internal/reindex/jobs?tenantId=&limit=`、`GET /internal/reindex/jobs/{jobId}`：查看进度
+       （`status`、`totalDocuments/processedDocuments/failedDocuments`、`totalChunks/processedChunks`、`attempt`）。
+     - `POST /internal/reindex/jobs/{jobId}/cancel`：在文档/批次边界检查取消请求并落为 `CANCELED`。
+     - `POST /internal/reindex/jobs/{jobId}/retry`：仅 `FAILED`/`CANCELED` 可重试，`attempt` 递增并重新执行。
+   - 任务持久化在迁移 `008_vector_reindex_job.sql` 的 `vector_reindex_job` 表；源表只做 SELECT，
+     目标表按 `(documentId, indexVersion)` 幂等 `replace`（`vector_id` 仍由 UUIDv5 稳定派生），
+     每个分块进入 embedding 前与解析 worker 同样经 `mask_text` 预处理、写入 `embedding_model` 与 `content_hash`。
+   - 更换模型时把 `sourceTable` 指向旧表、`targetTable` 指向新表：重建完成前读路径仍使用旧表，不受影响；
+     完成后切换 `DOCQA_AI_PG_TABLE` 并重启（或滚动）到新表，保留旧表一个回滚周期。
+   - **Java 管理面接口尚未在本轮实现**：需要 Java 侧新增管理员端点代理上述内部任务接口（当前 Python 侧
+     端点可直接用于运维脚本；管理员指定文档范围发起重建的前端入口待 Java 契约/实现补齐）。
 3. **影子检索校验**
    - 读路径新增影子模式：正式检索仍走 v1；同时对 v2 发一次异步影子检索，仅记录指标
      （召回重合率、R@1/R@5 差异、耗时）不改变答案。
@@ -59,11 +73,15 @@
   3. 重新解析/重建全部文档索引，使新表只包含当前模型的向量；
   4. 确认新表 `metadata->>'embedding_model'` 只有当前模型后重启服务。
 - 不接受「跳过检查」「只清空部分行」等临时绕过：残留旧模型向量会继续参与检索。
+- 如果确认要丢弃旧向量，可在启动环境显式设置 `DOCQA_AI_AUTO_CLEAN_MISMATCHED_VECTORS=true`，
+  启动时清理不一致模型的全部行（`DELETE FROM <table> WHERE metadata->>'embedding_model' IS NOT NULL AND <> 当前模型`）；
+  这是破坏性操作，不能替代新表重建的回滚能力。
 
 ## 5. 验收清单
 
 - [ ] v2 维度与 HNSW 索引与启动守卫一致（错误配置启动失败）。
-- [ ] 双写幂等、不混写（每次查询只命中单一空间的表）。
+- [ ] 批量重建任务在指定文档范围上完成（进度齐全、可取消、失败可重试），源表不被修改。
+- [ ] 目标表只包含当前模型的向量，重建完成前旧表仍可检索。
 - [ ] 56 题核验集 v2 指标不劣于 v1，误拒答不上升。
 - [ ] 灰度切流可回滚且不回写旧空间。
 - [ ] 旧空间下线流程与保留期有记录。
