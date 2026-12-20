@@ -9,6 +9,8 @@ public interface TenantRepository {
 
     Optional<TenantRecord> findBySlug(String slug);
 
+    Optional<TenantRecord> findById(UUID id);
+
     /**
      * 写入一条新租户行。slug 全局唯一，重复时返回 0（由调用方决定是幂等返回还是报冲突）。
      *

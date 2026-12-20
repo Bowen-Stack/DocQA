@@ -13,6 +13,7 @@ public final class PublicPaths {
     private static final Set<String> EXEMPT = Set.of(
             "/api/v1/auth/login",
             "/api/v1/auth/register",
+            "/api/v1/auth/registration-mode",
             "/api/v1/auth/refresh",
             "/api/v1/auth/logout");
 

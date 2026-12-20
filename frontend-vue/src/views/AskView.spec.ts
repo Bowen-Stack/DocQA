@@ -24,6 +24,7 @@ import {
 } from '../../tests/fixtures';
 import { notAStreamResponse, sseOpenResponse, sseResponse, stubFetch } from '../../tests/sseStub';
 import { server } from '../../tests/server';
+import { CONTENT_WARNING_TEXT } from '../utils/display';
 
 const INDEXED_ID = documentListItem(1).documentId;
 
@@ -423,5 +424,82 @@ describe('AskView', () => {
 
     expect(store.pendingApproval).toBeNull();
     expect(wrapper.find('[data-testid="approval-card"]').exists()).toBe(false);
+  });
+
+  it('shows the content warning bar, highlights the cited frame and locates it on click', async () => {
+    askAnswers({
+      citations: [citation(1), citation(2)],
+      contentWarnings: [
+        {
+          level: 'WARN',
+          citationIndexes: [1],
+          categories: ['rule_override'],
+          message: '占位说明文字',
+        },
+      ],
+    });
+    const { wrapper, store } = await mountView();
+    await openSession(wrapper);
+    await wrapper.findAll('.ask__docs input[type="checkbox"]')[0]?.setValue(true);
+    await wrapper.get('[data-testid="question"]').setValue('请解释梯度下降。');
+
+    await wrapper.get('[data-testid="submit"]').trigger('click');
+    await vi.waitFor(() => expect(store.messages).toHaveLength(4));
+    await nextTick();
+
+    const bar = wrapper.get('[data-testid="content-warning"]');
+    expect(bar.text()).toContain(CONTENT_WARNING_TEXT);
+    expect(bar.text()).toContain('FRAME 01');
+    const flagged = wrapper.find('.citations__frame--flagged');
+    expect(flagged.exists()).toBe(true);
+    const lastKey = store.messages.at(-1)?.key;
+    expect(flagged.attributes('id')).toBe(`${lastKey}-citation-1`);
+    expect(wrapper.get('[data-testid="citation-warning"]').text()).toContain('占位说明文字');
+
+    scrollIntoViewSpy.mockClear();
+    await wrapper.get('[data-testid="warning-citation-1"]').trigger('click');
+    expect(scrollIntoViewSpy).toHaveBeenCalledWith({ block: 'nearest', behavior: 'smooth' });
+  });
+
+  it('renders no warning bar when the answer carries no content warnings', async () => {
+    const { wrapper, store } = await mountView();
+    await openSession(wrapper);
+    await wrapper.findAll('.ask__docs input[type="checkbox"]')[0]?.setValue(true);
+    await wrapper.get('[data-testid="question"]').setValue('请解释梯度下降。');
+
+    await wrapper.get('[data-testid="submit"]').trigger('click');
+    await vi.waitFor(() => expect(store.messages).toHaveLength(4));
+    await nextTick();
+
+    expect(wrapper.find('[data-testid="content-warning"]').exists()).toBe(false);
+  });
+
+  it('shows content warnings delivered in the streaming done frame', async () => {
+    stubFetch(() =>
+      sseResponse(
+        askStreamFrames(['片段'], {
+          contentWarnings: [
+            {
+              level: 'STRONG',
+              citationIndexes: [1],
+              categories: ['fixed_output'],
+              message: '占位说明文字',
+            },
+          ],
+        }),
+      ),
+    );
+    const { wrapper, store } = await mountView();
+    await openSession(wrapper);
+    await wrapper.findAll('.ask__docs input[type="checkbox"]')[0]?.setValue(true);
+    await wrapper.get('[data-testid="question"]').setValue('请解释梯度下降。');
+
+    await wrapper.get('[data-testid="submit"]').trigger('click');
+    await vi.waitFor(() => expect(store.messages.at(-1)?.governance).not.toBeNull());
+    await nextTick();
+
+    const bar = wrapper.get('[data-testid="content-warning"]');
+    expect(bar.classes()).toContain('content-warning--strong');
+    expect(wrapper.find('.citations__frame--strong').exists()).toBe(true);
   });
 });

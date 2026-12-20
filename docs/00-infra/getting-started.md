@@ -106,18 +106,43 @@ PG 侧没有 Flyway 账本，只能这样补：首次搬迁只导回了 MySQL，
 
 ### 首次登录与账号
 
-全新库（`docker volume` 重建后）默认**没有任何可登录账号**：种子账号与自助注册两处开关都是关的
-（`DOCQA_DEMO_USER_ENABLED` 缺省 false、`DOCQA_SELF_REGISTRATION_ENABLED` 缺省 false）。
-这是 SEC-5 的取值，不是遗漏。两条受支持的路：
+全新库（`docker volume` 重建后）默认**没有任何可登录账号**：种子账号与注册入口默认都是关的
+（`DOCQA_DEMO_USER_ENABLED` 缺省 false、`DOCQA_REGISTRATION_MODE` 留空且
+`DOCQA_SELF_REGISTRATION_ENABLED` 缺省 false）。这是 SEC-5 的取值，不是遗漏。
 
+#### 注册模式
+
+`docqa.registration.mode`（环境变量 `DOCQA_REGISTRATION_MODE`）控制注册：
+
+| 取值 | 行为 | 适用场景 |
+|---|---|---|
+| `closed` | 拒绝注册（403 `USR-FORBIDDEN-001`），与关闭自助注册时一致 | 仅由管理员维持存量账号 |
+| `invite` | 必须提供有效邀请码；注册后归属邀请码所属租户并授予邀请码角色 | **面向公网的部署建议使用** |
+| `open` | 开放注册，忽略请求里的邀请码参数 | 仅本地演示 |
+
+**兼容性**：`DOCQA_REGISTRATION_MODE` 留空（模板默认值）时，行为与旧开关完全一致——
+`DOCQA_SELF_REGISTRATION_ENABLED=true` 等价 `open`，`false` 等价 `closed`，现有部署升级后默认行为不变。
+显式配置新模式后以新模式为准；非法取值会在 user-service 启动时报错。
+
+#### 获取账号的三条路
+
+- **邀请码注册（推荐）**：设 `DOCQA_REGISTRATION_MODE=invite`。用管理员账号登录后打开管理页
+  「邀请码」（`/admin/invite-codes`，网关 `/api/v1/admin/invite-codes`，ADMIN 专用）生成邀请码，
+  选择角色（USER / ADMIN）、最大使用次数（1–1000）与有效期（最长 365 天）。明文邀请码只在生成响应中
+  出现一次，库中只保存 SHA-256 摘要与打码前缀；用户打开登录页（登录页通过公开接口
+  `GET /api/v1/auth/registration-mode` 得知当前模式并显示邀请码输入框）填写邀请码完成注册。
+  邀请码吊销后立即失效；名额扣减、建号、授予角色与成功使用审计在同一事务内完成。
+  生成、吊销与成功使用都会写入 `audit_event`（事件类型 `INVITE_CODE_CREATED` /
+  `INVITE_CODE_REVOKED` / `INVITE_CODE_USED`，payload 不含明文或摘要）。
+- **开放注册（本地演示）**：设 `DOCQA_REGISTRATION_MODE=open` 或 `DOCQA_SELF_REGISTRATION_ENABLED=true`，
+  走 `POST /api/v1/auth/register`，仍受租户 slug 白名单与每窗口注册数上限约束。
 - **种子演示账号**：在 `ops/env/local.env` 里打开 `DOCQA_DEMO_USER_ENABLED=true`，
   需要管理面再打开 `DOCQA_DEMO_ADMIN=true`；`DOCQA_DEMO_PASSWORD_HASH` 必须是 **cost ≥ 12**
   的真实 BCrypt 摘要（模板占位符 `CHANGE_ME_BCRYPT_HASH` 不算）。摘要由本机生成后填进 local.env，
   仓库里不出现可用口令或其散列。
-- **自助注册**：`DOCQA_SELF_REGISTRATION_ENABLED=true`，走 `POST /api/v1/auth/register`，
-  受租户 slug 白名单与每窗口注册数上限约束。
 
-`start-dev.ps1` 在 `[1/8]` 之后校验第一种组合：开关打开但摘要形态不合法或 cost < 12 时直接拒启。
+邀请码模式下的注册请求同样受 `RegistrationRateLimiter` 固定窗口限流保护，且邀请码校验失败的请求也计入限流。
+`start-dev.ps1` 在 `[1/8]` 之后校验种子账号组合：开关打开但摘要形态不合法或 cost < 12 时直接拒启。
 `DemoUserSeeder` 本来就会为此抛 `IllegalStateException`，但那要到 `[6/8]` 才发生，
 现象是 user-service 起不来，看起来像构建坏了。
 本机现在的库是从 WSL 搬迁带来的账号，不需要种子；`demo` 那行仍是迁移前的 cost=04 摘要，

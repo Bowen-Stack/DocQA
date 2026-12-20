@@ -47,6 +47,9 @@ async def test_stdio_session_lists_and_calls_a_real_subprocess() -> None:
         definitions = await client.list_tools()
         assert [definition.name for definition in definitions] == ["echo"]
         assert definitions[0].required_arguments == ("word",)
+        assert definitions[0].input_schema is not None
+        assert definitions[0].input_schema.get("type") == "object"
+        assert "word" in definitions[0].input_schema.get("properties", {})
 
         result = await client.call_tool("echo", {"word": "hi"})
         assert result.text == "echo:hi"
@@ -112,3 +115,24 @@ async def test_circuit_opens_after_repeated_startup_failure() -> None:
             await client.list_tools()
     finally:
         await client.aclose()
+
+
+def test_stdio_tool_mapping_passes_bounded_schema_like_http() -> None:
+    from types import SimpleNamespace
+
+    from docqa_ai.tools.mcp.sdk_client import _map_tools
+
+    valid = {"type": "object", "properties": {"word": {"type": "string"}}, "required": ["word"]}
+    oversized = {"type": "object", "title": "x" * 9000}
+    result = SimpleNamespace(
+        tools=[
+            SimpleNamespace(name="ok", description="d" * 300, input_schema=valid),
+            SimpleNamespace(name="huge", description="ok", input_schema=oversized),
+            SimpleNamespace(name="nonobject", description="ok", input_schema={"type": "string"}),
+        ]
+    )
+    definitions = {item.name: item for item in _map_tools(result)}
+    assert definitions["ok"].input_schema == valid
+    assert len(definitions["ok"].description) == 200
+    assert definitions["huge"].input_schema is None
+    assert definitions["nonobject"].input_schema is None

@@ -29,7 +29,7 @@
 --    代价：新增表要同步加一行 GRANT（verify-least-privilege.ps1 会比对表清单，
 --    漏授权会被判为 GRANT_MISSING，而不是等运行时 500）。
 -- 3. migrator 只拿 DDL + flyway_schema_history 的 DML，**不拿业务表 DML**。
---    现有 V1–V15 迁移全部是纯 DDL（0 条 INSERT/UPDATE/DELETE/REPLACE），所以这条约束今天成立；
+--    现有 V1–V17 迁移全部是纯 DDL（0 条 INSERT/UPDATE/DELETE/REPLACE），所以这条约束今天成立；
 --    将来若需要回填数据，必须另开一次性 DML 授权，不得把 DML 常驻给 migrator。
 -- 4. 三个账号都不带 GRANT OPTION / SUPER / FILE / PROCESS：它们的权限一旦被拿，
 --    横向提权的路是断的。
@@ -100,6 +100,8 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON `docqa`.`ai_quota`          TO 'ss_app'@
 -- 无限刷屏，日志里只剩一行类型名，看不出是授权而不是 SQL 写错了。
 -- 游标表按 upsert 覆盖单行，没有删除路径，因此与 tenant 同样不给 DELETE。
 GRANT SELECT, INSERT, UPDATE, DELETE ON `docqa`.`vector_cleanup_task` TO 'ss_app'@'__ACCOUNT_HOST__';
+-- object_cleanup_task（V17 引入）：删除文档后清理原始文件的持久化队列；成功删除才出队，需要 DELETE。
+GRANT SELECT, INSERT, UPDATE, DELETE ON `docqa`.`object_cleanup_task` TO 'ss_app'@'__ACCOUNT_HOST__';
 GRANT SELECT, INSERT, UPDATE         ON `docqa`.`audit_relay_cursor`  TO 'ss_app'@'__ACCOUNT_HOST__';
 
 -- model_connection（V13 引入）：管理员在界面配置的生成模型连接。给 DELETE 是必须的——
@@ -112,6 +114,10 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON `docqa`.`model_connection`  TO 'ss_app'@
 -- 归属关系。SELECT 供 P1 按 slug 解析租户；INSERT 供 document-service 启动期写入
 -- 默认租户锚点（DefaultTenantInitializer，迁移不能写数据，见上面 ss_migrator 一节）。
 GRANT SELECT, INSERT, UPDATE ON `docqa`.`tenant` TO 'ss_app'@'__ACCOUNT_HOST__';
+
+-- invite_code（V16 引入）：邀请码只增改不删除（吊销是 UPDATE revoked=TRUE），
+-- 不授予 DELETE，与 tenant 同一目标态。
+GRANT SELECT, INSERT, UPDATE ON `docqa`.`invite_code` TO 'ss_app'@'__ACCOUNT_HOST__';
 
 -- 审计表：只读 + 追加。这是全脚本唯一一处「同一张表对不同账号给不同动作」的授权，
 -- 也是 S11-6-M1 的修因本体：UPDATE / DELETE 在授权层就不存在，

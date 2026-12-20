@@ -222,3 +222,33 @@ async def test_non_finite_similarity_fails_the_retrieval_instead_of_reporting_co
     service = RetrievalService(InMemoryVectorRepository([broken]), embedder, top_k=6)
     with pytest.raises(RetrievalUnavailable):
         await service.retrieve("alpha", [scope()])
+
+
+async def test_slow_vector_query_is_cut_at_the_deadline_and_fails_closed() -> None:
+    class SlowVectorRepository:
+        async def search(self, embedding: object, scopes: object, top_k: int) -> list[object]:
+            await asyncio.sleep(1.0)
+            return []
+
+    service = RetrievalService(SlowVectorRepository(), OfflineEmbeddingProvider())  # type: ignore[arg-type]
+    with pytest.raises(RetrievalUnavailable, match="timed out"):
+        await service.retrieve("alpha", [scope()], deadline=Deadline(100))
+
+
+async def test_vector_deadline_expiry_does_not_degrade_to_lexical_only() -> None:
+    class SlowVector:
+        async def search(self, embedding: object, scopes: object, top_k: int) -> list[object]:
+            await asyncio.sleep(1.0)
+            return []
+
+    class HealthyLexical:
+        async def search(self, lexical_query: str, scopes: object, limit: int) -> list[object]:
+            return []
+
+    service = RetrievalService(
+        SlowVector(),  # type: ignore[arg-type]
+        OfflineEmbeddingProvider(),
+        lexical_repository=HealthyLexical(),  # type: ignore[arg-type]
+    )
+    with pytest.raises(RetrievalUnavailable, match="timed out"):
+        await service.retrieve("alpha", [scope()], deadline=Deadline(100))

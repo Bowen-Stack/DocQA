@@ -13,6 +13,35 @@ OFFLINE_VECTOR_TABLE = "chunk_embedding_1024"
 
 McpToolName = Annotated[str, Field(pattern=r"^[a-z0-9_]{1,32}$")]
 McpEnvName = Annotated[str, Field(pattern=r"^[A-Z][A-Z0-9_]{0,63}$")]
+
+
+def _validate_outbound_url(name: str, value: str) -> None:
+    """Public hosts must use https; plain HTTP is only allowed for loopback/private addresses."""
+
+    parsed = urlparse(value)
+    if parsed.scheme not in ("http", "https") or not parsed.hostname:
+        raise ValueError(f"{name} must be an absolute http/https URL")
+    if parsed.username or parsed.password:
+        raise ValueError(f"{name} must not embed credentials")
+    if parsed.scheme != "http":
+        return
+    host = parsed.hostname.lower()
+    if host == "localhost":
+        return
+    try:
+        address = ipaddress.ip_address(host)
+    except ValueError as exc:
+        raise ValueError(
+            f"{name} must use https for public hosts; plain HTTP is only allowed for loopback or private addresses"
+        ) from exc
+    if isinstance(address, ipaddress.IPv6Address) and address.ipv4_mapped is not None:
+        address = address.ipv4_mapped
+    if not (address.is_loopback or address.is_private):
+        raise ValueError(
+            f"{name} must use https for public hosts; plain HTTP is only allowed for loopback or private addresses"
+        )
+
+
 _HOST_ENTRY = re.compile(
     r"^(?=.{1,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)*"
     r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$"
@@ -116,7 +145,13 @@ class Settings(BaseSettings):
     # 图臂选择（LangGraph/LangChain 升级）：baseline 保持默认，行为字节级不变；
     # agentic/langchain 是 opt-in，需要真实 LLM provider（llm_provider=openai 且配齐
     # base_url/api_key/model），启动期校验，缺配置直接拒绝而不是请求期才失败或静默降级。
-    agent_graph_mode: Literal["baseline", "agentic", "langchain"] = "baseline"
+    # 正式变量名是 DOCQA_AI_AGENT_GRAPH_MODE；旧文档/部署里的 DOCQA_AI_AGENT_GRAPH
+    # 作为兼容别名保留（两者同时存在时以正式名为准）。显式 validation_alias 不受
+    # env_prefix 影响，所以这里必须写全名。
+    agent_graph_mode: Literal["baseline", "agentic", "langchain"] = Field(
+        default="baseline",
+        validation_alias=AliasChoices("DOCQA_AI_AGENT_GRAPH_MODE", "DOCQA_AI_AGENT_GRAPH"),
+    )
     # 闭环图参数：默认值沿用 S4/预注册协议（阈值 0.72 是同集观察工作点，不是跨数据集
     # 泛化结论；换题集/换模型需重新校准，故暴露为配置而不是写死在工厂里）。
     agent_graph_support_threshold: float = Field(default=0.72, ge=0.0, le=1.0)
@@ -224,6 +259,8 @@ class Settings(BaseSettings):
     )
     pg_table: str = Field(default=OFFLINE_VECTOR_TABLE, pattern=r"^[a-z][a-z0-9_]{0,63}$")
     pg_connect_timeout_s: int = Field(default=3, ge=1, le=30)
+    # 语句超时与请求超时同量级：请求 deadline 上限 15s，数据库侧语句不能无限挂住连接。
+    pg_statement_timeout_ms: int = Field(default=15000, ge=100, le=120000)
     # 每次向量查询都在同一连接会话设置 HNSW 搜索广度，避免依赖数据库/角色默认值。
     pg_hnsw_ef_search: int = Field(default=80, ge=1, le=10000)
 
@@ -340,8 +377,12 @@ class Settings(BaseSettings):
             raise ValueError("this release only supports 1024-dimension embeddings")
         if self.embedding_provider == "openai" and not self.embedding_base_url:
             raise ValueError("embedding_base_url is required when embedding_provider=openai")
+        if self.embedding_base_url:
+            _validate_outbound_url("embedding_base_url", self.embedding_base_url)
         if self.llm_provider == "openai" and not self.llm_base_url:
             raise ValueError("llm_base_url is required when llm_provider=openai")
+        if self.llm_base_url:
+            _validate_outbound_url("llm_base_url", self.llm_base_url)
         if self.agent_graph_mode != "baseline":
             # agentic/langchain 臂直接复用 Settings 的 LLM provider 配置（与 planner 同一套
             # DOCQA_AI_LLM_* 变量），不复用评测面的 DOCQA_ANSWER_*，避免两套凭据面漂移。
@@ -354,6 +395,8 @@ class Settings(BaseSettings):
                 raise ValueError("llm_api_key is required when agent_graph_mode is agentic or langchain")
         if self.rerank_provider == "dashscope" and not self.rerank_base_url:
             raise ValueError("rerank_base_url is required when rerank_provider=dashscope")
+        if self.rerank_base_url:
+            _validate_outbound_url("rerank_base_url", self.rerank_base_url)
         if self.rerank_provider == "dashscope" and not self.rerank_api_key.get_secret_value():
             raise ValueError("rerank_api_key is required when rerank_provider=dashscope")
         real_provider_enabled = (
@@ -373,9 +416,9 @@ class Settings(BaseSettings):
             if not _HOST_ENTRY.fullmatch(host):
                 raise ValueError("llm_allowed_hosts entries must be bare hostnames")
         # 向量空间守卫。放在额度守卫之后——先问「这次能不能花钱」，再问「花完写到哪张表」。
-        # 真实 embedding 写进 offline 表是**无信号**的（`metadata->>'embedding_model'` 没有任何读取点，
-        # HNSW 按 vector_cosine_ops 算距离、不知道向量来自哪个模型），所以只能在启动期拦住。
-        # 名字与模型是否匹配归运维面，本守卫只消掉最容易踩的那一种组合。
+        # 真实 embedding 写进 offline 表是**无信号**的（读取点 `verify_embedding_space` 只在启动期
+        # 检查已写入的 metadata->>'embedding_model'，HNSW 本身不知道向量来自哪个模型），
+        # 所以在这里先拦住最容易踩的那一种组合；服务启动时还会按表内已记录模型再校验一次。
         if self.embedding_provider != "offline" and self.pg_table == OFFLINE_VECTOR_TABLE:
             raise ValueError(
                 "pg_table must point at a dedicated vector space when embedding_provider is not offline; "
@@ -395,11 +438,7 @@ class Settings(BaseSettings):
         if len(mcp_names) != len(set(mcp_names)):
             raise ValueError("mcp_servers names must be unique")
         if self.web_search_provider == "searxng":
-            parsed = urlparse(self.searxng_url)
-            if parsed.scheme not in ("http", "https") or not parsed.hostname:
-                raise ValueError("searxng_url must be an absolute http/https URL")
-            if parsed.username or parsed.password:
-                raise ValueError("searxng_url must not embed credentials")
+            _validate_outbound_url("searxng_url", self.searxng_url)
         for host in self.web_fetch_allowed_hosts:
             if not _HOST_ENTRY.fullmatch(host):
                 raise ValueError("web_fetch_allowed_hosts entries must be bare hostnames")
@@ -443,6 +482,7 @@ class Settings(BaseSettings):
             "embedding_model": self.embedding_model,
             "llm_provider": self.llm_provider,
             "llm_model": self.llm_model,
+            "agent_graph_mode": self.agent_graph_mode,
             "model_connections_enabled": self.model_connections_enabled,
             "cred_master_key_configured": bool(self.cred_master_key.get_secret_value()),
             "llm_allowed_host_count": len(self.llm_allowed_host_entries),

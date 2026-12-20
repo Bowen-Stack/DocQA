@@ -38,6 +38,10 @@ docqa:
     password-hash: ${DOCQA_DEMO_PASSWORD_HASH:}
     user-id: ${DOCQA_DEMO_USER_ID:00000000-0000-0000-0000-000000000001}
     admin: ${DOCQA_DEMO_ADMIN:false}
+  registration:
+    # closed / invite / open；留空时沿用 docqa.auth.self-registration-enabled（兼容旧部署）。
+    # 显式配置后以本项为准；面向公网的部署建议设为 invite。
+    mode: ${DOCQA_REGISTRATION_MODE:}
   auth:
     max-login-failures: 5
     login-failure-window: 60s

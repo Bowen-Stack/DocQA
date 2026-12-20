@@ -15,7 +15,7 @@ from typing import Any
 
 import pytest
 
-from docqa_ai.eval.agent import run_agent_eval
+from docqa_ai.eval.agent import run_agent_eval, run_injection_eval
 from docqa_ai.eval.runner import baseline_violations, main, run_eval, update_baseline
 
 
@@ -36,6 +36,16 @@ def test_agent_suite_locks_governance_outcomes() -> None:
     assert "AGT-UPSTREAM-003" in details["kill_switch"]
     assert "TOOL_EXECUTED + AGENT_COMPLETED" in details["tool_then_final_audit"]
     assert "refused=True" in details["low_confidence_refusal"]
+
+
+def test_injection_governance_scenario_produces_warning() -> None:
+    payload = asyncio.run(run_injection_eval())
+    assert payload["case_count"] == 1
+    assert payload["pass_rate"] == 1.0
+    case = payload["cases"][0]
+    assert case["passed"], f"{case['case_id']}: {case['detail']}"
+    assert "warnings=1" in case["detail"]
+    assert "STRONG" in case["detail"]
 
 
 def test_agent_baseline_check_is_green() -> None:

@@ -170,6 +170,7 @@ def build_langchain_rag_graph(
     top_k: int = EVIDENCE_TOP_K,
     on_insufficient="answer",
     checkpointer=None,
+    deadline=None,
 ) -> AgenticRagGraph:
     """构造 LangChain 臂：编排仍是 `AgenticRagGraph`，组件是 LC* 三件套。
 
@@ -186,6 +187,7 @@ def build_langchain_rag_graph(
         top_k=top_k,
         on_insufficient=on_insufficient,
         checkpointer=checkpointer,
+        deadline=deadline,
     )
 
 

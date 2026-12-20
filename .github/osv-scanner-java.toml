@@ -1,0 +1,23 @@
+# OSV-Scanner 忽略配置：Java 运行时依赖（backend-java/target/bom.json）。
+#
+# 判据：下面 4 条 Spring Framework 6.2.19 公告的修复版本 6.2.20 只在 Spring
+# Enterprise Support 提供，Maven Central 上 6.2.x 最新开源版本仍是 6.2.19；
+# Spring Boot 3.5.16 仍管理 6.2.19，而本分支明确不升级到 Spring Framework 7 /
+# Spring Boot 4。逐条确认项目未使用受影响功能后接受风险，不按包整体忽略：
+# 将来升级到包含 6.2.20+（或迁移到 Spring 7）的版本时删除对应条目。
+
+[[IgnoredVulns]]
+id = "GHSA-549f-4rpc-3rw9"
+reason = "CVE-2026-59281 (EscapedErrors XSS): Spring 6.2.20 仅企业支持版可得，6.2.19 为开源最新。项目只提供 JSON REST API，BindingResult 直接序列化为 JSON，未启用 HTML 转义/未产生 EscapedErrors，也不把字段错误渲染进 HTML，判定不可达。"
+
+[[IgnoredVulns]]
+id = "GHSA-9qf2-26p9-2q2q"
+reason = "CVE-2026-47892 (WebFlux functional endpoints header predicate bypass): 同上无开源 6.2.x 修复。项目 HTTP 路由全部是 Spring MVC 注解控制器；WebFlux 仅用于 WebClient 出站调用，未注册 RouterFunctions/WebFlux functional endpoints，也不以 DispatcherServlet 承载 WebFlux 路由，判定不可达。"
+
+[[IgnoredVulns]]
+id = "GHSA-j9f9-w8pj-32f8"
+reason = "CVE-2026-47890 (SSE stream corruption while rendering fragments): 同上无开源 6.2.x 修复。项目 SSE 由 @RestController + SseEmitter 直接输出 JSON 事件（AskStreamController/AskService），不进行服务端视图或 fragment 渲染，判定不可达。"
+
+[[IgnoredVulns]]
+id = "GHSA-pc63-qcmh-9cmg"
+reason = "CVE-2026-47884 (XsltView path limitation SSRF/RCE): 同上无开源 6.2.x 修复。项目不使用 XsltView、不配置服务端视图解析器、所有端点均为 @ResponseBody/REST，判定不可达。"

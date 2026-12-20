@@ -1,14 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import { mount } from '@vue/test-utils';
 import CitationList from './CitationList.vue';
-import type { Citation } from '../types/conversations';
+import type { Citation, ContentWarning } from '../types/conversations';
 
 const KNOWN_ID = '00000000-0000-0000-0000-0000000000a1';
 const UNKNOWN_ID = '00000000-0000-0000-0000-0000000000ff';
 
-function mountList(citations: Citation[], knownFileNames: Record<string, string | undefined> = {}) {
+function mountList(
+  citations: Citation[],
+  knownFileNames: Record<string, string | undefined> = {},
+  extra: { warnings?: ContentWarning[]; idPrefix?: string } = {},
+) {
   return mount(CitationList, {
-    props: { citations, knownFileNames },
+    props: { citations, knownFileNames, ...extra },
     global: {
       stubs: {
         RouterLink: {
@@ -110,5 +114,59 @@ describe('CitationList', () => {
     expect(frames[0]?.attributes('href')).toBe(`/documents?documentId=${KNOWN_ID}`);
     expect(frames[1]?.attributes('href')).toBe(`/documents?documentId=${UNKNOWN_ID}`);
     expect(frames[0]?.text()).toContain('FRAME 01');
+  });
+
+  it('highlights only the flagged citations and exposes categories and explanation on expand', () => {
+    const wrapper = mountList(
+      [
+        { documentId: KNOWN_ID, chunkIndex: 1, score: 0.9, snippet: '正常片段' },
+        { documentId: KNOWN_ID, chunkIndex: 2, score: 0.8, snippet: '被标记片段' },
+      ],
+      {},
+      {
+        idPrefix: 'row-key',
+        warnings: [
+          {
+            level: 'WARN',
+            citationIndexes: [2],
+            categories: ['rule_override', 'fixed_output'],
+            message: '占位说明文字',
+          },
+        ],
+      },
+    );
+
+    const items = wrapper.findAll('li');
+    expect(items[0]?.classes()).not.toContain('citations__item--flagged');
+    expect(items[1]?.classes()).toContain('citations__item--flagged');
+    const frames = wrapper.findAll('.citations__frame');
+    expect(frames[1]?.attributes('id')).toBe('row-key-citation-2');
+    expect(frames[0]?.classes()).not.toContain('citations__frame--flagged');
+    expect(frames[1]?.classes()).toContain('citations__frame--flagged');
+
+    const warning = wrapper.get('[data-testid="citation-warning"]');
+    expect(warning.find('summary').text()).toContain('疑似指令性内容');
+    expect(warning.text()).toContain('要求忽略或覆盖规则');
+    expect(warning.text()).toContain('要求固定输出或口令');
+    expect(warning.text()).toContain('占位说明文字');
+  });
+
+  it('uses the strong highlight style for a strong warning', () => {
+    const wrapper = mountList(
+      [{ documentId: KNOWN_ID, chunkIndex: 1, score: 0.9, snippet: '片段' }],
+      {},
+      {
+        warnings: [
+          {
+            level: 'STRONG',
+            citationIndexes: [1],
+            categories: ['role_change'],
+            message: '占位说明文字',
+          },
+        ],
+      },
+    );
+
+    expect(wrapper.find('.citations__frame--strong').exists()).toBe(true);
   });
 });

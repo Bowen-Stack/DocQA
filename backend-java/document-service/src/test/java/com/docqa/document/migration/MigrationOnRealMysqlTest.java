@@ -8,12 +8,14 @@ import com.docqa.document.domain.DocumentRow;
 import com.docqa.document.domain.TenantDocument;
 import com.docqa.document.repository.JdbcDocumentRepository;
 import com.docqa.document.repository.JdbcTenantBootstrapRepository;
+import com.docqa.document.repository.ObjectCleanupTaskRepository;
 import com.docqa.document.service.DefaultTenantInitializer;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -169,17 +171,17 @@ class MigrationOnRealMysqlTest {
     }
 
     @Test
-    @DisplayName("V1→V15 在真库上全量执行，账本无失败记录")
+    @DisplayName("V1→V17 在真库上全量执行，账本无失败记录")
     void appliesAllMigrationsOnRealMysql() throws SQLException {
         assertThat(appliedMigrations)
-                .as("V1–V15 共 15 份脚本，执行数不等于 15 说明 Flyway 跳过了或重复执行了某些脚本")
-                .isEqualTo(15);
+                .as("V1–V17 共 17 份脚本，执行数不等于 17 说明 Flyway 跳过了或重复执行了某些脚本")
+                .isEqualTo(17);
         assertThat(queryAsRoot("SELECT version FROM flyway_schema_history WHERE success = 0"))
                 .as("账本里出现 success=0 就是半迁移态，必须人工介入，绝不能被测试放过")
                 .isEmpty();
         assertThat(queryAsRoot("SELECT version FROM flyway_schema_history "
                 + "WHERE type = 'SQL' ORDER BY installed_rank"))
-                .containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15");
+                .containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17");
     }
 
     @Test
@@ -191,7 +193,7 @@ class MigrationOnRealMysqlTest {
         // 给默认值反而会掩盖运行期漏传 tenantId（见 modelConnectionConstraintsOnRealMysql）。
         assertThat(queryAsRoot("SELECT table_name FROM information_schema.columns "
                 + "WHERE table_schema = '" + DATABASE + "' AND column_name = 'tenant_id' "
-                + "AND table_name NOT IN ('vector_cleanup_task', 'model_connection') "
+                + "AND table_name NOT IN ('vector_cleanup_task', 'model_connection', 'invite_code', 'object_cleanup_task') "
                 + "ORDER BY table_name"))
                 .containsExactlyInAnyOrderElementsOf(TENANT_TABLES);
 
@@ -329,6 +331,84 @@ class MigrationOnRealMysqlTest {
                 .as("V1–V9 的 7 个单列外键必须全部升级；漏一个就意味着一张表的 tenant_id 可以被写错")
                 .containsExactlyInAnyOrderElementsOf(COMPOSITE_FOREIGN_KEYS);
         assertThat(foreignKeys).doesNotContainAnyElementsOf(LEGACY_FOREIGN_KEYS);
+    }
+
+    @Test
+    @DisplayName("V17 对象清理队列：tenant_id 显式写入，入队幂等，失败重试不丢任务")
+    void objectCleanupTaskSurvivesFailuresOnRealMysql() throws SQLException {
+        String tenantColumn = "WHERE table_schema = '" + DATABASE + "' AND table_name = 'object_cleanup_task' "
+                + "AND column_name = 'tenant_id'";
+        assertThat(single(queryAsRoot("SELECT column_default FROM information_schema.columns " + tenantColumn)))
+                .isNull();
+        assertThat(single(queryAsRoot("SELECT is_nullable FROM information_schema.columns " + tenantColumn)))
+                .isEqualTo("NO");
+
+        UUID tenantId = UUID.fromString("66666666-0000-0000-0000-000000000001");
+        UUID userId = UUID.fromString("66666666-0000-0000-0000-0000000000a1");
+        UUID documentId = UUID.fromString("66666666-0000-0000-0000-0000000000b1");
+        String objectKey = "documents/" + tenantId + "/" + userId + "/" + documentId + "/source";
+        Instant now = Instant.parse("2026-01-01T00:00:00Z");
+        ObjectCleanupTaskRepository repository = new ObjectCleanupTaskRepository(appJdbcTemplate());
+
+        repository.enqueue(tenantId, documentId, userId, objectKey, now);
+        repository.enqueue(tenantId, documentId, userId, objectKey, now.plusSeconds(1));
+        assertThat(single(queryAsRoot("SELECT COUNT(*) FROM object_cleanup_task WHERE document_id = '"
+                + documentId + "'"))).isEqualTo("1");
+
+        List<ObjectCleanupTaskRepository.Task> pending = repository.findPending(now.plusSeconds(10), 10);
+        assertThat(pending).hasSize(1);
+        ObjectCleanupTaskRepository.Task task = pending.get(0);
+        assertThat(task.tenantId()).isEqualTo(tenantId);
+        assertThat(task.objectKey()).isEqualTo(objectKey);
+        assertThat(task.attempts()).isZero();
+
+        repository.markAttempted(task.id(), now.plusSeconds(10));
+        pending = repository.findPending(now.plusSeconds(20), 10);
+        assertThat(pending).hasSize(1);
+        assertThat(pending.get(0).attempts()).isEqualTo(1);
+        assertThat(repository.findPending(now, 10)).as("未到 updated_at 的任务不应被重复扫描")
+                .noneMatch(candidate -> candidate.id() == task.id());
+
+        repository.remove(task.id());
+        assertThat(single(queryAsRoot("SELECT COUNT(*) FROM object_cleanup_task WHERE document_id = '"
+                + documentId + "'"))).isEqualTo("0");
+
+        repository.enqueue(tenantId, documentId, userId, objectKey, now);
+        repository.remove(tenantId, documentId, objectKey);
+        assertThat(single(queryAsRoot("SELECT COUNT(*) FROM object_cleanup_task WHERE document_id = '"
+                + documentId + "'"))).isEqualTo("0");
+    }
+
+    @Test
+    @DisplayName("V16 邀请码表：tenant_id 显式写入，角色与使用次数 CHECK 约束在真库生效")
+    void inviteCodeConstraintsOnRealMysql() throws SQLException {
+        String tenantColumn = "WHERE table_schema = '" + DATABASE + "' AND table_name = 'invite_code' "
+                + "AND column_name = 'tenant_id'";
+        assertThat(single(queryAsRoot("SELECT column_default FROM information_schema.columns " + tenantColumn)))
+                .isNull();
+        assertThat(single(queryAsRoot("SELECT is_nullable FROM information_schema.columns " + tenantColumn)))
+                .isEqualTo("NO");
+
+        String id = "00000000-0000-0000-0000-000000001601";
+        String hash = "a".repeat(64);
+        executeAs(APP_USER, APP_PASSWORD,
+                "INSERT IGNORE INTO tenant (id, slug, name, tier, isolation, status, owner_user_id) VALUES ('"
+                        + DEFAULT_TENANT + "', 'default', 'Default Workspace', 'ENTERPRISE', 'SHARED', 'ACTIVE', NULL)");
+        executeAs(APP_USER, APP_PASSWORD,
+                "INSERT INTO invite_code (id, tenant_id, code_hash, code_prefix, role, max_uses, used_count, "
+                        + "expires_at, created_by) VALUES ('" + id + "', '" + DEFAULT_TENANT + "', '" + hash
+                        + "', 'INV-abcdefgh', 'USER', 1, 0, '2030-01-01 00:00:00', '"
+                        + "00000000-0000-0000-0000-000000000001')");
+        assertThatThrownBy(() -> executeAs(APP_USER, APP_PASSWORD,
+                "UPDATE invite_code SET used_count = 2 WHERE id = '" + id + "'"))
+                .hasMessageContaining("chk_invite_code_uses");
+        assertThatThrownBy(() -> executeAs(APP_USER, APP_PASSWORD,
+                "UPDATE invite_code SET role = 'ROOT' WHERE id = '" + id + "'"))
+                .hasMessageContaining("chk_invite_code_role");
+        assertThatThrownBy(() -> executeAs(APP_USER, APP_PASSWORD,
+                "UPDATE invite_code SET revoked = TRUE WHERE id = '" + id + "'"))
+                .hasMessageContaining("chk_invite_code_revoked");
+        executeAs(APP_USER, APP_PASSWORD, "DELETE FROM invite_code WHERE id = '" + id + "'");
     }
 
     @Test
@@ -555,7 +635,7 @@ class MigrationOnRealMysqlTest {
     private static void createAppAccount() throws SQLException {
         List<String> statements = new ArrayList<>();
         statements.add("CREATE USER '" + APP_USER + "'@'%' IDENTIFIED BY '" + APP_PASSWORD + "'");
-        for (String table : List.of("app_user", "app_user_role", "document", "chunk", "model_connection")) {
+        for (String table : List.of("app_user", "app_user_role", "document", "chunk", "model_connection", "invite_code", "object_cleanup_task")) {
             statements.add("GRANT SELECT, INSERT, UPDATE, DELETE ON `" + DATABASE + "`.`" + table
                     + "` TO '" + APP_USER + "'@'%'");
         }

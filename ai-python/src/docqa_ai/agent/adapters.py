@@ -18,6 +18,7 @@ from docqa_ai.agent.graph import BUDGET_FALLBACK_ANSWER, AgentGraph, GraphResult
 from docqa_ai.agent.graph_port import GraphInput, GraphOutput
 from docqa_ai.agent.rag_graph import AgenticRagGraph, RagResult
 from docqa_ai.agent.rag_llm import RagBudgetExceeded
+from docqa_ai.providers.planner import PlanContext
 
 
 class UsageSource(Protocol):
@@ -55,7 +56,36 @@ def _from_graph_result(result: GraphResult) -> GraphOutput:
     )
 
 
-def _from_rag_result(result: RagResult, token_in: int = 0, token_out: int = 0) -> GraphOutput:
+def _rag_citation_indexes(result: RagResult, plan_context: PlanContext) -> tuple[int, ...]:
+    """把 RAG 图的 1-based 证据序号映射到上下文块索引。
+
+    RAG 图的作答提示按 1..N 编号证据，返回的是「证据列表中的第几条」；而
+    `build_agent_response` 用 `ContextBlock.index`（检索结果里的 0-based 位置）做引用
+    查找。逐条按 `(document_id, chunk_index)` 对齐到本次请求的上下文块，不能假设
+    两者恰好差 1：多跳检索/证据重排后证据顺序与初始上下文块顺序不一定一致。
+    """
+    blocks = tuple(getattr(plan_context, "context_blocks", ()))
+    if not blocks:
+        # 轻量替身/无上下文的单测保持原样，行为与改造前一致。
+        return result.citations
+    by_key = {(str(block.document_id), int(block.chunk_index)): block.index for block in blocks}
+    mapped: list[int] = []
+    for citation in result.citations:
+        position = int(citation) - 1
+        if 0 <= position < len(result.evidence):
+            evidence = result.evidence[position]
+            block_index = by_key.get((str(evidence.document_id), int(evidence.chunk_index)))
+            if block_index is not None and block_index not in mapped:
+                mapped.append(block_index)
+    return tuple(mapped)
+
+
+def _from_rag_result(
+    result: RagResult,
+    token_in: int = 0,
+    token_out: int = 0,
+    citation_indexes: tuple[int, ...] | None = None,
+) -> GraphOutput:
     """RAG 结果 → 统一输出。
 
     `pending_review` 是 RAG 图 interrupt() 的挂起载荷，映射到 service 的
@@ -64,7 +94,7 @@ def _from_rag_result(result: RagResult, token_in: int = 0, token_out: int = 0) -
     """
     return GraphOutput(
         answer=result.answer,
-        citation_indexes=result.citations,
+        citation_indexes=result.citations if citation_indexes is None else citation_indexes,
         token_in=token_in,
         token_out=token_out,
         # RAG 图不走 plan/tool 的预算停止；预算在 service 外壳硬停，这里恒 False。
@@ -120,7 +150,7 @@ class AgenticAdapter:
             resume_value=inp.resume_value,
         )
         token_in, token_out = _token_delta(before, _snapshot(self._usage))
-        return _from_rag_result(result, token_in, token_out)
+        return _from_rag_result(result, token_in, token_out, _rag_citation_indexes(result, inp.plan_context))
 
 
 class RAGGraphAdapter:
@@ -163,7 +193,7 @@ class RAGGraphAdapter:
                     tool_executions=(),
                 )
             token_in, token_out = _token_delta(before, _snapshot(self._usage))
-            return _from_rag_result(result, token_in, token_out)
+            return _from_rag_result(result, token_in, token_out, _rag_citation_indexes(result, inp.plan_context))
         finally:
             # 生产工厂每次请求构造独立的 DashScopeChat/httpx client；终态/异常都要关闭。
             if self._aclose is not None:

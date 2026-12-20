@@ -9,6 +9,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -17,6 +18,9 @@ import com.docqa.common.error.ErrorCode;
 import com.docqa.common.tenant.TenantContext;
 import com.docqa.user.config.AuthProperties;
 import com.docqa.user.config.JwtProperties;
+import com.docqa.user.config.RegistrationMode;
+import com.docqa.user.config.RegistrationProperties;
+import com.docqa.user.domain.InviteGrant;
 import com.docqa.user.domain.RefreshTokenStatus;
 import com.docqa.user.domain.TenantRecord;
 import com.docqa.user.domain.UserCredentials;
@@ -70,6 +74,8 @@ class AuthServiceTest {
     private PasswordEncoder passwordEncoder;
     private JwtService jwtService;
     private AuthProperties properties;
+    private RegistrationProperties registrationProperties;
+    private InviteRegistrationService inviteRegistrationService;
     private AuthService authService;
 
     @BeforeEach
@@ -90,6 +96,8 @@ class AuthServiceTest {
         properties.setMaxLoginFailures(5);
         properties.setLoginFailureWindow(Duration.ofSeconds(60));
         properties.setRefreshTtl(Duration.ofDays(14));
+        registrationProperties = new RegistrationProperties();
+        inviteRegistrationService = mock(InviteRegistrationService.class);
         passwordEncoder = new BCryptPasswordEncoder(4);
 
         JwtProperties jwtProperties = new JwtProperties();
@@ -112,6 +120,8 @@ class AuthServiceTest {
                 passwordEncoder,
                 properties,
                 new TenantResolver(tenantRepository, properties),
+                registrationProperties,
+                inviteRegistrationService,
                 clock);
     }
 
@@ -269,6 +279,136 @@ class AuthServiceTest {
                 new RegisterRequest("zhang.wei", "correct-horse-9"), IDEMPOTENCY_KEY, IP))
                 .isInstanceOfSatisfying(BusinessException.class,
                         exception -> assertThat(exception.getErrorCode()).isEqualTo(ErrorCode.USR_FORBIDDEN_001));
+        verify(registrationRateLimiter, never()).check(any(), any());
+    }
+
+    @Test
+    void registrationModeFallsBackToLegacyFlagWhenModeIsUnset() {
+        properties.setSelfRegistrationEnabled(true);
+        assertThat(authService.registrationMode()).isEqualTo(RegistrationMode.OPEN);
+
+        properties.setSelfRegistrationEnabled(false);
+        assertThat(authService.registrationMode()).isEqualTo(RegistrationMode.CLOSED);
+    }
+
+    @Test
+    void explicitClosedModeOverridesLegacyEnabledFlag() {
+        properties.setSelfRegistrationEnabled(true);
+        registrationProperties.setMode("closed");
+
+        assertThat(authService.registrationMode()).isEqualTo(RegistrationMode.CLOSED);
+        assertThatThrownBy(() -> authService.register(
+                new RegisterRequest("zhang.wei", "correct-horse-9"), IDEMPOTENCY_KEY, IP))
+                .isInstanceOfSatisfying(BusinessException.class, exception -> {
+                    assertThat(exception.getErrorCode()).isEqualTo(ErrorCode.USR_FORBIDDEN_001);
+                    assertThat(exception.getDetail()).contains("自助注册已关闭");
+                });
+        verify(registrationRateLimiter, never()).check(any(), any());
+    }
+
+    @Test
+    void explicitOpenModeOverridesLegacyDisabledFlagAndIgnoresInviteCode() {
+        properties.setSelfRegistrationEnabled(false);
+        registrationProperties.setMode("open");
+
+        IssuedSession session = authService.register(
+                new RegisterRequest("zhang.wei", "correct-horse-9", null, "ignored-code"),
+                IDEMPOTENCY_KEY,
+                IP);
+
+        assertThat(session.refreshToken()).isNotBlank();
+        verify(userRepository).insert(
+                eq(TenantContext.DEFAULT_TENANT_ID), any(), eq(Set.of(UserRole.USER)));
+        verifyNoInteractions(inviteRegistrationService);
+    }
+
+    @Test
+    void inviteModeRejectsMissingInviteCodeAndStillCountsTowardRateLimit() {
+        registrationProperties.setMode("invite");
+
+        assertThatThrownBy(() -> authService.register(
+                new RegisterRequest("zhang.wei", "correct-horse-9"), IDEMPOTENCY_KEY, IP))
+                .isInstanceOfSatisfying(BusinessException.class, exception -> {
+                    assertThat(exception.getErrorCode()).isEqualTo(ErrorCode.USR_INVITE_001);
+                    assertThat(exception.getDetail()).contains("邀请码");
+                });
+
+        verify(registrationRateLimiter).check(IP, "zhang.wei");
+        verifyNoInteractions(inviteRegistrationService);
+    }
+
+    @Test
+    void inviteModeRejectsInvalidCodeAfterRateLimitCheck() {
+        registrationProperties.setMode("invite");
+        when(inviteRegistrationService.resolveTenantId(anyString()))
+                .thenThrow(new BusinessException(ErrorCode.USR_INVITE_001));
+
+        assertThatThrownBy(() -> authService.register(
+                new RegisterRequest("zhang.wei", "correct-horse-9", null, "INV-bad"),
+                IDEMPOTENCY_KEY, IP))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        exception -> assertThat(exception.getErrorCode()).isEqualTo(ErrorCode.USR_INVITE_001));
+
+        verify(registrationRateLimiter).check(IP, "zhang.wei");
+        verify(userRepository, never()).insert(any(), any(), any());
+    }
+
+    @Test
+    void inviteModeRegistersThroughInviteServiceAndIssuesSession() {
+        registrationProperties.setMode("invite");
+        when(inviteRegistrationService.resolveTenantId("INV-valid-code"))
+                .thenReturn(TenantContext.DEFAULT_TENANT_ID);
+        when(inviteRegistrationService.register(
+                "INV-valid-code", "zhang.wei", "correct-horse-9", TenantContext.DEFAULT_TENANT_ID))
+                .thenReturn(new InviteGrant(
+                        TenantContext.DEFAULT_TENANT_ID, USER_ID, UserRole.USER, UUID.randomUUID()));
+
+        IssuedSession session = authService.register(
+                new RegisterRequest("Zhang.Wei", "correct-horse-9", null, "  INV-valid-code  "),
+                IDEMPOTENCY_KEY,
+                IP);
+
+        assertThat(session.refreshToken()).isNotBlank();
+        JwtIdentity identity = jwtService.verify(session.access().accessToken());
+        assertThat(identity.userId()).isEqualTo(USER_ID);
+        assertThat(identity.tenantId()).isEqualTo(TenantContext.DEFAULT_TENANT_ID);
+        verify(inviteRegistrationService).register(
+                "INV-valid-code", "zhang.wei", "correct-horse-9", TenantContext.DEFAULT_TENANT_ID);
+    }
+
+    @Test
+    void inviteModeReplayReturnsOriginalSessionWithoutConsumingAgain() {
+        registrationProperties.setMode("invite");
+        when(inviteRegistrationService.resolveTenantId("INV-valid-code"))
+                .thenReturn(TenantContext.DEFAULT_TENANT_ID);
+        when(inviteRegistrationService.register(
+                "INV-valid-code", "zhang.wei", "correct-horse-9", TenantContext.DEFAULT_TENANT_ID))
+                .thenReturn(new InviteGrant(
+                        TenantContext.DEFAULT_TENANT_ID, USER_ID, UserRole.USER, UUID.randomUUID()));
+        RegisterRequest request = new RegisterRequest(
+                "zhang.wei", "correct-horse-9", null, "INV-valid-code");
+
+        IssuedSession first = authService.register(request, IDEMPOTENCY_KEY, IP);
+        IssuedSession replay = authService.register(request, IDEMPOTENCY_KEY, IP);
+
+        assertThat(replay.access().accessToken()).isEqualTo(first.access().accessToken());
+        assertThat(replay.refreshToken()).isNull();
+        verify(inviteRegistrationService, times(1)).register(anyString(), anyString(), anyString(), any());
+    }
+
+    @Test
+    void inviteModeRejectsTenantSlugThatDoesNotMatchInviteTenant() {
+        registrationProperties.setMode("invite");
+        givenTenant(SECOND_SLUG, SECOND_TENANT, "ACTIVE");
+        when(inviteRegistrationService.resolveTenantId("INV-valid-code"))
+                .thenReturn(TenantContext.DEFAULT_TENANT_ID);
+
+        assertThatThrownBy(() -> authService.register(
+                new RegisterRequest("zhang.wei", "correct-horse-9", SECOND_SLUG, "INV-valid-code"),
+                IDEMPOTENCY_KEY, IP))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        exception -> assertThat(exception.getErrorCode()).isEqualTo(ErrorCode.USR_INVITE_001));
+        verify(inviteRegistrationService, never()).register(anyString(), anyString(), anyString(), any());
     }
 
     @Test

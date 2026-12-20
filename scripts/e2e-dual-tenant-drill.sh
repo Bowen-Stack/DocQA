@@ -129,8 +129,8 @@ TENANT_B_REPLAY="$(json_get "$EVIDENCE/04-replay-idempotent.json" "d['data']['id
 note "第二租户 id=${TENANT_B}（重放一致）"
 
 echo "=== 2. 双租户注册与 JWT tenant_id 断言 ==="
-# 前置（注册准入加固后）：治理默认关闭自助注册。跑本节前须在 ops/env/local.env 设
-# DOCQA_SELF_REGISTRATION_ENABLED=true，并把演练租户 slug 加入
+# 前置（注册准入加固后）：治理默认关闭注册。跑本节前须在 ops/env/local.env 显式设
+# DOCQA_REGISTRATION_MODE=open（或旧开关 DOCQA_SELF_REGISTRATION_ENABLED=true），并把演练租户 slug 加入
 # DOCQA_REGISTRATION_ALLOWED_SLUGS（默认租户 default 已在白名单），否则 05/06 按设计返回 403。
 req 05-register-A 201 -X POST "$GATEWAY/api/v1/auth/register" \
     -H 'Content-Type: application/json' -H "Idempotency-Key: drill-${RUN_ID}-a" \

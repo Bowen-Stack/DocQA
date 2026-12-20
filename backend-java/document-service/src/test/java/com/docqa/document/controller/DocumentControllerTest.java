@@ -300,6 +300,15 @@ class DocumentControllerTest {
     }
 
     @Test
+    void cancelUploadReturnsNoContent() throws Exception {
+        mockMvc.perform(delete("/api/v1/documents/{documentId}/upload", DOCUMENT_ID)
+                        .requestAttr(JwtAuthenticationFilter.USER_ID_ATTRIBUTE, USER_ID)
+                        .header("Idempotency-Key", IDEMPOTENCY_KEY))
+                .andExpect(status().isNoContent());
+        verify(documentService).cancelUpload(USER_ID, DOCUMENT_ID, IDEMPOTENCY_KEY);
+    }
+
+    @Test
     void retryReplayReturnsOk() throws Exception {
         when(documentService.retryParse(USER_ID, DOCUMENT_ID, IDEMPOTENCY_KEY))
                 .thenReturn(new DocumentCommandResult(statusData("PARSING"), false));

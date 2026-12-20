@@ -207,11 +207,16 @@ public class AskService {
         }
         Optional<FreshExecution> started = tryStartFresh(prepared);
         if (started.isEmpty()) {
-            AskData replayed = replayOrConflict(
-                    idempotencyStore.find(prepared.userId(), prepared.conversationId(), prepared.key())
-                            .orElseThrow(() -> new BusinessException(ErrorCode.AGT_CONFLICT_001)),
-                    prepared.fingerprint());
-            return completeImmediateStream(prepared, emitter, replayed);
+            try {
+                AskData replayed = replayOrConflict(
+                        idempotencyStore.find(prepared.userId(), prepared.conversationId(), prepared.key())
+                                .orElseThrow(() -> new BusinessException(ErrorCode.AGT_CONFLICT_001)),
+                        prepared.fingerprint());
+                return completeImmediateStream(prepared, emitter, replayed);
+            } catch (RuntimeException ex) {
+                refundQuota(prepared);
+                throw ex;
+            }
         }
         FreshExecution execution = started.get();
         PythonAskRequest pythonRequest = pythonRequest(prepared, execution.deadlineMs(), prepared.resumeApproved());
@@ -221,6 +226,7 @@ public class AskService {
         } catch (PythonCallException ex) {
             // meta 未发：维持首字节前 JSON 语义，与非流式 executeFresh 的 PythonCallException 分支一致
             failAfterUserMessage(prepared, execution.userMessageId(), ex);
+            refundQuota(prepared);
             clearState(prepared.traceId());
             throw new BusinessException(ex.getErrorCode(), ex.getMessage());
         }
@@ -246,25 +252,31 @@ public class AskService {
 
         String fingerprint = fingerprint(userId, conversationId, question, documentIds);
         Optional<IdempotencyRecord> existing = idempotencyStore.find(userId, conversationId, key);
-        if (existing.isPresent()) {
+        if (existing.isPresent() && !isRetryableFailure(existing.get(), fingerprint)) {
             return new PreparedAsk(
                     userId, tenantId, conversationId, key, fingerprint, question, documentIds,
                     List.of(), List.of(), null, traceId, startedAt, false, stream,
                     Optional.of(replayOrConflict(existing.get(), fingerprint)), Optional.empty(),
-                    request.resumeApproved());
+                    request.resumeApproved(), QuotaCharge.none());
         }
 
         if (!conversationLock.tryLock(conversationId, traceId)) {
             throw new BusinessException(ErrorCode.AGT_CONFLICT_001, "Conversation is processing another request");
         }
+        QuotaCharge quotaCharge = QuotaCharge.none();
         try {
             existing = idempotencyStore.find(userId, conversationId, key);
             if (existing.isPresent()) {
-                return new PreparedAsk(
-                        userId, tenantId, conversationId, key, fingerprint, question, documentIds,
-                        List.of(), List.of(), null, traceId, startedAt, true, stream,
-                        Optional.of(replayOrConflict(existing.get(), fingerprint)), Optional.empty(),
-                        request.resumeApproved());
+                if (isRetryableFailure(existing.get(), fingerprint)) {
+                    // 同摘要的失败记录允许重试：清掉 FAILED 记录，让后续 tryStart 重新开始。
+                    idempotencyStore.clear(userId, conversationId, key);
+                } else {
+                    return new PreparedAsk(
+                            userId, tenantId, conversationId, key, fingerprint, question, documentIds,
+                            List.of(), List.of(), null, traceId, startedAt, true, stream,
+                            Optional.of(replayOrConflict(existing.get(), fingerprint)), Optional.empty(),
+                            request.resumeApproved(), QuotaCharge.none());
+                }
             }
             List<AuthorizedDocument> documents = documentScopeService.resolve(userId, documentIds);
             conversationService.ensureOwned(conversationId, userId, documentIds);
@@ -273,6 +285,7 @@ public class AskService {
             }
             // 准入即计数：幂等重放已在上面返回；Kill Switch 拒绝的请求不消耗配额；缓存命中仍计 1 次问答。
             quotaGuard.reserve(userId);
+            quotaCharge = QuotaCharge.reserved();
 
             PiiMaskingResult masked = piiMasker.mask(question);
             List<QaCacheService.PythonHistoryMessageMask> history = loadHistory(tenantId, conversationId);
@@ -285,8 +298,11 @@ public class AskService {
             return new PreparedAsk(
                     userId, tenantId, conversationId, key, fingerprint, question, documentIds,
                     documents, history, masked, traceId, startedAt, true, stream,
-                    Optional.empty(), usable, request.resumeApproved());
+                    Optional.empty(), usable, request.resumeApproved(), quotaCharge);
         } catch (RuntimeException ex) {
+            if (quotaCharge.claimRefund()) {
+                quotaGuard.refund(userId);
+            }
             conversationLock.unlock(conversationId, traceId);
             throw ex;
         }
@@ -342,15 +358,23 @@ public class AskService {
     private AskData executeFresh(PreparedAsk prepared) {
         Optional<FreshExecution> started = tryStartFresh(prepared);
         if (started.isEmpty()) {
-            return replayOrConflict(
-                    idempotencyStore.find(prepared.userId(), prepared.conversationId(), prepared.key())
-                            .orElseThrow(() -> new BusinessException(ErrorCode.AGT_CONFLICT_001)),
-                    prepared.fingerprint());
+            try {
+                return replayOrConflict(
+                        idempotencyStore.find(prepared.userId(), prepared.conversationId(), prepared.key())
+                                .orElseThrow(() -> new BusinessException(ErrorCode.AGT_CONFLICT_001)),
+                        prepared.fingerprint());
+            } catch (RuntimeException ex) {
+                refundQuota(prepared);
+                throw ex;
+            }
         }
         FreshExecution execution = started.get();
+        boolean contentGenerated = false;
         try {
             PythonAskRequest pythonRequest = pythonRequest(prepared, execution.deadlineMs(), prepared.resumeApproved());
             PythonAskResponse response = pythonAgentClient.ask(pythonRequest, prepared.traceId());
+            contentGenerated = true;
+            prepared.quotaCharge().markContentGenerated();
             quotaGuard.recordTokens(prepared.userId(), response.tokenUsed());
             BudgetSnapshot budget = budgetStore.snapshot(prepared.traceId()).orElse(null);
             ValidatedAnswer validated = responseValidator.validate(
@@ -365,6 +389,9 @@ public class AskService {
             return result;
         } catch (PythonCallException ex) {
             failAfterUserMessage(prepared, execution.userMessageId(), ex);
+            if (!contentGenerated) {
+                refundQuota(prepared);
+            }
             throw new BusinessException(ex.getErrorCode(), ex.getMessage());
         } catch (BusinessException ex) {
             recordFailure(
@@ -372,6 +399,9 @@ public class AskService {
                     prepared.traceId(), prepared.startedAt(),
                     ex.getErrorCode().code(), protocolEvents(prepared, ex));
             markIdempotencyFailed(prepared, ex.getErrorCode());
+            if (!contentGenerated) {
+                refundQuota(prepared);
+            }
             throw ex;
         } catch (RuntimeException ex) {
             recordFailure(
@@ -382,6 +412,9 @@ public class AskService {
                             prepared.traceId(), prepared.userId(), prepared.conversationId(),
                             latencyMs(prepared.startedAt()), ErrorCode.COM_INTERNAL_001.code())));
             markIdempotencyFailed(prepared, ErrorCode.COM_INTERNAL_001);
+            if (!contentGenerated) {
+                refundQuota(prepared);
+            }
             throw new BusinessException(ErrorCode.COM_INTERNAL_001, "Agent execution failed", ex);
         } finally {
             clearState(prepared.traceId());
@@ -398,13 +431,14 @@ public class AskService {
                 prepared.fingerprint(), clock.instant())) {
             return Optional.empty();
         }
-        UUID userMessageId = UUID.randomUUID();
-        Instant userMessageAt = clock.instant();
+        UUID newUserMessageId = UUID.randomUUID();
+        Instant newUserMessageAt = clock.instant();
+        UUID userMessageId;
         try {
             transactionRunner.execute(() -> {
                 messageRepository.insert(
                         prepared.tenantId(),
-                        userMessageId,
+                        newUserMessageId,
                         prepared.conversationId(),
                         "USER",
                         prepared.question(),
@@ -412,13 +446,13 @@ public class AskService {
                         prepared.key(),
                         prepared.traceId(),
                         toJson(Map.of("documentIds", prepared.documentIds())),
-                        userMessageAt);
-                conversationRepository.touch(prepared.tenantId(), prepared.conversationId(), userMessageAt);
+                        newUserMessageAt);
+                conversationRepository.touch(prepared.tenantId(), prepared.conversationId(), newUserMessageAt);
             });
+            userMessageId = newUserMessageId;
         } catch (DuplicateKeyException ex) {
-            // Redis 幂等记录丢失（IN_PROGRESS 过期 + completeIdempotency 失败），
-            // 但 DB 已有 user message + assistant message。从 DB 兜底重建 Redis 缓存，
-            // 返回 empty 让调用方走 replayOrConflict 正确重放。
+            // Redis 幂等记录丢失（IN_PROGRESS 过期 + completeIdempotency 失败）但已有 assistant 时，
+            // 从 DB 兜底重建 Redis 缓存并重放；只有失败执行留下的 USER 行时直接复用它重试。
             java.util.Optional<StoredMessage> assistant = messageRepository.findAssistantByClientRequestId(
                     prepared.tenantId(), prepared.conversationId(), prepared.key());
             if (assistant.isPresent()) {
@@ -434,11 +468,27 @@ public class AskService {
                 }
                 return Optional.empty();
             }
-            markIdempotencyFailed(prepared, ErrorCode.AGT_CONFLICT_001);
-            throw new BusinessException(
-                    ErrorCode.AGT_CONFLICT_001, "This request has already been processed");
+            java.util.Optional<StoredMessage> existingUser = messageRepository.findUserByClientRequestId(
+                    prepared.tenantId(), prepared.conversationId(), prepared.key());
+            if (existingUser.isPresent()
+                    && prepared.question().equals(existingUser.get().content())) {
+                userMessageId = existingUser.get().id();
+                try {
+                    transactionRunner.execute(
+                            () -> conversationRepository.touch(
+                                    prepared.tenantId(), prepared.conversationId(), clock.instant()));
+                } catch (RuntimeException touchEx) {
+                    LOGGER.warn("Unable to touch conversation while reusing user message: key={}", prepared.key());
+                }
+            } else {
+                markIdempotencyFailed(prepared, ErrorCode.AGT_CONFLICT_001);
+                refundQuota(prepared);
+                throw new BusinessException(
+                        ErrorCode.AGT_CONFLICT_001, "This request has already been processed");
+            }
         } catch (RuntimeException ex) {
             markIdempotencyFailed(prepared, ErrorCode.COM_INTERNAL_001);
+            refundQuota(prepared);
             throw new BusinessException(ErrorCode.COM_INTERNAL_001, "Unable to persist user message", ex);
         }
 
@@ -450,6 +500,7 @@ public class AskService {
                 PythonCallException expired = new PythonCallException(
                         ErrorCode.AGT_UPSTREAM_002, "Agent deadline expired", List.of(), false);
                 failAfterUserMessage(prepared, userMessageId, expired);
+                refundQuota(prepared);
                 throw new BusinessException(expired.getErrorCode(), expired.getMessage());
             }
             budgetStore.initialize(
@@ -474,6 +525,7 @@ public class AskService {
                             prepared.traceId(), prepared.userId(), prepared.conversationId(),
                             latencyMs(prepared.startedAt()), ErrorCode.COM_INTERNAL_001.code())));
             markIdempotencyFailed(prepared, ErrorCode.COM_INTERNAL_001);
+            refundQuota(prepared);
             throw new BusinessException(ErrorCode.COM_INTERNAL_001, "Agent execution failed", ex);
         } finally {
             if (!initialized) {
@@ -500,7 +552,8 @@ public class AskService {
                                 prepared.conversationId(), message.id(), message.content(), stored.citations(),
                                 stored.confidence(), stored.budgetStatus(), stored.tokenUsed(), stored.toolCallsMade(),
                                 stored.roundsUsed(), stored.cacheHit(), false, message.createdAt(),
-                                stored.pendingApproval(), stored.refused());
+                                stored.pendingApproval(), stored.refused(),
+                                stored.contentWarnings() == null ? List.of() : stored.contentWarnings());
                     }
                 }
             } catch (JsonProcessingException | IllegalArgumentException ex) {
@@ -553,10 +606,15 @@ public class AskService {
         if (!idempotencyStore.tryStart(
                 prepared.userId(), prepared.conversationId(), prepared.key(),
                 prepared.fingerprint(), clock.instant())) {
-            return replayOrConflict(
-                    idempotencyStore.find(prepared.userId(), prepared.conversationId(), prepared.key())
-                            .orElseThrow(() -> new BusinessException(ErrorCode.AGT_CONFLICT_001)),
-                    prepared.fingerprint());
+            try {
+                return replayOrConflict(
+                        idempotencyStore.find(prepared.userId(), prepared.conversationId(), prepared.key())
+                                .orElseThrow(() -> new BusinessException(ErrorCode.AGT_CONFLICT_001)),
+                        prepared.fingerprint());
+            } catch (RuntimeException ex) {
+                refundQuota(prepared);
+                throw ex;
+            }
         }
         CachedAnswer cached = prepared.cached().orElseThrow();
         UUID userMessageId = UUID.randomUUID();
@@ -577,7 +635,8 @@ public class AskService {
                 false,
                 assistantMessageAt,
                 null,
-                false);
+                false,
+                cached.contentWarnings() == null ? List.of() : cached.contentWarnings());
         List<AuditEvent> events = List.of(
                 auditEventFactory.cacheHit(prepared.traceId(), prepared.userId(), prepared.conversationId()),
                 auditEventFactory.completed(
@@ -676,7 +735,8 @@ public class AskService {
                 assistantAt,
                 response.pendingApproval() == null ? null
                         : new PendingApprovalData(response.pendingApproval().tool(), response.pendingApproval().input()),
-                validated.refused());
+                validated.refused(),
+                validated.contentWarnings());
         try {
             transactionRunner.execute(() -> {
                 messageRepository.insert(
@@ -706,7 +766,8 @@ public class AskService {
                     prepared.documents(),
                     prepared.history(),
                     prepared.masked().masked(),
-                    new CachedAnswer(response.answer(), validated.citations(), response.confidence()));
+                    new CachedAnswer(
+                            response.answer(), validated.citations(), response.confidence(), validated.contentWarnings()));
         } catch (RuntimeException ex) {
             LOGGER.warn("Unable to write QA cache: traceId={}", prepared.traceId());
         }
@@ -899,6 +960,18 @@ public class AskService {
                 && cached.confidence() >= agentProperties.getLowConfidenceThreshold();
     }
 
+    private static boolean isRetryableFailure(IdempotencyRecord record, String fingerprint) {
+        return record.status() == IdempotencyStatus.FAILED
+                && record.fingerprint() != null
+                && record.fingerprint().equals(fingerprint);
+    }
+
+    private void refundQuota(PreparedAsk prepared) {
+        if (prepared.quotaCharge().claimRefund()) {
+            quotaGuard.refund(prepared.userId());
+        }
+    }
+
     private AskData replayOrConflict(IdempotencyRecord record, String fingerprint) {
         if (record.status() == IdempotencyStatus.COMPLETED
                 && fingerprint.equals(record.fingerprint())
@@ -918,7 +991,8 @@ public class AskService {
                     true,
                     original.createdAt(),
                     original.pendingApproval(),
-                    original.refused());
+                    original.refused(),
+                    original.contentWarnings() == null ? List.of() : original.contentWarnings());
         }
         String detail = record.status() == IdempotencyStatus.IN_PROGRESS
                 ? "The same Idempotency-Key is still in progress"
@@ -1080,6 +1154,7 @@ public class AskService {
             }
             String name = event.event();
             if ("delta".equals(name)) {
+                prepared.quotaCharge().markContentGenerated();
                 sendDelta(event.data());
                 return;
             }
@@ -1108,6 +1183,7 @@ public class AskService {
             if (!state.compareAndSet(StreamState.ACTIVE, StreamState.DONE_COMMITTING)) {
                 return;
             }
+            prepared.quotaCharge().markContentGenerated();
             boolean committed = false;
             try {
                 PythonAskResponse response = pythonAgentClient.parseStreamPayload(data);
@@ -1210,6 +1286,8 @@ public class AskService {
                     ErrorCode.AGT_UPSTREAM_002, "SSE stream timed out", List.of(), false);
             try {
                 failAfterUserMessage(prepared, userMessageId, timeout);
+                // 尚未产生任何 delta 视为超时未执行，退还配额；已有内容则不退。
+                refundQuota(prepared);
                 sendErrorFrame(timeout.getErrorCode(), timeout.getMessage());
                 completeEmitter();
             } finally {
@@ -1244,6 +1322,7 @@ public class AskService {
             }
             try {
                 failAfterUserMessage(prepared, userMessageId, failure);
+                refundQuota(prepared);
                 sendErrorFrame(failure.getErrorCode(), failure.getMessage());
                 completeEmitter();
             } finally {

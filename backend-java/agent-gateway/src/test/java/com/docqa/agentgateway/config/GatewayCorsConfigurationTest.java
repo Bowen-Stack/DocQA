@@ -3,6 +3,8 @@ package com.docqa.agentgateway.config;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpHeaders;
 import org.springframework.mock.web.MockFilterChain;
@@ -40,6 +42,12 @@ class GatewayCorsConfigurationTest {
 
         assertThat(response.getStatus()).isEqualTo(403);
         assertThat(response.getHeader(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN)).isNull();
+        assertThat(response.getContentType()).startsWith("application/problem+json");
+        JsonNode body = new ObjectMapper().readTree(response.getContentAsByteArray());
+        assertThat(body.get("status").asInt()).isEqualTo(403);
+        assertThat(body.get("code").asText()).isEqualTo("COM-CORS-001");
+        assertThat(body.get("detail").asText()).contains("跨域允许列表");
+        assertThat(body.get("traceId").asText()).matches("^[0-9a-f]{32}$");
     }
 
     @Test

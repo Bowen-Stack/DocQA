@@ -63,6 +63,20 @@ public class QuotaGuard {
         }
     }
 
+    /**
+     * 请求在真正开始执行之前失败时退还预扣的 1 次问答。退还失败只记告警，
+     * 不能反过来覆盖调用方正在抛出的业务异常。
+     */
+    public void refund(UUID userId) {
+        try {
+            usageStore.refundQuestion(userId, currentDay());
+        } catch (RuntimeException ex) {
+            LOGGER.warn(
+                    "Unable to refund quota question: traceId={}",
+                    TraceIdContext.current());
+        }
+    }
+
     private LocalDate currentDay() {
         return clock.instant().atZone(ZoneOffset.UTC).toLocalDate();
     }

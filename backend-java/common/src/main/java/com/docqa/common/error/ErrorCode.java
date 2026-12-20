@@ -46,6 +46,12 @@ public enum ErrorCode {
             "unsupported-media-type",
             "Unsupported media type",
             "请求的媒体类型不被支持。"),
+    COM_CORS_001(
+            "COM-CORS-001",
+            HttpStatus.FORBIDDEN,
+            "cors-origin",
+            "Cross-origin request rejected",
+            "请求来源不在跨域允许列表中，请检查 DOCQA_CORS_ALLOWED_ORIGINS 配置。"),
     USR_AUTH_001(
             "USR-AUTH-001",
             HttpStatus.UNAUTHORIZED,
@@ -100,6 +106,12 @@ public enum ErrorCode {
             "user-idempotency-conflict",
             "Idempotency conflict",
             "同一 Idempotency-Key 已用于不同请求。"),
+    USR_INVITE_001(
+            "USR-INVITE-001",
+            HttpStatus.BAD_REQUEST,
+            "invite-code-invalid",
+            "Invitation code invalid",
+            "邀请码无效或已失效，请向管理员索取新的邀请码。"),
     DOC_VALIDATION_001(
             "DOC-VALIDATION-001",
             HttpStatus.PAYLOAD_TOO_LARGE,

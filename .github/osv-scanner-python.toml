@@ -1,0 +1,34 @@
+# OSV-Scanner 忽略配置：Python 锁文件（ai-python/requirements.lock.txt）。
+#
+# 判据：orjson 3.13.0 已是 PyPI 最新发行版，OSV 的受影响区间覆盖到 3.13.0
+# （PYSEC-2026-4403/4405/4406 的 last_affected=3.13.0；PYSEC-2026-4404 仅标记
+# 受影响提交区间），上游尚无包含修复的发行版可升级。orjson 在声明上满足
+# langgraph-sdk>=0.4.14 / langgraph-checkpoint-postgres>=3.2.1（orjson>=3.11.5）
+# 与 langsmith==0.16.2（orjson>=3.9.14）的版本约束。
+#
+# 使用范围与风险：项目源码不直接 import orjson；仅传递依赖使用：
+#   1) langgraph.store.postgres（governance/memory.py 的 AsyncPostgresStore）：
+#      写入固定结构 {"text": str, "created_at": str} 且经 psycopg 的 Jsonb
+#      （stdlib json）落库；orjson.loads 仅在读回非 dict 时作为回退，键名不由
+#      用户控制，无法构造 PYSEC-2026-4403 的碰撞键；
+#   2) langgraph_sdk 未被项目导入/使用；
+#   3) langsmith 仅在被 LANGSMITH_TRACING/LANGCHAIN_TRACING 显式启用时参与
+#      序列化，项目默认关闭（未设置相关环境变量）。
+# 因此当前不可达或仅低风险可达。临时缓解：保持 LangSmith tracing 关闭、不向
+# 外部暴露 langgraph_sdk；上游发布修复版本后立即升级并删除这些忽略项。
+
+[[IgnoredVulns]]
+id = "PYSEC-2026-4403"
+reason = "orjson 3.13.0 无修复发行版（PyPI 最新）。loads() 哈希碰撞键替换：项目不直接使用 orjson；AsyncPostgresStore 落库值键固定为 text/created_at 且写入走 psycopg stdlib json，读回 fallback 不接受用户控制的 JSON 键名；langgraph_sdk 未使用、LangSmith tracing 默认关闭。风险可接受，待上游修复后升级。"
+
+[[IgnoredVulns]]
+id = "PYSEC-2026-4404"
+reason = "orjson 3.13.0 无修复发行版（PyPI 最新）。dumps() 字符串后跟数字的堆溢出：项目没有把用户/文档可控的列表或元组交给 orjson.dumps 的路径；AsyncPostgresStore 仅序列化固定字典值/过滤条件（MemoryStore 未使用 filter），LangSmith tracing 默认关闭。风险可接受，保持 tracing 关闭并跟踪上游修复。"
+
+[[IgnoredVulns]]
+id = "PYSEC-2026-4405"
+reason = "orjson 3.13.0 无修复发行版（PyPI 最新）。loads() 读取已释放 memoryview：项目不直接调用 orjson.loads，也不向 orjson 传入 memoryview；仅有的传递调用点（langgraph.store.postgres 读回退）传入数据库字节串。风险可接受，待上游修复后升级。"
+
+[[IgnoredVulns]]
+id = "PYSEC-2026-4406"
+reason = "orjson 3.13.0 无修复发行版（PyPI 最新）。dumps() 闭合嵌套数组堆溢出：项目不直接序列化用户可控的嵌套列表到 orjson；AsyncPostgresStore 存储值为固定形状字典，LangSmith tracing 默认关闭。风险可接受，保持 tracing 关闭并跟踪上游修复。"

@@ -1,6 +1,8 @@
 package com.docqa.document.messaging;
 
+import com.docqa.common.trace.TracePropagation;
 import com.docqa.document.config.RocketMqProperties;
+import com.docqa.document.support.TraceScope;
 import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
 import java.util.List;
@@ -63,8 +65,11 @@ public class VectorChangeResultConsumer implements MessageListenerConcurrently {
                 LOGGER.warn("Ignoring unsupported RocketMQ topic: {}", message.getTopic());
                 continue;
             }
+            String traceId = TracePropagation.extractTraceId(
+                    message.getUserProperty(TracePropagation.TRACEPARENT_HEADER));
             try {
-                handler.handle(message.getMsgId(), message.getBody());
+                TraceScope.run(traceId, () -> handler.handle(
+                        message.getTopic(), message.getMsgId(), message.getBody()));
             } catch (RuntimeException ex) {
                 LOGGER.error(
                         "vector change result processing failed: topic={}, messageId={}",

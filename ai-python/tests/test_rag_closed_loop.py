@@ -12,6 +12,7 @@ from typing import Any
 import pytest
 from langgraph.checkpoint.memory import InMemorySaver
 
+from docqa_ai.agent.errors import DeadlineExceeded
 from docqa_ai.agent.rag_graph import (
     NO_EVIDENCE_ANSWER,
     AgenticRagGraph,
@@ -27,6 +28,7 @@ from docqa_ai.agent.rag_llm import (
 )
 from docqa_ai.agent.rag_prompts import ANSWER_SYSTEM_PROMPT, build_answer_prompt
 from docqa_ai.eval import answers as answers_eval
+from docqa_ai.governance.budget import Deadline
 
 
 def _evidence(chunk_id: str, score: float, *, content: str | None = None, rank: int = 0) -> RagEvidence:
@@ -107,6 +109,7 @@ def _graph(
     max_rounds: int = 2,
     on_insufficient: str = "answer",
     checkpointer: Any = None,
+    deadline: Deadline | None = None,
 ) -> AgenticRagGraph:
     return AgenticRagGraph(
         retriever=retriever,
@@ -116,6 +119,7 @@ def _graph(
         max_rounds=max_rounds,
         on_insufficient=on_insufficient,  # type: ignore[arg-type]
         checkpointer=checkpointer,
+        deadline=deadline,
     )
 
 
@@ -613,3 +617,37 @@ def test_compare_keeps_false_on_loop_error_or_false_refusal_regression() -> None
     comparison = _compare(_summarize(records, "baseline"), _summarize(records, "closed_loop"))
     assert comparison["keep"] is False
     assert any("errors" in item for item in comparison["regressions"])
+
+
+async def test_expired_deadline_refuses_to_start_any_node() -> None:
+    retriever = FakeRetriever({"Q?": [_evidence("c-1", 0.9)]})
+    analyzer = FakeAnalyzer(QueryAnalysis(sub_queries=("Q?",), needs_decomposition=False))
+    answerer = FakeAnswerer()
+    now = [0.0]
+    deadline = Deadline(100, clock=lambda: now[0])
+    now[0] = 0.2
+    graph = _graph(retriever=retriever, analyzer=analyzer, answerer=answerer, deadline=deadline)
+    with pytest.raises(DeadlineExceeded):
+        await graph.run("Q?")
+    assert retriever.calls == []
+    assert analyzer.calls == []
+    assert answerer.calls == []
+
+
+async def test_deadline_expiring_after_understand_stops_before_retrieve() -> None:
+    retriever = FakeRetriever({"Q?": [_evidence("c-1", 0.9)]})
+    now = [0.0]
+    deadline = Deadline(100, clock=lambda: now[0])
+
+    class AdvancingAnalyzer(FakeAnalyzer):
+        async def analyze(self, question: str) -> QueryAnalysis:
+            result = await super().analyze(question)
+            now[0] += 0.2
+            return result
+
+    analyzer = AdvancingAnalyzer(QueryAnalysis(sub_queries=("Q?",), needs_decomposition=False))
+    graph = _graph(retriever=retriever, analyzer=analyzer, deadline=deadline)
+    with pytest.raises(DeadlineExceeded):
+        await graph.run("Q?")
+    assert analyzer.calls == ["Q?"]
+    assert retriever.calls == []

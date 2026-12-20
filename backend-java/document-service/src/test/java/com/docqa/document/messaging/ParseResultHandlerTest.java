@@ -86,6 +86,7 @@ class ParseResultHandlerTest {
     void setUp() {
         DocumentProperties properties = new DocumentProperties();
         properties.setMqIdempotencyTtl(Duration.ofDays(7));
+        properties.setMqProcessingTtl(Duration.ofMinutes(3));
         handler = new ParseResultHandler(
                 documentRepository,
                 chunkRepository,
@@ -101,9 +102,9 @@ class ParseResultHandlerTest {
                 .thenAnswer(invocation -> ((Supplier<?>) invocation.getArgument(0)).get());
         lenient().when(redisTemplate.hasKey(anyString())).thenReturn(false);
         lenient().when(redisTemplate.opsForValue()).thenReturn(valueOperations);
-        // 原子占位默认成功（首次处理），与原 hasKey=false 语义一致
-        lenient().when(valueOperations.setIfAbsent(anyString(), anyString(), any(Duration.class)))
-                .thenReturn(true);
+        // 原子占位默认成功（首次处理），占位值为 processing + 短 TTL
+        lenient().when(valueOperations.setIfAbsent(anyString(), eq(MqIdempotencyMarker.PROCESSING),
+                eq(Duration.ofMinutes(3)))).thenReturn(true);
     }
 
     @Test
@@ -120,7 +121,7 @@ class ParseResultHandlerTest {
         assertThat(chunks.getValue().get(0).indexVersion()).isEqualTo("v1");
         verify(documentRepository).markIndexed(TENANT_ID, DOCUMENT_ID, "v1", null, NOW);
         verify(documentRepository, never()).promotePendingIndexVersion(eq(TENANT_ID), any(), anyString(), any(), any());
-        verifyProcessedMarker("parse.completed");
+        verifyProcessedMarker("parse-completed");
     }
 
     @Test
@@ -203,15 +204,22 @@ class ParseResultHandlerTest {
     }
 
     @Test
-    void completedEventForASoftDeletedDocumentIsDroppedWithoutAnyWrite() throws Exception {
-        givenDocument(row(DocumentStatus.INDEXED, 0, "v1", null, NOW));
+    void completedEventForASoftDeletedDocumentQueuesCleanupForItsVersionWithoutIndexing() throws Exception {
+        givenDocument(row(DocumentStatus.INDEXED, 0, "v2", null, NOW));
 
-        handler.handleCompleted(MESSAGE_ID, bytes(completed("v1", null, chunk(0))));
+        handler.handleCompleted(MESSAGE_ID, bytes(completed("v2", null, chunk(0))));
 
         verifyNoInteractions(chunkRepository);
         verify(documentRepository, never()).markIndexed(eq(TENANT_ID), any(), anyString(), any(), any());
         verify(documentRepository, never()).promotePendingIndexVersion(eq(TENANT_ID), any(), anyString(), any(), any());
-        verifyProcessedMarker("parse.completed");
+        verify(cleanupTasks).enqueue(TENANT_ID, DOCUMENT_ID, USER_ID, "v2", "DELETE_VERSION", NOW);
+        ArgumentCaptor<VectorChangeRequestedEvent> events =
+                ArgumentCaptor.forClass(VectorChangeRequestedEvent.class);
+        verify(documentEventPublisher).publishVectorChangeRequested(events.capture());
+        assertThat(events.getValue().operation()).isEqualTo("DELETE_VERSION");
+        assertThat(events.getValue().indexVersion()).isEqualTo("v2");
+        assertThat(events.getValue().tenantId()).isEqualTo(TENANT_ID);
+        verifyProcessedMarker("parse-completed");
     }
 
     @Test
@@ -222,7 +230,7 @@ class ParseResultHandlerTest {
 
         verifyNoInteractions(chunkRepository);
         verify(documentEventPublisher, never()).publishVectorChangeRequested(any());
-        verifyProcessedMarker("parse.completed");
+        verifyProcessedMarker("parse-completed");
     }
 
     @Test
@@ -269,7 +277,7 @@ class ParseResultHandlerTest {
         verify(documentRepository, never()).incrementRetryAndMarkParsing(eq(TENANT_ID), any(), anyInt(), any());
         verify(documentRepository, never()).markFailed(eq(TENANT_ID), any(), anyString(), anyString());
         verify(documentEventPublisher, never()).publishParseRequested(any(ParseRequestedEvent.class), anyInt());
-        verifyProcessedMarker("parse.failed");
+        verifyProcessedMarker("parse-failed");
     }
 
     @Test
@@ -283,7 +291,7 @@ class ParseResultHandlerTest {
         handler.handleFailed(MESSAGE_ID, bytes(failed("v1", "DOC-VALIDATION-003", "encrypted", true)));
 
         verify(documentEventPublisher).publishParseRequested(any(ParseRequestedEvent.class), eq(4));
-        verifyProcessedMarker("parse.failed");
+        verifyProcessedMarker("parse-failed");
     }
 
     @Test
@@ -356,15 +364,15 @@ class ParseResultHandlerTest {
 
     @Test
     void aRedeliveredMessageIsSkippedBeforeAnyDatabaseRead() throws Exception {
-        // 重投时原子占位失败（返回 false）表示已处理，应在读库前跳过
-        when(valueOperations.setIfAbsent(eq("mq:idem:parse.completed:" + MESSAGE_ID),
-                eq("1"), eq(Duration.ofDays(7)))).thenReturn(false);
+        // 重投时原子占位失败（返回 false）表示已处理/处理中，应在读库前跳过
+        when(valueOperations.setIfAbsent(eq("mq:idem:parse-completed:" + MESSAGE_ID),
+                eq(MqIdempotencyMarker.PROCESSING), eq(Duration.ofMinutes(3)))).thenReturn(false);
 
         handler.handleCompleted(MESSAGE_ID, bytes(completed("v1", null, chunk(0))));
 
         // 原子占位被调用（判定为重复），但没有任何业务读库
-        verify(valueOperations).setIfAbsent(eq("mq:idem:parse.completed:" + MESSAGE_ID),
-                eq("1"), eq(Duration.ofDays(7)));
+        verify(valueOperations).setIfAbsent(eq("mq:idem:parse-completed:" + MESSAGE_ID),
+                eq(MqIdempotencyMarker.PROCESSING), eq(Duration.ofMinutes(3)));
         verifyNoInteractions(documentRepository, chunkRepository, documentEventPublisher);
     }
 
@@ -373,7 +381,7 @@ class ParseResultHandlerTest {
         handler.handleCompleted(MESSAGE_ID, "{ this is not json".getBytes(StandardCharsets.UTF_8));
 
         verifyNoInteractions(documentRepository, chunkRepository);
-        verifyProcessedMarker("parse.completed");
+        verifyProcessedMarker("parse-completed");
     }
 
     @Test
@@ -384,7 +392,7 @@ class ParseResultHandlerTest {
         handler.handleCompleted(MESSAGE_ID, bytes(event));
 
         verifyNoInteractions(documentRepository, chunkRepository);
-        verifyProcessedMarker("parse.completed");
+        verifyProcessedMarker("parse-completed");
     }
 
 
@@ -397,7 +405,7 @@ class ParseResultHandlerTest {
 
     private void verifyProcessedMarker(String topic) {
         verify(valueOperations).set(
-                eq("mq:idem:" + topic + ":" + MESSAGE_ID), eq("1"), eq(Duration.ofDays(7)));
+                eq("mq:idem:" + topic + ":" + MESSAGE_ID), eq(MqIdempotencyMarker.DONE), eq(Duration.ofDays(7)));
     }
 
     private byte[] bytes(Object event) throws Exception {

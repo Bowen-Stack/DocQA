@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import CitationList from '../components/CitationList.vue';
+import ContentWarningBar from '../components/ContentWarningBar.vue';
 import GovernanceBadge from '../components/GovernanceBadge.vue';
 import AppAlert from '../components/ui/AppAlert.vue';
 import BaseButton from '../components/ui/BaseButton.vue';
@@ -27,6 +28,17 @@ let lastNoticedKey: string | null = null;
 function scrollIntoView(element: Element | null | undefined): void {
   const behavior = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
   element?.scrollIntoView({ block: 'nearest', behavior });
+}
+
+/** 告警条里的引用序号点击后定位到当前消息引用区里的对应片段。 */
+function locateCitation(rowKey: string, citationIndex: number): void {
+  const anchorId = `${rowKey}-citation-${citationIndex}`;
+  const target =
+    document.getElementById(anchorId) ?? messagesRef.value?.querySelector(`[id="${anchorId}"]`) ?? null;
+  scrollIntoView(target);
+  if (target instanceof HTMLElement) {
+    target.focus();
+  }
 }
 
 // 新行落在列表尾部才滚动（提问落地 / 流式 meta）；「加载更早的消息」是头部 prepend，尾行键不变，不打断阅读。
@@ -209,6 +221,11 @@ onBeforeUnmount(() => {
                 aria-hidden="true"
               />
             </p>
+            <ContentWarningBar
+              v-if="row.role === 'assistant' && (row.governance?.contentWarnings?.length ?? 0) > 0"
+              :warnings="row.governance?.contentWarnings ?? []"
+              @locate="(index) => locateCitation(row.key, index)"
+            />
             <!-- 中断行是失败态，不是历史消息：danger chip + 行内重试，复用保留的幂等键。 -->
             <div
               v-if="row.failed"
@@ -234,6 +251,8 @@ onBeforeUnmount(() => {
               v-if="row.governance !== null"
               :citations="row.governance.citations"
               :known-file-names="conversations.fileNames"
+              :warnings="row.governance.contentWarnings ?? []"
+              :id-prefix="row.key"
             />
           </li>
         </ol>

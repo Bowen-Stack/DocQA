@@ -53,7 +53,7 @@ public class InMemoryRefreshTokenRepository implements RefreshTokenRepository {
 
     @Override
     public int revokeFamily(UUID tenantId, UUID familyId, Instant now) {
-        return revokeActive(row -> row.familyId().equals(familyId)
+        return revokeNonRevoked(row -> row.familyId().equals(familyId)
                 && tenantId.equals(tenantById.get(row.id())));
     }
 
@@ -90,6 +90,17 @@ public class InMemoryRefreshTokenRepository implements RefreshTokenRepository {
         List<UUID> targets = new ArrayList<>();
         for (RefreshTokenRow row : rows.values()) {
             if (row.status() == RefreshTokenStatus.ACTIVE && selector.test(row)) {
+                targets.add(row.id());
+            }
+        }
+        targets.forEach(id -> rows.put(id, copyWithStatus(rows.get(id), RefreshTokenStatus.REVOKED)));
+        return targets.size();
+    }
+
+    private int revokeNonRevoked(Predicate<RefreshTokenRow> selector) {
+        List<UUID> targets = new ArrayList<>();
+        for (RefreshTokenRow row : rows.values()) {
+            if (row.status() != RefreshTokenStatus.REVOKED && selector.test(row)) {
                 targets.add(row.id());
             }
         }

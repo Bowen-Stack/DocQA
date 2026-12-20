@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -23,6 +24,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -67,16 +69,19 @@ class DocumentReconciliationJobTest {
     }
 
     @Test
-    void publishFailureDoesNotConsumeRetryCount() {
+    void advancesRetryStateBeforePublishingSoFastFailuresAreNotDropped() {
         when(documentRepository.findStaleParsing(any(Instant.class), eq(50)))
                 .thenReturn(List.of(tenantDocument(document(0))));
+        when(documentRepository.incrementRetryAndMarkParsing(TENANT_ID, DOCUMENT_ID, 0, NOW)).thenReturn(1);
         doThrow(new IllegalStateException("mq down"))
                 .when(documentEventPublisher)
                 .publishParseRequested(any(ParseRequestedEvent.class));
 
         job.reconcileStaleParsing();
 
-        verify(documentRepository, never()).incrementRetryAndMarkParsing(eq(TENANT_ID), any(), anyInt(), any());
+        var order = inOrder(documentRepository, documentEventPublisher);
+        order.verify(documentRepository).incrementRetryAndMarkParsing(TENANT_ID, DOCUMENT_ID, 0, NOW);
+        order.verify(documentEventPublisher).publishParseRequested(any(ParseRequestedEvent.class));
     }
 
     @Test
@@ -175,6 +180,23 @@ class DocumentReconciliationJobTest {
 
         // 先落 outbox 再发消息，发布失败不会让旧版本向量永久残留。
         verify(cleanupTasks).enqueue(TENANT_ID, DOCUMENT_ID, USER_ID, "v2", "DELETE_VERSION", NOW);
+    }
+
+    @Test
+    void timedOutRebuildStillQueuesCleanupWhenTheDocumentWasDeletedConcurrently() {
+        when(documentRepository.findStaleReindex(any(Instant.class), eq(50)))
+                .thenReturn(List.of(tenantDocument(rebuilding())));
+        when(documentRepository.abortReindex(eq(TENANT_ID), eq(DOCUMENT_ID), eq("v2"), any(), any()))
+                .thenReturn(0);
+        when(documentRepository.findById(TENANT_ID, DOCUMENT_ID))
+                .thenReturn(Optional.of(withDeletedAt(rebuilding())));
+
+        job.abortStaleReindex();
+
+        verify(cleanupTasks).enqueue(TENANT_ID, DOCUMENT_ID, USER_ID, "v2", "DELETE_VERSION", NOW);
+        verify(documentEventPublisher).publishVectorChangeRequested(any(VectorChangeRequestedEvent.class));
+        verify(redis.opsForValue()).set(
+                "doc:" + DOCUMENT_ID + ":deleted_version:v2", "1", Duration.ofHours(1));
     }
 
     @Test
@@ -284,6 +306,32 @@ class DocumentReconciliationJobTest {
 
     private static DocumentRow deleted() {
         return row(DocumentStatus.INDEXED, 0, "v1", null, NOW.minus(Duration.ofMinutes(30)));
+    }
+
+    private static DocumentRow withDeletedAt(DocumentRow source) {
+        return new DocumentRow(
+                source.id(),
+                source.userId(),
+                source.fileName(),
+                source.title(),
+                source.contentType(),
+                source.sizeBytes(),
+                source.md5(),
+                source.objectKey(),
+                source.status(),
+                source.retryCount(),
+                source.maxRetry(),
+                source.errorCode(),
+                source.errorMessage(),
+                source.indexVersion(),
+                source.pendingIndexVersion(),
+                source.vectorRows(),
+                source.vectorConfirmedAt(),
+                source.parsingStartedAt(),
+                source.indexedAt(),
+                NOW,
+                source.createdAt(),
+                source.updatedAt());
     }
 
     private static DocumentRow row(DocumentStatus status, int retryCount, String indexVersion,

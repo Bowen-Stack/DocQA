@@ -29,6 +29,18 @@ export interface LoginRequest {
 export interface RegisterRequest {
   username: string;
   password: string;
+  /** 仅 invite 注册模式需要；open 模式忽略，closed 模式不接受注册。 */
+  inviteCode?: string;
+}
+
+/** 契约 `RegistrationMode`：当前部署的注册模式。 */
+export type RegistrationMode = 'closed' | 'invite' | 'open';
+
+export const REGISTRATION_MODES: readonly RegistrationMode[] = ['closed', 'invite', 'open'];
+
+/** 契约 `RegistrationModeData`：公开的注册模式视图，不含任何内部配置。 */
+export interface RegistrationModeData {
+  mode: RegistrationMode;
 }
 
 export interface LoginData {
@@ -59,6 +71,9 @@ export const LOGIN_USERNAME_MAX_LENGTH = 100;
 export const REGISTER_USERNAME_MIN_LENGTH = 3;
 export const REGISTER_USERNAME_MAX_LENGTH = 32;
 export const REGISTER_USERNAME_PATTERN = /^[A-Za-z0-9_.-]{3,32}$/;
+
+/** 契约 `RegisterRequest.inviteCode` 与 `InviteCodeCreatedData.code` 的 maxLength。 */
+export const INVITE_CODE_MAX_LENGTH = 64;
 
 export const PASSWORD_MIN_LENGTH = 10;
 export const PASSWORD_MAX_LENGTH = 72;

@@ -21,6 +21,7 @@ import com.docqa.agentgateway.domain.AgentExecution;
 import com.docqa.agentgateway.dto.AskData;
 import com.docqa.agentgateway.dto.AskRequest;
 import com.docqa.agentgateway.dto.AuthorizedDocument;
+import com.docqa.agentgateway.dto.ContentWarningData;
 import com.docqa.agentgateway.dto.PythonAskRequest;
 import com.docqa.agentgateway.dto.PythonAskResponse;
 import com.docqa.agentgateway.repository.AgentExecutionRepository;
@@ -216,6 +217,31 @@ class AskServiceStreamTest {
     }
 
     @Test
+    void streamDonePayloadCarriesValidatedContentWarnings() throws Exception {
+        stubFreshStream();
+        when(pythonAgentClient.openStream(any(), anyString())).thenReturn(Flux.just(
+                event("delta", "{\"text\":\"片段\"}"),
+                event("done", "{\"anything\":true}")));
+        when(pythonAgentClient.parseStreamPayload(anyString())).thenReturn(response());
+        when(budgetStore.snapshot(anyString())).thenReturn(Optional.of(budget()));
+        ContentWarningData warning =
+                new ContentWarningData("STRONG", List.of(1), List.of("fixed_output"), "提示");
+        when(responseValidator.validate(any(), anyString(), any(), any(), anyList(), any()))
+                .thenReturn(new ValidatedAnswer(
+                        List.of(new com.docqa.agentgateway.dto.Citation(DOCUMENT_ID, 0, 0.9, "片段")),
+                        List.of(), "OK", false, List.of(warning)));
+
+        SseEmitter emitter = askStream();
+        CapturingHandler handler = attach(emitter);
+
+        assertThat(handler.completed).isTrue();
+        assertThat(handler.joinedSends())
+                .contains("event:done")
+                .contains("\"contentWarnings\":[{\"level\":\"STRONG\"")
+                .contains("\"citationIndexes\":[1]");
+    }
+
+    @Test
     void replayEmitsImmediateStreamWithoutCallingPython() throws Exception {
         AskData original = new com.docqa.agentgateway.dto.AskData(
                 CONVERSATION_ID, MESSAGE_ID, "答案", List.of(), 0.9, "OK",
@@ -290,6 +316,7 @@ class AskServiceStreamTest {
                 eq("AGT-UPSTREAM-001"), any());
         verify(conversationLock).unlock(eq(CONVERSATION_ID), anyString());
         verify(agentStateStore).clear(anyString());
+        verify(quotaGuard).refund(USER_ID);
     }
 
     @Test
@@ -316,6 +343,20 @@ class AskServiceStreamTest {
                 eq("AGT-UPSTREAM-001"), any());
         verify(conversationLock).unlock(eq(CONVERSATION_ID), anyString());
         verify(idempotencyStore, never()).complete(any(), any(), any(), anyString(), any(), any());
+        verify(quotaGuard).refund(USER_ID);
+    }
+
+    @Test
+    void failureAfterDeltaDoesNotRefundQuota() throws Exception {
+        stubFreshStream();
+        when(pythonAgentClient.openStream(any(), anyString())).thenReturn(Flux.just(
+                event("delta", "{\"text\":\"片段\"}"),
+                event("error", "{\"code\":\"AGT-UPSTREAM-001\",\"detail\":\"boom\"}")));
+
+        SseEmitter emitter = askStream();
+        attach(emitter);
+
+        verify(quotaGuard, never()).refund(any());
     }
 
     @Test
@@ -363,6 +404,7 @@ class AskServiceStreamTest {
                 eq("AGT-UPSTREAM-002"), any());
         verify(conversationLock).unlock(eq(CONVERSATION_ID), anyString());
         verify(agentStateStore).clear(anyString());
+        verify(quotaGuard, never()).refund(any());
     }
 
     @Test

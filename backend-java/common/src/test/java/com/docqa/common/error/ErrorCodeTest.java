@@ -14,8 +14,8 @@ class ErrorCodeTest {
 
     @Test
     void registersExpectedCodes() {
-        assertThat(ErrorCode.values()).hasSize(32);
-        assertThat(Arrays.stream(ErrorCode.values()).map(ErrorCode::code).distinct()).hasSize(32);
+        assertThat(ErrorCode.values()).hasSize(34);
+        assertThat(Arrays.stream(ErrorCode.values()).map(ErrorCode::code).distinct()).hasSize(34);
     }
 
     @Test
@@ -25,8 +25,8 @@ class ErrorCodeTest {
                         errorCode -> errorCode.code().substring(0, errorCode.code().indexOf('-')),
                         Collectors.counting()));
         assertThat(countsByDomain).containsExactlyInAnyOrderEntriesOf(Map.of(
-                "COM", 6L,
-                "USR", 9L,
+                "COM", 7L,
+                "USR", 10L,
                 "DOC", 6L,
                 "AGT", 11L));
     }
@@ -57,6 +57,7 @@ class ErrorCodeTest {
     void mapsFrameworkRejectionCodesToContractStatuses() {
         assertThat(ErrorCode.COM_METHOD_NOT_ALLOWED_001.status().value()).isEqualTo(405);
         assertThat(ErrorCode.COM_UNSUPPORTED_MEDIA_001.status().value()).isEqualTo(415);
+        assertThat(ErrorCode.COM_CORS_001.status().value()).isEqualTo(403);
     }
 
     @Test
@@ -68,6 +69,7 @@ class ErrorCodeTest {
         assertThat(ErrorCode.USR_REFRESH_001.status().value()).isEqualTo(401);
         assertThat(ErrorCode.USR_VALIDATION_001.status().value()).isEqualTo(422);
         assertThat(ErrorCode.USR_IDEMPOTENCY_001.status().value()).isEqualTo(409);
+        assertThat(ErrorCode.USR_INVITE_001.status().value()).isEqualTo(400);
     }
 
     @Test

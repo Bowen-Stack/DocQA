@@ -87,3 +87,93 @@ def test_generation_and_rerank_providers_do_not_move_the_vector_space() -> None:
         experiment_token_budget=200_000,
     )
     assert rerank_only.pg_table == OFFLINE_VECTOR_TABLE
+
+
+class _Cursor:
+    def __init__(self, rows: list[tuple[object, ...]]) -> None:
+        self._rows = rows
+        self.sql = ""
+        self.params: tuple[object, ...] = ()
+
+    async def execute(self, sql: str, params: tuple[object, ...] | None = None) -> None:
+        self.sql = sql
+        self.params = tuple(params or ())
+
+    async def fetchall(self) -> list[tuple[object, ...]]:
+        return self._rows
+
+    async def __aenter__(self) -> _Cursor:
+        return self
+
+    async def __aexit__(self, *args: object) -> bool:
+        return False
+
+
+class _FakeConnections:
+    def __init__(self, rows: list[tuple[object, ...]]) -> None:
+        self.cursor = _Cursor(rows)
+
+    def connection(self):
+        cursor = self.cursor
+
+        class _Ctx:
+            async def __aenter__(self) -> _FakeConnections:
+                return self
+
+            async def __aexit__(self, *args: object) -> bool:
+                return False
+
+            def cursor(self) -> _Cursor:
+                return cursor
+
+        return _Ctx()
+
+
+async def test_verify_embedding_space_rejects_recorded_model_mismatch() -> None:
+    from docqa_ai.rag.repository import EmbeddingSpaceMismatch, verify_embedding_space
+
+    connections = _FakeConnections([("other-embedding-model",)])
+    with pytest.raises(EmbeddingSpaceMismatch) as raised:
+        await verify_embedding_space(connections, "document_chunk_vectors", "current-model")  # type: ignore[arg-type]
+    message = str(raised.value)
+    assert "other-embedding-model" in message
+    assert "current-model" in message
+    assert "rebuild the index" in message
+    assert connections.cursor.sql.lstrip().upper().startswith("SELECT")
+    assert connections.cursor.params == ("current-model",)
+
+
+async def test_verify_embedding_space_accepts_matching_or_empty_table() -> None:
+    from docqa_ai.rag.repository import verify_embedding_space
+
+    connections = _FakeConnections([])
+    assert await verify_embedding_space(connections, "document_chunk_vectors", "current-model") == ()  # type: ignore[arg-type]
+
+
+def test_public_model_endpoints_reject_plain_http() -> None:
+    with pytest.raises(ValidationError, match="plain HTTP"):
+        make_settings(
+            llm_provider="openai",
+            llm_base_url="http://llm.example.com/v1",
+            llm_api_key="k",
+            experiment_budget=10,
+            experiment_token_budget=1000,
+        )
+    with pytest.raises(ValidationError, match="plain HTTP"):
+        make_settings(
+            embedding_provider="openai",
+            embedding_base_url="http://embedding.example.com/v1",
+            embedding_api_key="k",
+            pg_table=REAL_MODEL_TABLE,
+            experiment_budget=10,
+            experiment_token_budget=1000,
+        )
+    # loopback / private addresses may still use plain HTTP
+    settings = make_settings(
+        llm_provider="openai",
+        llm_base_url="http://127.0.0.1:11434/v1",
+        llm_api_key="k",
+        experiment_budget=10,
+        experiment_token_budget=1000,
+    )
+    assert settings.llm_base_url == "http://127.0.0.1:11434/v1"

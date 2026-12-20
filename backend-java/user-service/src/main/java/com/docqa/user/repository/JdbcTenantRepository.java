@@ -22,6 +22,8 @@ public class JdbcTenantRepository implements TenantRepository {
 
     private static final String FIND_BY_SLUG = "SELECT id, slug, status FROM tenant WHERE slug = ?";
 
+    private static final String FIND_BY_ID = "SELECT id, slug, status FROM tenant WHERE id = ?";
+
     private static final String INSERT_TENANT = """
             INSERT IGNORE INTO tenant (id, slug, name, tier, isolation, status, owner_user_id)
             VALUES (?, ?, ?, ?, ?, 'ACTIVE', NULL)
@@ -41,6 +43,11 @@ public class JdbcTenantRepository implements TenantRepository {
     @Override
     public Optional<TenantRecord> findBySlug(String slug) {
         return jdbcTemplate.query(FIND_BY_SLUG, ROW_MAPPER, slug).stream().findFirst();
+    }
+
+    @Override
+    public Optional<TenantRecord> findById(UUID id) {
+        return jdbcTemplate.query(FIND_BY_ID, ROW_MAPPER, id.toString()).stream().findFirst();
     }
 
     @Override

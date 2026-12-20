@@ -31,6 +31,8 @@ import org.springframework.stereotype.Service;
 public class ParseResultHandler {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(ParseResultHandler.class);
+    public static final String COMPLETED_TOPIC = "parse-completed";
+    public static final String FAILED_TOPIC = "parse-failed";
     private static final String ERROR_CODE_PATTERN = "^[A-Z]{2,4}-[A-Z_]+-[0-9]{3}$";
     private static final String REBUILD_FAILED_MESSAGE = "重建索引失败，已保留原索引版本，可稍后再次发起重建。";
 
@@ -66,7 +68,12 @@ public class ParseResultHandler {
     }
 
     public void handleCompleted(String messageId, byte[] body) {
-        if (idempotencyMarker.alreadyProcessed("parse.completed", messageId)) {
+        handleCompleted(COMPLETED_TOPIC, messageId, body);
+    }
+
+    /** topic 由消费端传入实际消息主题，保证占位、释放与完成标记使用同一个去重键。 */
+    public void handleCompleted(String topic, String messageId, byte[] body) {
+        if (idempotencyMarker.alreadyProcessed(topic, messageId)) {
             return;
         }
         ParseCompletedEvent event;
@@ -74,14 +81,18 @@ public class ParseResultHandler {
             event = objectMapper.readValue(body, ParseCompletedEvent.class);
         } catch (IOException ex) {
             LOGGER.error("Invalid parse.completed payload: messageId={}", messageId, ex);
-            idempotencyMarker.markProcessed("parse.completed", messageId);
+            idempotencyMarker.markProcessed(topic, messageId);
             return;
         }
-        TraceScope.run(event.traceId(), () -> handleCompletedEvent(messageId, event));
+        TraceScope.run(event.traceId(), () -> handleCompletedEvent(topic, messageId, event));
     }
 
     public void handleFailed(String messageId, byte[] body) {
-        if (idempotencyMarker.alreadyProcessed("parse.failed", messageId)) {
+        handleFailed(FAILED_TOPIC, messageId, body);
+    }
+
+    public void handleFailed(String topic, String messageId, byte[] body) {
+        if (idempotencyMarker.alreadyProcessed(topic, messageId)) {
             return;
         }
         ParseFailedEvent event;
@@ -89,32 +100,52 @@ public class ParseResultHandler {
             event = objectMapper.readValue(body, ParseFailedEvent.class);
         } catch (IOException ex) {
             LOGGER.error("Invalid parse.failed payload: messageId={}", messageId, ex);
-            idempotencyMarker.markProcessed("parse.failed", messageId);
+            idempotencyMarker.markProcessed(topic, messageId);
             return;
         }
-        TraceScope.run(event.traceId(), () -> handleFailedEvent(messageId, event));
+        TraceScope.run(event.traceId(), () -> handleFailedEvent(topic, messageId, event));
     }
 
-    private void handleCompletedEvent(String messageId, ParseCompletedEvent event) {
+    private void handleCompletedEvent(String topic, String messageId, ParseCompletedEvent event) {
         if (event.documentId() == null || event.indexVersion() == null) {
             LOGGER.error("parse.completed is missing documentId or indexVersion: messageId={}", messageId);
-            idempotencyMarker.markProcessed("parse.completed", messageId);
+            idempotencyMarker.markProcessed(topic, messageId);
             return;
         }
         Optional<TenantDocument> found = documentRepository.findTenantDocumentById(event.documentId());
         if (found.isEmpty()) {
             LOGGER.warn("parse.completed for unknown document: documentId={}", event.documentId());
-            idempotencyMarker.markProcessed("parse.completed", messageId);
+            idempotencyMarker.markProcessed(topic, messageId);
             return;
         }
         UUID tenantId = found.get().tenantId();
         DocumentRow document = found.get().document();
         if (document.deleted()) {
             LOGGER.warn(
-                    "Dropping parse.completed for a deleted document: documentId={}, eventVersion={}",
+                    "Dropping parse.completed for a deleted document but queueing cleanup for its version:"
+                            + " documentId={}, eventVersion={}",
                     document.id(),
                     event.indexVersion());
-            idempotencyMarker.markProcessed("parse.completed", messageId);
+            // 解析进程可能在删除之后才写入该版本向量，必须按消息里的版本补发删除任务。
+            Instant now = clock.instant();
+            transactionRunner.execute(() -> {
+                cleanupTasks.enqueue(
+                        tenantId,
+                        document.id(),
+                        document.userId(),
+                        event.indexVersion(),
+                        VectorChangeOperation.DELETE_VERSION.name(),
+                        now);
+                return Boolean.TRUE;
+            });
+            publishVectorChangeQuietly(VectorChangeRequestedEvent.deleteVersion(
+                    TraceIdContext.currentOrCreate(),
+                    document.id(),
+                    document.userId(),
+                    tenantId,
+                    event.indexVersion(),
+                    now));
+            idempotencyMarker.markProcessed(topic, messageId);
             return;
         }
         boolean promotesRebuild = event.indexVersion().equals(document.pendingIndexVersion());
@@ -127,7 +158,7 @@ public class ParseResultHandler {
                     document.indexVersion(),
                     document.pendingIndexVersion(),
                     event.indexVersion());
-            idempotencyMarker.markProcessed("parse.completed", messageId);
+            idempotencyMarker.markProcessed(topic, messageId);
             return;
         }
 
@@ -137,14 +168,14 @@ public class ParseResultHandler {
         } catch (IllegalArgumentException ex) {
             LOGGER.error("Invalid parse.completed chunks: documentId={}", document.id(), ex);
             finishWithoutIndex(tenantId, document, event.indexVersion(), "DOC-VALIDATION-004", "解析结果不完整，请重新上传。");
-            idempotencyMarker.markProcessed("parse.completed", messageId);
+            idempotencyMarker.markProcessed(topic, messageId);
             return;
         }
 
         Instant now = clock.instant();
         IndexedOutcome outcome = transactionRunner.execute(
                 () -> applyIndexed(tenantId, document.id(), event.indexVersion(), event.vectorRows(), chunks, now));
-        idempotencyMarker.markProcessed("parse.completed", messageId);
+        idempotencyMarker.markProcessed(topic, messageId);
         if (!outcome.applied()) {
             LOGGER.warn(
                     "parse.completed was not applied due to a concurrent state change: documentId={}",
@@ -220,23 +251,23 @@ public class ParseResultHandler {
         return new IndexedOutcome(true, null);
     }
 
-    private void handleFailedEvent(String messageId, ParseFailedEvent event) {
+    private void handleFailedEvent(String topic, String messageId, ParseFailedEvent event) {
         if (event.documentId() == null || event.indexVersion() == null) {
             LOGGER.error("parse.failed is missing documentId or indexVersion: messageId={}", messageId);
-            idempotencyMarker.markProcessed("parse.failed", messageId);
+            idempotencyMarker.markProcessed(topic, messageId);
             return;
         }
         Optional<TenantDocument> found = documentRepository.findTenantDocumentById(event.documentId());
         if (found.isEmpty()) {
             LOGGER.warn("parse.failed for unknown document: documentId={}", event.documentId());
-            idempotencyMarker.markProcessed("parse.failed", messageId);
+            idempotencyMarker.markProcessed(topic, messageId);
             return;
         }
         UUID tenantId = found.get().tenantId();
         DocumentRow document = found.get().document();
         if (document.deleted()) {
             LOGGER.warn("Dropping parse.failed for a deleted document: documentId={}", document.id());
-            idempotencyMarker.markProcessed("parse.failed", messageId);
+            idempotencyMarker.markProcessed(topic, messageId);
             return;
         }
         if (event.retryCount() != document.retryCount()) {
@@ -247,7 +278,7 @@ public class ParseResultHandler {
                     document.id(),
                     event.retryCount(),
                     document.retryCount());
-            idempotencyMarker.markProcessed("parse.failed", messageId);
+            idempotencyMarker.markProcessed(topic, messageId);
             return;
         }
         String errorCode = validErrorCode(event.errorCode()) ? event.errorCode() : "COM-INTERNAL-001";
@@ -263,13 +294,13 @@ public class ParseResultHandler {
             // 重建失败不可重试（旧索引仍可用），因此 retryable 恒为 false。
             metrics.documentParseFailure(errorCode, false);
             metrics.documentParse(parseDuration(document, clock.instant()), "FAILED");
-            idempotencyMarker.markProcessed("parse.failed", messageId);
+            idempotencyMarker.markProcessed(topic, messageId);
             return;
         }
         if (document.status() == DocumentStatus.INDEXED
                 || document.status() == DocumentStatus.DEAD
                 || !document.indexVersion().equals(event.indexVersion())) {
-            idempotencyMarker.markProcessed("parse.failed", messageId);
+            idempotencyMarker.markProcessed(topic, messageId);
             return;
         }
 
@@ -280,7 +311,7 @@ public class ParseResultHandler {
         if (!event.retryable()) {
             transactionRunner.execute(() -> documentRepository.markFailedIfRetryCount(
                     tenantId, document.id(), errorCode, errorMessage, event.retryCount()));
-            idempotencyMarker.markProcessed("parse.failed", messageId);
+            idempotencyMarker.markProcessed(topic, messageId);
             return;
         }
 
@@ -332,7 +363,7 @@ public class ParseResultHandler {
                 }
             }
         }
-        idempotencyMarker.markProcessed("parse.failed", messageId);
+        idempotencyMarker.markProcessed(topic, messageId);
     }
 
     private void finishWithoutIndex(

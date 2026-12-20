@@ -75,4 +75,24 @@ public class TenantResolver {
         }
         return id;
     }
+
+    /**
+     * 邀请码注册的租户准入判定：邀请码自带 tenantId，但该租户仍须处于允许登录/注册的状态，
+     * 且 slug 在运维显式开放的注册白名单内。调用方对 false 统一按「邀请码无效」回应，
+     * 不暴露租户是否存在或状态如何。
+     */
+    public boolean isRegistrationAllowed(UUID tenantId) {
+        if (tenantId == null) {
+            return false;
+        }
+        if (TenantContext.DEFAULT_TENANT_ID.equals(tenantId)) {
+            return authProperties.getRegistrationAllowedSlugs().contains(DEFAULT_SLUG);
+        }
+        TenantRecord record = tenantRepository.findById(tenantId).orElse(null);
+        if (record == null || !LOGIN_ALLOWED_STATUSES.contains(record.status())) {
+            return false;
+        }
+        return authProperties.getRegistrationAllowedSlugs()
+                .contains(record.slug().trim().toLowerCase(Locale.ROOT));
+    }
 }

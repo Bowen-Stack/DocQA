@@ -17,8 +17,13 @@ public class DocumentProperties {
     @NotNull
     private Duration idempotencyTtl = Duration.ofHours(24);
 
+    /** 处理成功后的「已完成」去重标记有效期。 */
     @NotNull
     private Duration mqIdempotencyTtl = Duration.ofDays(7);
+
+    /** 「处理中」占位的短有效期：进程崩溃后几分钟内自动过期，重投才能再次处理。 */
+    @NotNull
+    private Duration mqProcessingTtl = Duration.ofMinutes(3);
 
     @Min(1000)
     private long reconcileIntervalMs = 300_000;
@@ -37,6 +42,10 @@ public class DocumentProperties {
 
     @NotBlank
     private String indexVersion = "v1";
+
+    /** 对象存储原始文件清理失败后的重试间隔下限；任务持续重试直到删除成功。 */
+    @NotNull
+    private Duration objectCleanupRetryBackoff = Duration.ofSeconds(5);
 
     public Duration getSessionTtl() {
         return sessionTtl;
@@ -60,6 +69,14 @@ public class DocumentProperties {
 
     public void setMqIdempotencyTtl(Duration mqIdempotencyTtl) {
         this.mqIdempotencyTtl = mqIdempotencyTtl;
+    }
+
+    public Duration getMqProcessingTtl() {
+        return mqProcessingTtl;
+    }
+
+    public void setMqProcessingTtl(Duration mqProcessingTtl) {
+        this.mqProcessingTtl = mqProcessingTtl;
     }
 
     public long getReconcileIntervalMs() {
@@ -108,5 +125,13 @@ public class DocumentProperties {
 
     public void setIndexVersion(String indexVersion) {
         this.indexVersion = indexVersion;
+    }
+
+    public Duration getObjectCleanupRetryBackoff() {
+        return objectCleanupRetryBackoff;
+    }
+
+    public void setObjectCleanupRetryBackoff(Duration objectCleanupRetryBackoff) {
+        this.objectCleanupRetryBackoff = objectCleanupRetryBackoff;
     }
 }

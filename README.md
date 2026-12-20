@@ -37,7 +37,7 @@
 | 引用溯源与拒答 | 8/8 无答案题拒答、0 误拒答、citation_support_rate 0.9787 | 56 题人工核验集真实模型 run（2026-12-14，DashScope，仓库记录） |
 | 检索质量（同集） | R@1 0.8229、R@5 0.9792、MRR 0.9340、nDCG@5 0.9352 | 56 题 v2.1，`runs/20261214T120426Z-55e6b86/` |
 
-图臂切换：`DOCQA_AI_AGENT_GRAPH=baseline|agentic|langchain`（默认 `baseline`）。`agentic` 含 `interrupt()` 人工复核与 PG checkpointer；`agentic` 与 `langchain` 两臂需真实 LLM provider（`DOCQA_AI_LLM_PROVIDER=openai` 并配齐 base_url / api_key / model），缺配置启动即拒绝、不静默降级。三臂同集对照协议见 [rag-three-arm-protocol.md](docs/02-design/rag-three-arm-protocol.md)。
+图臂切换：`DOCQA_AI_AGENT_GRAPH_MODE=baseline|agentic|langchain`（默认 `baseline`；兼容旧变量名 `DOCQA_AI_AGENT_GRAPH`，两者同时设置时以 `DOCQA_AI_AGENT_GRAPH_MODE` 为准）。`agentic` 是六节点 Agentic RAG 闭环，生产默认策略为证据不足时直接作答（`on_insufficient=answer`），人工复核 `interrupt()` 仅在显式启用 review 策略时使用；PG checkpointer 由 `DOCQA_AI_CHECKPOINT_ENABLED` 单独开启。`agentic` 与 `langchain` 两臂需真实 LLM provider（`DOCQA_AI_LLM_PROVIDER=openai` 并配齐 base_url / api_key / model），缺配置启动即拒绝、不静默降级；模型连接优先使用管理页按租户配置的生效连接，未配置时回退到环境变量。三臂同集对照协议见 [rag-three-arm-protocol.md](docs/02-design/rag-three-arm-protocol.md)。
 
 ## 评测口径
 
@@ -128,8 +128,13 @@ docker compose -f ops/docker-compose.infra.yml -f ops/docker-compose.app.yml up 
 > ⚠️ **Windows 开发机注意**：解析 / 向量 worker 依赖 librocketmq 的 Linux C 绑定，无法在 Windows 宿主机运行。
 > 请使用 `-Containers` 模式（worker 容器化）跑通「上传 → 解析 → 向量 → 检索」全链路；否则文档向量不写入，检索命中恒为 0。
 
-首次登录：全新库默认无账号（安全默认）。种子演示账号或自助注册二选一，
-开关与 BCrypt 摘要要求见 [getting-started](docs/00-infra/getting-started.md)。
+**获取账号**：全新库默认无账号（安全默认），按部署形态三选一，详见 [getting-started](docs/00-infra/getting-started.md)：
+
+- **邀请码注册（面向公网推荐）**：设 `DOCQA_REGISTRATION_MODE=invite`。管理员登录后在管理页「邀请码」（`/admin/invite-codes`）生成一次性明文邀请码（选择角色、使用次数与有效期），用户在登录页填写邀请码完成注册；服务端只存摘要，明文仅生成时显示一次，生成、吊销与成功使用均记入审计。
+- **开放注册（仅本地演示建议）**：设 `DOCQA_REGISTRATION_MODE=open`，或沿用旧开关 `DOCQA_SELF_REGISTRATION_ENABLED=true`（未显式配置新模式时行为与旧开关完全一致：true=open、false=closed）。
+- **种子演示账号**：打开 `DOCQA_DEMO_USER_ENABLED=true`（需要管理面再加 `DOCQA_DEMO_ADMIN=true`），BCrypt 摘要要求见上。
+
+注册模式公开只读接口为 `GET /api/v1/auth/registration-mode`，登录页据此决定是否显示注册入口以及是否需要邀请码。
 管理页「模型」可在界面换模型（凭据 AES-256-GCM 密文落库、不回显、无需重启）。
 
 ## 核心能力
@@ -140,7 +145,7 @@ docker compose -f ops/docker-compose.infra.yml -f ops/docker-compose.app.yml up 
 | Agent 工具链 | LangGraph plan/tool 循环 + Postgres checkpoint 断点续跑；json / native tool_calls 双通道；高风险工具 interrupt 人在回路审批；MCP（HTTP/stdio）与内置工具统一治理 |
 | 治理 | 每用户配额与工具限流（fail-closed）、预算账本、Kill Switch、PII 掩码前置、提示注入围栏 |
 | 租户隔离 | JWT 租户声明 + 业务表强过滤 + pgvector 谓词纵深防御；跨租户 404 |
-| 认证与 RBAC | JWT + refresh 轮换、USER / ADMIN、注册白名单与限流 |
+| 认证与 RBAC | JWT + refresh 轮换、USER / ADMIN、邀请码／开放／关闭三种注册模式、注册白名单与限流 |
 | 文档管理 | 分片上传、MD5 秒传、标签、软删除、失败重试、重建索引 |
 | 长期记忆 | 显式指令写入（默认关）、按用户命名空间、TTL 与上限、注入为不可信参考 |
 | 可观测 | Prometheus 指标、OTel + LangFuse v3 自托管（可选 profile）、审计只追加 + 追踪外链 |

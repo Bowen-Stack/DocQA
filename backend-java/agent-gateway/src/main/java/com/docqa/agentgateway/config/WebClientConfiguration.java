@@ -5,6 +5,7 @@ import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
 import io.github.resilience4j.micrometer.tagged.TaggedCircuitBreakerMetrics;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.netty.channel.ChannelOption;
+import java.time.Duration;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -12,19 +13,37 @@ import org.springframework.http.client.reactive.ReactorClientHttpConnector;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
 import org.springframework.web.reactive.function.client.WebClient;
 import reactor.netty.http.client.HttpClient;
+import reactor.netty.resources.ConnectionProvider;
 
 @Configuration
 public class WebClientConfiguration {
 
     private static final int MAX_IN_MEMORY_BYTES = 2 * 1024 * 1024;
 
+    /**
+     * 数据面可能被重启/重建并更换连接；连接池必须短时间淘汰空闲连接并开启 TCP keepalive，
+     * 否则池中残留的失效连接会让后续请求继续失败（DQ-N4）。
+     */
+    @Bean(destroyMethod = "dispose")
+    public ConnectionProvider pythonConnectionProvider() {
+        return ConnectionProvider.builder("docqa-python")
+                .maxConnections(500)
+                .maxIdleTime(Duration.ofSeconds(15))
+                .maxLifeTime(Duration.ofMinutes(5))
+                .evictInBackground(Duration.ofSeconds(5))
+                .pendingAcquireTimeout(Duration.ofSeconds(5))
+                .build();
+    }
+
     @Bean
     public WebClient pythonWebClient(
             WebClient.Builder builder,
             PythonProperties properties,
+            ConnectionProvider pythonConnectionProvider,
             @Value("${docqa.ai.internal-token:${DOCQA_AI_INTERNAL_TOKEN:}}") String internalToken) {
-        HttpClient httpClient = HttpClient.create()
+        HttpClient httpClient = HttpClient.create(pythonConnectionProvider)
                 .option(ChannelOption.CONNECT_TIMEOUT_MILLIS, Math.toIntExact(properties.getConnectTimeout().toMillis()))
+                .option(ChannelOption.SO_KEEPALIVE, true)
                 .responseTimeout(properties.getResponseTimeout());
         WebClient.Builder configured = builder
                 .baseUrl(properties.getBaseUrl())

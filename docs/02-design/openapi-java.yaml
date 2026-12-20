@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: DocQA Java API
-  version: 3.0.0
+  version: 3.1.0
   description: |
     本文件是 Java 对外核心业务接口契约，覆盖 5 个核心业务接口，
     并在实现时补充 Auth 支撑接口与会话创建接口；1.2.0 与 1.3.0 为 `frontend-vue` 补充四个只读列表接口。
@@ -65,6 +65,13 @@ info:
     的全部路径（`/api/v1/reminders/**`、`/api/v1/notifications/**`）、相关 schema、参数、
     响应与标签，并同步移除 `reminder-service`。提醒域数据迁移保留在 Flyway 历史迁移中，
     不再有在线接口；该版本不新增任何路径或错误码。
+    3.1.0 是**邀请码注册**（向后兼容的次版本）：新增公开的 `GET /api/v1/auth/registration-mode`
+    与管理员专用的 `/api/v1/admin/invite-codes` 路径（生成、keyset 列表、吊销）；
+    `RegisterRequest` 新增可选字段 `inviteCode`。注册模式由 `docqa.registration.mode` 决定
+    （`closed` / `invite` / `open`）；未显式配置时继续沿用 `docqa.auth.self-registration-enabled`，
+    既有部署默认行为不变。新增错误码 `USR-INVITE-001`（400），邀请码无效、过期、吊销、用完或
+    不属于允许注册的租户一律返回同一错误，避免泄露超出必要的信息。邀请码明文只在生成响应中
+    出现一次，列表只返回打码前缀；生成与吊销沿用管理面「不声明 Idempotency-Key」的裁决。
 
     - 2.1.0 新增的五个写操作全部要求 `Idempotency-Key`，`operation` 取值分别为
       `DOCUMENT_RENAME`、`DOCUMENT_TAG_UPDATE`、`DOCUMENT_DELETE`、`DOCUMENT_RETRY`、`DOCUMENT_REINDEX`；
@@ -225,25 +232,61 @@ paths:
         '500':
           $ref: '#/components/responses/InternalError'
 
+  /api/v1/auth/registration-mode:
+    get:
+      tags:
+        - Auth
+      operationId: getRegistrationMode
+      summary: 查询当前注册模式（公开配置）
+      description: |
+        无需 Bearer 的公开只读接口，供登录页决定是否展示注册入口以及是否需要邀请码：
+        `closed` 不展示注册入口，`invite` 展示并要求填写邀请码，`open` 展示且不需要邀请码。
+        只返回模式枚举，不返回白名单、开关来源、限流阈值或任何内部配置。
+      security: []
+      responses:
+        '200':
+          description: 当前生效的注册模式
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RegistrationModeEnvelope'
+              examples:
+                invite:
+                  value:
+                    code: OK
+                    msg: success
+                    data:
+                      mode: invite
+                    traceId: 4bf92f3577b34da6a3ce929d0e0e4736
+        '500':
+          $ref: '#/components/responses/InternalError'
+
   /api/v1/auth/register:
     post:
       tags:
         - Auth
       operationId: register
-      summary: 自助注册新用户
+      summary: 注册新用户（自助或邀请码）
       description: |
-        创建持久用户并授予默认角色 `USER`，口令以 BCrypt（cost 由服务端配置，默认 12）摘要落库，
+        创建持久用户并授予角色，口令以 BCrypt（cost 由服务端配置，默认 12）摘要落库，
         明文不出现在任何响应、日志或错误信息中。注册成功即完成一次登录：签发访问令牌并下发刷新令牌 Cookie，
         客户端不需要再走一次 `login`。
+
+        注册模式由 `docqa.registration.mode` 决定，未显式配置时沿用
+        `docqa.auth.self-registration-enabled`（打开为 `open`、关闭为 `closed`）：
+        - `closed`：拒绝注册，返回 403 `USR-FORBIDDEN-001`，与既有部署关闭自助注册时一致；
+        - `open`：开放注册，默认授予 `USER`，**忽略**请求中的 `inviteCode`；
+        - `invite`：必须提供有效 `inviteCode`，创建后归属邀请码所属租户并授予邀请码指定角色
+          （`ADMIN` 邀请同时授予基础角色 `USER`）。邀请码明文不存在、已过期、已吊销、已用完或
+          所属租户不允许注册时统一返回 400 `USR-INVITE-001`，不区分具体原因。
+          名额扣减、建号与角色授予在同一事务内完成；邮箱不存在概念，用户名仍按租户内唯一判重。
 
         用户名按 `^[A-Za-z0-9_.-]{3,32}$` 校验（允许大写输入，服务端统一小写归一后按大小写不敏感判重），
         格式非法返回 400 `COM-VALIDATION-001`，重名返回 409 `USR-CONFLICT-001`。
         口令必须满足 `PasswordPolicy`（长度 10—72 个 UTF-8 字节，且至少包含字母与数字各一个），
         不满足返回 422 `USR-VALIDATION-001`，`errors` 只给规则不回显被拒绝的值。
-        是否开放自助注册由部署开关 `docqa.auth.self-registration-enabled` 决定，
-        关闭时返回 403 `USR-FORBIDDEN-001`，由管理员通过用户管理面建号。
-        同一来源 IP 在 120 秒固定窗口内发起 5 次注册请求（无论最终成功或被拒）后返回 429 并携带
-        `Retry-After`。按请求次数而非失败次数计数，是因为批量建号的产物恰恰是**成功**注册；
+        同一来源 IP 在 120 秒固定窗口内发起 5 次注册请求（无论最终成功或被拒，包括邀请码校验失败）
+        后返回 429 并携带 `Retry-After`。按请求次数而非失败次数计数，是因为批量建号的产物恰恰是**成功**注册；
         只统计失败会让脚本在每轮都成功的情况下永远不触发限流。
 
         本端点此时还不存在 `userId`，幂等指纹作用域改为 **`username + operation + key`**。
@@ -264,6 +307,12 @@ paths:
                 value:
                   username: zhang.wei
                   password: correct-horse-9
+              invited:
+                summary: 邀请码注册
+                value:
+                  username: li.na
+                  password: correct-horse-9
+                  inviteCode: INV-abcdefghijklmnopqrstuvwxyz012345
       responses:
         '201':
           description: 注册成功并建立会话
@@ -1812,6 +1861,158 @@ paths:
         '500':
           $ref: '#/components/responses/InternalError'
 
+  /api/v1/admin/invite-codes:
+    post:
+      tags:
+        - Users
+      operationId: createInviteCode
+      summary: 生成邀请码（明文仅本次响应返回）
+      description: |
+        需要 `ADMIN` 角色。按 `role`、`maxUses` 与 `expiresAt` 生成一枚高熵邀请码，
+        库中只保存 SHA-256 摘要与展示前缀；响应中的明文 `code` 只出现这一次，之后列表与其他接口
+        只回显 `maskedCode`。生成动作沿用管理面「不声明 Idempotency-Key」的裁决：每次请求都签发新码，
+        不能把明文邀请码写入幂等记录。生成成功写入审计事件 `INVITE_CODE_CREATED`。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateInviteCodeRequest'
+            examples:
+              student:
+                value:
+                  role: USER
+                  maxUses: 3
+                  expiresAt: '2027-01-08T00:00:00Z'
+      responses:
+        '201':
+          description: 邀请码已生成，响应携带唯一一次明文
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InviteCodeCreatedEnvelope'
+              examples:
+                created:
+                  value:
+                    code: OK
+                    msg: success
+                    data:
+                      inviteCodeId: 00000000-0000-0000-0000-0000000000f1
+                      code: INV-abcdefghijklmnopqrstuvwxyz012345
+                      maskedCode: INV-abcdefgh********
+                      role: USER
+                      maxUses: 3
+                      usedCount: 0
+                      status: ACTIVE
+                      expiresAt: '2027-01-08T00:00:00Z'
+                      createdBy: 00000000-0000-0000-0000-0000000000a1
+                      createdAt: '2026-12-20T00:00:00Z'
+                      revokedAt: null
+                    traceId: 4bf92f3577b34da6a3ce929d0e0e4736
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+    get:
+      tags:
+        - Users
+      operationId: listInviteCodes
+      summary: 分页列出当前租户的邀请码（打码显示）
+      description: |
+        需要 `ADMIN` 角色。按 `created_at DESC, id DESC` keyset 分页，信封为 `{items, nextCursor, limit}`
+        且有意不返回 `total`。列表不回显明文，只返回 `maskedCode`（展示前缀加 `********`）；
+        `status` 由吊销位、过期时间与使用次数即时推导为 `ACTIVE` / `REVOKED` / `EXPIRED` / `EXHAUSTED`。
+      parameters:
+        - $ref: '#/components/parameters/KeysetCursor'
+        - $ref: '#/components/parameters/PageLimit'
+      responses:
+        '200':
+          description: 当前页邀请码列表
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InviteCodeListEnvelope'
+              examples:
+                page:
+                  value:
+                    code: OK
+                    msg: success
+                    data:
+                      items:
+                        - inviteCodeId: 00000000-0000-0000-0000-0000000000f1
+                          maskedCode: INV-abcdefgh********
+                          role: USER
+                          maxUses: 3
+                          usedCount: 1
+                          status: ACTIVE
+                          expiresAt: '2027-01-08T00:00:00Z'
+                          createdBy: 00000000-0000-0000-0000-0000000000a1
+                          createdAt: '2026-12-20T00:00:00Z'
+                          revokedAt: null
+                      nextCursor: null
+                      limit: 20
+                    traceId: 4bf92f3577b34da6a3ce929d0e0e4736
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /api/v1/admin/invite-codes/{inviteCodeId}/revoke:
+    post:
+      tags:
+        - Users
+      operationId: revokeInviteCode
+      summary: 吊销邀请码
+      description: |
+        需要 `ADMIN` 角色。把当前租户下未吊销的邀请码置为已吊销，已签发的名额立即不可再使用；
+        对已吊销的邀请码重复调用按幂等成功回显，不重复写审计。首次吊销写入审计事件 `INVITE_CODE_REVOKED`。
+        不存在或跨租户的 ID 统一返回 404 `COM-NOT_FOUND-001`，不泄露其是否存在。
+      parameters:
+        - $ref: '#/components/parameters/InviteCodeId'
+      responses:
+        '200':
+          description: 邀请码已吊销
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InviteCodeEnvelope'
+              examples:
+                revoked:
+                  value:
+                    code: OK
+                    msg: success
+                    data:
+                      inviteCodeId: 00000000-0000-0000-0000-0000000000f1
+                      maskedCode: INV-abcdefgh********
+                      role: USER
+                      maxUses: 3
+                      usedCount: 1
+                      status: REVOKED
+                      expiresAt: '2027-01-08T00:00:00Z'
+                      createdBy: 00000000-0000-0000-0000-0000000000a1
+                      createdAt: '2026-12-20T00:00:00Z'
+                      revokedAt: '2026-12-20T01:00:00Z'
+                    traceId: 4bf92f3577b34da6a3ce929d0e0e4736
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/InviteCodeNotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
   /api/v1/admin/ai/controls:
     get:
       tags:
@@ -2987,6 +3188,17 @@ components:
         type: string
         format: uuid
       example: 0192f3a4-9d4e-7f32-8a01-1234567890ab
+    InviteCodeId:
+      name: inviteCodeId
+      in: path
+      required: true
+      description: |
+        邀请码 ID，必须与 `invite_code.id` 精确匹配。它是路径参数而非身份来源：
+        调用者是谁、属于哪个租户只由已验签 JWT 决定，跨租户的 ID 一律返回 404。
+      schema:
+        type: string
+        format: uuid
+      example: 00000000-0000-0000-0000-0000000000f1
     MemoryKey:
       name: memoryKey
       in: path
@@ -3304,6 +3516,247 @@ components:
             因为 BCrypt 会静默丢弃第 72 字节之后的内容——不显式拒绝就会出现
             「长口令只有前 72 字节被校验」的安全幻觉。
           example: correct-horse-9
+        inviteCode:
+          type: string
+          maxLength: 64
+          description: |
+            邀请码。仅 `docqa.registration.mode = invite` 时生效且必填；`open` 模式忽略，
+            `closed` 模式统一返回 403。无效、过期、吊销、用完或租户不允许时统一返回 400
+            `USR-INVITE-001`，不区分具体原因。
+          example: INV-abcdefghijklmnopqrstuvwxyz012345
+
+    RegistrationMode:
+      type: string
+      description: |
+        注册模式。`closed` 不开放注册；`invite` 必须提供有效邀请码；`open` 开放注册。
+        未显式配置 `docqa.registration.mode` 时由旧开关 `docqa.auth.self-registration-enabled` 映射。
+      enum:
+        - closed
+        - invite
+        - open
+      example: invite
+
+    RegistrationModeData:
+      type: object
+      description: 公开的注册模式视图，不含白名单、开关来源或任何内部配置。
+      required:
+        - mode
+      properties:
+        mode:
+          $ref: '#/components/schemas/RegistrationMode'
+
+    RegistrationModeEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/ApiEnvelope'
+        - type: object
+          required:
+            - data
+          properties:
+            data:
+              $ref: '#/components/schemas/RegistrationModeData'
+
+    InviteCodeStatus:
+      type: string
+      description: 邀请码展示状态；由吊销位、过期时间与使用次数即时推导。
+      enum:
+        - ACTIVE
+        - REVOKED
+        - EXPIRED
+        - EXHAUSTED
+      example: ACTIVE
+
+    InviteCodeData:
+      type: object
+      description: 邀请码列表项；不包含明文邀请码或其摘要，只返回打码前缀。
+      required:
+        - inviteCodeId
+        - maskedCode
+        - role
+        - maxUses
+        - usedCount
+        - status
+        - expiresAt
+        - createdBy
+        - createdAt
+        - revokedAt
+      properties:
+        inviteCodeId:
+          type: string
+          format: uuid
+          example: 00000000-0000-0000-0000-0000000000f1
+        maskedCode:
+          type: string
+          description: 打码后的邀请码展示形式（12 位前缀加固定 8 个星号），不能反推完整邀请码。
+          example: INV-abcdefgh********
+        role:
+          $ref: '#/components/schemas/UserRole'
+        maxUses:
+          type: integer
+          minimum: 1
+          maximum: 1000
+          example: 3
+        usedCount:
+          type: integer
+          minimum: 0
+          example: 1
+        status:
+          $ref: '#/components/schemas/InviteCodeStatus'
+        expiresAt:
+          type: string
+          format: date-time
+          example: '2027-01-08T00:00:00Z'
+        createdBy:
+          type: string
+          format: uuid
+          description: 生成该邀请码的管理员 userId。
+          example: 00000000-0000-0000-0000-0000000000a1
+        createdAt:
+          type: string
+          format: date-time
+          example: '2026-12-20T00:00:00Z'
+        revokedAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: 吊销时刻；未吊销为 `null`。
+          example: '2026-12-20T01:00:00Z'
+
+    InviteCodeCreatedData:
+      type: object
+      description: 生成邀请码的响应；明文 `code` 只在本响应中出现一次。
+      required:
+        - inviteCodeId
+        - code
+        - maskedCode
+        - role
+        - maxUses
+        - usedCount
+        - status
+        - expiresAt
+        - createdBy
+        - createdAt
+        - revokedAt
+      properties:
+        inviteCodeId:
+          type: string
+          format: uuid
+          example: 00000000-0000-0000-0000-0000000000f1
+        code:
+          type: string
+          minLength: 1
+          maxLength: 64
+          description: 一次性明文邀请码；之后任何接口都不再返回。
+          example: INV-abcdefghijklmnopqrstuvwxyz012345
+        maskedCode:
+          type: string
+          example: INV-abcdefgh********
+        role:
+          $ref: '#/components/schemas/UserRole'
+        maxUses:
+          type: integer
+          minimum: 1
+          maximum: 1000
+          example: 3
+        usedCount:
+          type: integer
+          minimum: 0
+          example: 0
+        status:
+          $ref: '#/components/schemas/InviteCodeStatus'
+        expiresAt:
+          type: string
+          format: date-time
+          example: '2027-01-08T00:00:00Z'
+        createdBy:
+          type: string
+          format: uuid
+          example: 00000000-0000-0000-0000-0000000000a1
+        createdAt:
+          type: string
+          format: date-time
+          example: '2026-12-20T00:00:00Z'
+        revokedAt:
+          type: string
+          format: date-time
+          nullable: true
+          example: null
+
+    CreateInviteCodeRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - role
+        - maxUses
+        - expiresAt
+      properties:
+        role:
+          $ref: '#/components/schemas/UserRole'
+        maxUses:
+          type: integer
+          minimum: 1
+          maximum: 1000
+          description: 最大使用次数；注册时原子扣减且不得超过该值。
+          example: 3
+        expiresAt:
+          type: string
+          format: date-time
+          description: 过期时刻，必须晚于当前时间且不超过 365 天。
+          example: '2027-01-08T00:00:00Z'
+
+    InviteCodeEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/ApiEnvelope'
+        - type: object
+          required:
+            - data
+          properties:
+            data:
+              $ref: '#/components/schemas/InviteCodeData'
+
+    InviteCodeCreatedEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/ApiEnvelope'
+        - type: object
+          required:
+            - data
+          properties:
+            data:
+              $ref: '#/components/schemas/InviteCodeCreatedData'
+
+    InviteCodeListData:
+      type: object
+      description: 邀请码 keyset 分页信封，有意不返回 `total`。
+      required:
+        - items
+        - nextCursor
+        - limit
+      properties:
+        items:
+          type: array
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/InviteCodeData'
+        nextCursor:
+          type: string
+          nullable: true
+          maxLength: 200
+          description: 下一页游标；为 `null` 表示已是最后一页。
+          example: MTc5MjQ5MTM1MDEyM3wwMTkyZjNhNC05ZDRlLTdmMzItOGEwMS0xMjM0NTY3ODkwYWI
+        limit:
+          type: integer
+          minimum: 1
+          maximum: 100
+          example: 20
+
+    InviteCodeListEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/ApiEnvelope'
+        - type: object
+          required:
+            - data
+          properties:
+            data:
+              $ref: '#/components/schemas/InviteCodeListData'
 
     ChangePasswordRequest:
       type: object
@@ -3893,6 +4346,49 @@ components:
         input:
           type: string
           maxLength: 2000
+
+    ContentWarning:
+      type: object
+      additionalProperties: false
+      required:
+        - level
+        - citationIndexes
+        - categories
+        - message
+      properties:
+        level:
+          type: string
+          enum:
+            - WARN
+            - STRONG
+          description: WARN：引用片段中检测到疑似指令性内容；STRONG：回答核心内容与被标记区域高度重合。
+        citationIndexes:
+          type: array
+          minItems: 1
+          maxItems: 20
+          items:
+            type: integer
+            minimum: 1
+            maximum: 20
+          description: 涉及的引用序号，按 `AskData.citations` 从 1 开始的顺序，与界面 FRAME 编号一致。
+        categories:
+          type: array
+          minItems: 1
+          maxItems: 4
+          items:
+            type: string
+            enum:
+              - rule_override
+              - role_change
+              - fixed_output
+              - system_spoof
+          description: 命中的疑似指令意图类别；只给类别，不返回原文。
+        message:
+          type: string
+          minLength: 1
+          maxLength: 500
+          description: 面向用户的提示文字。
+
     BudgetStatus:
       type: string
       enum:
@@ -3972,6 +4468,14 @@ components:
           allOf:
             - $ref: '#/components/schemas/PendingApproval'
           description: 非 null 时图挂在 interrupt：answer 为挂起提示，budgetStatus 为 PENDING_APPROVAL。
+        contentWarnings:
+          type: array
+          maxItems: 10
+          items:
+            $ref: '#/components/schemas/ContentWarning'
+          description: |
+            可选告警：引用的检索片段中检测到疑似指令性内容时给出提示，不直接拒答；
+            无告警时为空数组，旧客户端忽略该字段即可。流式响应随 `done` 帧的 data 一并返回。
 
     AskEnvelope:
       allOf:
@@ -5493,7 +5997,7 @@ components:
                 code: USR-FORBIDDEN-001
                 traceId: 4bf92f3577b34da6a3ce929d0e0e4736
       x-usage-note: |
-        同一个组件服务两种 403：非 `ADMIN` 访问管理面，以及 `self-registration-enabled = false`
+        同一个组件服务两种 403：非 `ADMIN` 访问管理面，以及注册模式为 `closed`（或旧开关 `self-registration-enabled = false`）
         时调用 `/api/v1/auth/register`。两者对调用方的可执行动作相同（找管理员），
         因此不拆成两个错误码；差异只体现在 `detail` 文案上。
 
@@ -5551,6 +6055,23 @@ components:
                 detail: 用户不存在。
                 instance: /api/v1/users/0192f3a4-9d4e-7f32-8a01-1234567890ab
                 code: USR-NOT_FOUND-001
+                traceId: 4bf92f3577b34da6a3ce929d0e0e4736
+
+    InviteCodeNotFound:
+      description: 邀请码不存在或不属于当前租户
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+          examples:
+            notFound:
+              value:
+                type: https://docqa.example/problems/not-found
+                title: Not found
+                status: 404
+                detail: 邀请码不存在。
+                instance: /api/v1/admin/invite-codes/00000000-0000-0000-0000-0000000000f1/revoke
+                code: COM-NOT_FOUND-001
                 traceId: 4bf92f3577b34da6a3ce929d0e0e4736
 
     UserConflict:

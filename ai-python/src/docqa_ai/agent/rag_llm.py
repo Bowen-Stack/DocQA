@@ -12,6 +12,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import time
 from collections.abc import Sequence
@@ -20,6 +21,7 @@ from typing import Protocol
 
 import httpx
 
+from docqa_ai.agent.errors import DeadlineExceeded
 from docqa_ai.agent.rag_graph import QueryAnalysis, SynthesizedAnswer
 from docqa_ai.agent.rag_prompts import (
     ANSWER_SYSTEM_PROMPT,
@@ -28,7 +30,7 @@ from docqa_ai.agent.rag_prompts import (
     build_answer_prompt,
     build_rewrite_prompt,
 )
-from docqa_ai.governance.budget import BudgetError
+from docqa_ai.governance.budget import BudgetError, Deadline
 from docqa_ai.providers.tokens import estimate_tokens
 
 
@@ -79,6 +81,8 @@ class DashScopeChat:
         base_url: str,
         model: str,
         governor: LLMCallGovernor | None = None,
+        timeout_s: float | None = None,
+        deadline: Deadline | None = None,
     ) -> None:
         if not api_key:
             raise RagLLMError("缺少 LLM API key（DOCQA_ANSWER_API_KEY / DASHSCOPE_API_KEY）")
@@ -87,6 +91,8 @@ class DashScopeChat:
         self._base_url = base_url.rstrip("/")
         self._model = model
         self._governor = governor
+        self._timeout_s = timeout_s
+        self._deadline = deadline
         self.usage: dict[str, LLMUsage] = {}
 
     async def aclose(self) -> None:
@@ -99,6 +105,21 @@ class DashScopeChat:
     def _ledger(self, tag: str) -> LLMUsage:
         return self.usage.setdefault(tag, LLMUsage())
 
+    def _effective_timeout(self, timeout_s: float | None) -> float | None:
+        """配置超时与请求剩余时间取较小值；到期直接拒绝发起外呼。"""
+
+        if self._deadline is not None and self._deadline.expired():
+            raise DeadlineExceeded("deadline expired before model call")
+        timeout = self._timeout_s
+        if timeout_s is not None:
+            timeout = timeout_s if timeout is None else min(timeout, timeout_s)
+        if self._deadline is not None:
+            remaining = self._deadline.remaining_seconds()
+            timeout = remaining if timeout is None else min(timeout, remaining)
+        if timeout is not None and timeout <= 0:
+            raise DeadlineExceeded("deadline expired before model call")
+        return timeout
+
     async def complete(
         self,
         *,
@@ -107,7 +128,9 @@ class DashScopeChat:
         max_tokens: int,
         tag: str,
         temperature: float = 0.0,
+        timeout_s: float | None = None,
     ) -> str:
+        effective_timeout = self._effective_timeout(timeout_s)
         payload = {
             "model": self._model,
             "messages": [
@@ -125,40 +148,66 @@ class DashScopeChat:
             raise RagBudgetExceeded("experiment or per-request budget denied the LLM call")
         ledger = self._ledger(tag)
         started = time.perf_counter()
+        settled = False
+
+        async def release_once() -> None:
+            nonlocal settled
+            if governor is None or settled:
+                return
+            settled = True
+            await governor.release(reserved)
+
+        async def settle_once(actual: int) -> bool:
+            nonlocal settled
+            if governor is None or settled:
+                return False
+            settled = True
+            return await governor.settle(reserved, actual)
+
         try:
-            response = await self._client.post(f"{self._base_url}/chat/completions", json=payload, headers=headers)
-        except httpx.HTTPError as exc:
-            ledger.failures += 1
-            if governor is not None:
-                await governor.release(reserved)
-            raise RagLLMError(f"chat 请求失败: {type(exc).__name__}") from exc
-        if response.status_code != 200:
-            ledger.failures += 1
-            if governor is not None:
-                await governor.release(reserved)
-            raise RagLLMError(f"chat 调用失败 http={response.status_code} body={response.text[:160]}")
-        try:
-            body = response.json()
-            usage = body.get("usage", {})
-            prompt_tokens = int(usage.get("prompt_tokens", 0))
-            completion_tokens = int(usage.get("completion_tokens", 0))
-            content = str(body["choices"][0]["message"]["content"])
-        except (ValueError, KeyError, IndexError, TypeError) as exc:
-            ledger.failures += 1
-            if governor is not None:
+            post_kwargs: dict[str, object] = {"json": payload, "headers": headers}
+            if effective_timeout is not None:
+                post_kwargs["timeout"] = httpx.Timeout(max(0.01, effective_timeout))
+            try:
+                response = await self._client.post(f"{self._base_url}/chat/completions", **post_kwargs)  # type: ignore[arg-type]
+            except httpx.HTTPError as exc:
+                ledger.failures += 1
+                await release_once()
+                raise RagLLMError(f"chat 请求失败: {type(exc).__name__}") from exc
+            if response.status_code != 200:
+                ledger.failures += 1
+                await release_once()
+                raise RagLLMError(f"chat 调用失败 http={response.status_code} body={response.text[:160]}")
+            try:
+                body = response.json()
+                usage = body.get("usage", {})
+                prompt_tokens = int(usage.get("prompt_tokens", 0))
+                completion_tokens = int(usage.get("completion_tokens", 0))
+                content = str(body["choices"][0]["message"]["content"])
+            except (ValueError, KeyError, IndexError, TypeError) as exc:
+                ledger.failures += 1
                 # HTTP 200 已可能产生费用：按预订上界保守入账，不免费放行。
-                await governor.settle(reserved, reserved)
-            raise RagLLMError(f"chat 响应无法解析: {type(exc).__name__}") from exc
-        actual = prompt_tokens + completion_tokens
-        # 真实 usage 先入账，再结算门禁；即使本次触发超限/拒绝，delta 也能如实带出。
-        ledger.calls += 1
-        ledger.prompt_tokens += prompt_tokens
-        ledger.completion_tokens += completion_tokens
-        if governor is not None and await governor.settle(reserved, actual):
-            # 记账已如实入账；停止继续外呼，由 RAGGraphAdapter 映射为预算耗尽响应。
-            raise RagBudgetExceeded("per-request token budget was exceeded by this LLM call")
-        _ = time.perf_counter() - started  # 预留耗时观测，当前只由评测端到端统计
-        return content
+                await settle_once(reserved)
+                raise RagLLMError(f"chat 响应无法解析: {type(exc).__name__}") from exc
+            actual = prompt_tokens + completion_tokens
+            # 真实 usage 先入账，再结算门禁；即使本次触发超限/拒绝，delta 也能如实带出。
+            ledger.calls += 1
+            ledger.prompt_tokens += prompt_tokens
+            ledger.completion_tokens += completion_tokens
+            if await settle_once(actual):
+                # 记账已如实入账；停止继续外呼，由 RAGGraphAdapter 映射为预算耗尽响应。
+                raise RagBudgetExceeded("per-request token budget was exceeded by this LLM call")
+            _ = time.perf_counter() - started  # 预留耗时观测，当前只由评测端到端统计
+            return content
+        except asyncio.CancelledError:
+            # 取消也必须退还（或按 0 结算）预占，然后原样抛出取消信号。
+            await release_once()
+            raise
+        except BaseException:
+            # 任何未预期异常都不能把预占留在账本里；已结算路径由旗标保证不重复。
+            if governor is not None and not settled:
+                await release_once()
+            raise
 
 
 def _extract_json_object(content: str) -> dict[str, object]:

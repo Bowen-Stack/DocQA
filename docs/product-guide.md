@@ -109,7 +109,10 @@ Python 数据面 `ai-api` 的端口**不得对公网或不可信网络可达**�
    未知版本返回 `AGT-AUTH-003`，部署时先升级数据面再升级 Java 调用方。未配置时为本地开发模式、不启用校验，
    **生产环境留空会启动 fail-fast**。
 2. 网关 CORS 默认不开放跨域。仅当前后端不同源时配置 `DOCQA_CORS_ALLOWED_ORIGINS` 为逗号分隔的精确 Origin
-   白名单（含 scheme 与端口）；不允许 `*`，白名单为空时不返回跨域授权头，同源部署无需配置。
+   白名单（含 scheme 与端口）；不允许 `*`。全容器模式未配置时 compose 默认允许
+   `http://127.0.0.1:18090` 与 `http://localhost:18090`；本地开发脚本会按运行模式自动补入前端
+   开发服务器地址（`:5173`）。未命中白名单时返回 `application/problem+json`（`COM-CORS-001`），
+   前端可直接显示可读的中文提示。
 3. 网络层只允许 `agent-gateway` 访问 Python 端口（容器网络 / 安全组 / 防火墙），`/metrics` 同样不对外。
 4. Java 服务端口（8080~8083）与 MySQL / PostgreSQL / Redis / MinIO / RocketMQ 同样仅限内网。
 5. JWT 为 HS256 对称密钥：签发能力应只保留在 `user-service`，其余服务仅验签；密钥泄露等于可伪造任意
@@ -120,7 +123,7 @@ Python 数据面 `ai-api` 的端口**不得对公网或不可信网络可达**�
 6. 五个 Java 服务共享同一个 MySQL schema（`agent-gateway` 直接读写 `conversation` / `message` /
    `agent_execution` / `document` / `audit_event` 表），这是有意的「单体库多服务」取舍；
    表结构演进必须同时核对全部引用方（V9 / V10 的复合键改造即按此执行），不要假设服务间有库级隔离。
-7. `ai-python` 默认图（`DOCQA_AI_AGENT_GRAPH=baseline`）仍是 `plan → tool / END` 两节点循环，另有 opt-in 的
+7. `ai-python` 默认图（`DOCQA_AI_AGENT_GRAPH_MODE=baseline`）仍是 `plan → tool / END` 两节点循环，另有 opt-in 的
    `agentic` / `langchain` 闭环图臂；代价是需要持续跟踪 `langgraph` / `langchain-core` / `langsmith` 的安全基线，
    这是已知依赖取舍，不是架构缺口。
 
@@ -241,7 +244,7 @@ Copy-Item ops/env/local.env.example ops/env/local.env   # 按需填写口令
 | [git-workflow.md](00-infra/git-workflow.md) | 分支模型、提交规范、PR 检查项 |
 | [rollback-runbook.md](00-infra/rollback-runbook.md) | 版本回退、迁移兼容性与向量索引回退预案 |
 | [storage.md](02-design/storage.md) | 表结构、索引与向量存储 |
-| [openapi-java.yaml](02-design/openapi-java.yaml) | Java 对外接口契约（当前 2.6.0） |
+| [openapi-java.yaml](02-design/openapi-java.yaml) | Java 对外接口契约（当前 3.1.0） |
 | [cross-language-protocol.md](02-design/cross-language-protocol.md) | Java ↔ Python 治理协议 |
 | [saas-kernel-upgrade.md](02-design/saas-kernel-upgrade.md) | SaaS 内核升级方案与 P1-B 落地记录 |
 | [saas-tenant-decisions.md](02-design/saas-tenant-decisions.md) | 多租户遗留决策清单（D1～D6） |
@@ -249,7 +252,7 @@ Copy-Item ops/env/local.env.example ops/env/local.env   # 按需填写口令
 ### 版本号说明
 
 **产品版本**（当前 `2.2.2`，三端 `pom.xml` / `package.json` / `pyproject.toml` 与 Release tag `v2.2.2`）
-与 **OpenAPI 契约版本**（`docs/02-design/openapi-java.yaml` 当前 `2.6.0`）是**两条独立的编号线**：
+与 **OpenAPI 契约版本**（`docs/02-design/openapi-java.yaml` 当前 `3.1.0`）是**两条独立的编号线**：
 前者遵循语义化版本描述整个产品发布，后者只描述 Java 对外接口的契约演进，契约文件头部
 `2.0.0` 指的是它自己的一次历史身份模型改造，与产品版本号无关。改动接口时升契约版本，
 发版时升产品版本，两者不要求同步。
@@ -265,6 +268,19 @@ Copy-Item ops/env/local.env.example ops/env/local.env   # 按需填写口令
 ## 安全
 
 请勿在公开 Issue 中披露安全漏洞，报告流程见 [SECURITY.md](../SECURITY.md)。
+
+### 文档内容提示注入防护
+
+检索片段在进入模型上下文前会经过一层确定性的规则扫描（不调用模型），识别四类疑似指令性内容：
+要求忽略或覆盖既有规则、改变角色或进入特殊模式、要求输出固定内容或口令、伪装成系统消息或更高
+优先级指令的标记。每个片段单独包裹在不可信数据标签中并做转义；命中的类别与片段编号只写日志和
+返回值，不回显原文。问答结果新增可选的 `contentWarnings` 字段（同步响应与流式 `done` 帧均携带），
+前端据此显示告警条并高亮对应引用片段，回答内容与被标记区域高度重合时升级为强告警。
+
+**作用与局限**：这项防护的作用是**提示风险**，让用户注意回答可能受文档中的指令性内容影响并核对
+来源片段；系统**不直接拒答**，也不保证能够阻止模型被影响。规则是启发式的，改写、编码、跨片段
+拆分或新表述可能漏检，正常资料也可能被误提示；它不是内容安全的完整替代，仍需配合文档来源管理、
+权限隔离与人工复核。
 
 ## 许可证
 

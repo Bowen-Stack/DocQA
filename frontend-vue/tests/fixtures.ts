@@ -51,6 +51,7 @@ export const DEMO_USER = {
 
 /** 刷新令牌只存在于 HttpOnly Cookie，测试里没有浏览器 Cookie 罐，默认按「没有 Cookie」返回 401。 */
 export const authHandlers = [
+  mswHttp.get('/api/v1/auth/registration-mode', () => HttpResponse.json(envelope({ mode: 'open' }))),
   mswHttp.post('/api/v1/auth/login', async ({ request }) => {
     const body = (await request.json()) as { username?: string; password?: string };
     if (body.password === 'bad-password') {
@@ -441,6 +442,7 @@ export const callLog = {
   documentOps: [] as DocumentOpCall[],
   adminOps: [] as AdminOpCall[],
   userOps: [] as AdminOpCall[],
+  inviteOps: [] as AdminOpCall[],
   /** 改密只留幂等键：口令是契约上的 writeOnly 字段，测试账本也不是它的落点。 */
   passwordKeys: [] as (string | null)[],
 };
@@ -452,6 +454,7 @@ export function clearCallLog(): void {
   callLog.documentOps.length = 0;
   callLog.adminOps.length = 0;
   callLog.userOps.length = 0;
+  callLog.inviteOps.length = 0;
   callLog.passwordKeys.length = 0;
   clearStubState();
 }
@@ -468,6 +471,9 @@ function clearStubState(): void {
   adminStubState.langfuseBaseUrl = '';
   usersStubState.roleOverrides.clear();
   usersStubState.statusOverrides.clear();
+  inviteStubState.rows = inviteCodeRows();
+  inviteStubState.nextId = 1;
+  inviteStubState.failList = false;
   modelConnectionsStubState.rows = [];
   modelConnectionsStubState.probeOk = true;
   modelConnectionsStubState.probeFailureReason = 'HTTP_4XX';
@@ -1202,6 +1208,115 @@ export const adminHandlers = [
 
 export const DEMO_SECOND_ADMIN_ID = '0192f3a4-9d4e-7f32-8a01-1234567890a3';
 export const DEMO_DISABLED_USER_ID = '0192f3a4-9d4e-7f32-8a01-1234567890a4';
+
+export const inviteStubState = {
+  rows: inviteCodeRows(),
+  nextId: 1,
+  failList: false,
+};
+
+export function inviteCodeRow(index: number, overrides: Record<string, unknown> = {}) {
+  const id = index === 1 ? '0192f3a4-9d4e-7f32-8a01-1234567890f1' : `0192f3a4-9d4e-7f32-8a01-1234567890f${index}`;
+  return {
+    inviteCodeId: id,
+    maskedCode: `INV-abcdef${String(index).padStart(2, '0')}********`,
+    role: 'USER',
+    maxUses: index === 1 ? 3 : 1,
+    usedCount: index === 1 ? 1 : 0,
+    status: index === 2 ? 'REVOKED' : 'ACTIVE',
+    expiresAt: '2026-12-27T00:00:00Z',
+    createdBy: DEMO_USER_ID,
+    createdAt: `2026-11-0${4 - index}T09:00:00.000Z`,
+    revokedAt: index === 2 ? '2026-11-02T09:00:00.000Z' : null,
+    ...overrides,
+  };
+}
+
+export function inviteCodeRows() {
+  return [inviteCodeRow(1), inviteCodeRow(2)];
+}
+
+function recordInviteOp(method: string, request: Request, body: unknown): void {
+  const url = new URL(request.url);
+  callLog.inviteOps.push({
+    method,
+    path: url.pathname,
+    search: url.search,
+    key: request.headers.get('Idempotency-Key'),
+    body,
+  });
+}
+
+export const inviteHandlers = [
+  mswHttp.get('/api/v1/admin/invite-codes', ({ request }) => {
+    recordInviteOp('GET', request, null);
+    const instance = '/api/v1/admin/invite-codes';
+    if (inviteStubState.failList) {
+      return statusProblem(503, 'COM-INTERNAL-001', '服务暂不可用。', instance);
+    }
+    const params = new URL(request.url).searchParams;
+    const limit = Number(params.get('limit') ?? '20');
+    if (!Number.isInteger(limit) || limit < 1 || limit > 100) {
+      return adminReject(instance, 'limit 必须是 1–100 的整数。');
+    }
+    return pageRows(inviteStubState.rows, params.get('cursor'), instance, 2, limit);
+  }),
+  mswHttp.post('/api/v1/admin/invite-codes', async ({ request }) => {
+    const instance = '/api/v1/admin/invite-codes';
+    const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
+    recordInviteOp('POST', request, body);
+    const keys = Object.keys(body ?? {}).sort();
+    if (keys.join(',') !== 'expiresAt,maxUses,role') {
+      return adminReject(instance, '请求体只接受 role、maxUses、expiresAt 三个字段。');
+    }
+    if (body?.role !== 'USER' && body?.role !== 'ADMIN') {
+      return adminReject(instance, 'role 只接受 USER 或 ADMIN。');
+    }
+    const maxUses = body?.maxUses;
+    if (typeof maxUses !== 'number' || !Number.isInteger(maxUses) || maxUses < 1 || maxUses > 1000) {
+      return adminReject(instance, 'maxUses 必须是 1–1000 的整数。');
+    }
+    const expiresAt = body?.expiresAt;
+    if (typeof expiresAt !== 'string' || Number.isNaN(Date.parse(expiresAt)) || Date.parse(expiresAt) <= Date.now()) {
+      return adminReject(instance, 'expiresAt 必须是未来的 RFC 3339 时刻。');
+    }
+    const now = new Date().toISOString();
+    const seq = inviteStubState.nextId++;
+    const code = `INV-testcode${String(seq).padStart(24, '0')}`;
+    const created = {
+      inviteCodeId: `00000000-0000-0000-0000-${String(seq).padStart(12, '0')}`,
+      code,
+      maskedCode: `${code.slice(0, 12)}********`,
+      role: body.role,
+      maxUses,
+      usedCount: 0,
+      status: 'ACTIVE',
+      expiresAt,
+      createdBy: DEMO_USER_ID,
+      createdAt: now,
+      revokedAt: null,
+    };
+    const { code: _plaintext, ...listed } = created;
+    void _plaintext;
+    inviteStubState.rows = [listed, ...inviteStubState.rows];
+    return HttpResponse.json(envelope(created), { status: 201 });
+  }),
+  mswHttp.post('/api/v1/admin/invite-codes/:inviteCodeId/revoke', ({ request, params }) => {
+    const inviteCodeId = String(params.inviteCodeId);
+    const instance = `/api/v1/admin/invite-codes/${inviteCodeId}/revoke`;
+    recordInviteOp('POST', request, null);
+    const index = inviteStubState.rows.findIndex((row) => row.inviteCodeId === inviteCodeId);
+    if (index < 0) {
+      return statusProblem(404, 'COM-NOT_FOUND-001', '邀请码不存在。', instance);
+    }
+    const current = inviteStubState.rows[index] ?? {};
+    const updated = current.status === 'REVOKED'
+      ? current
+      : { ...current, status: 'REVOKED', revokedAt: new Date().toISOString() };
+    inviteStubState.rows = inviteStubState.rows.map((row) => (row.inviteCodeId === inviteCodeId ? updated : row));
+    return HttpResponse.json(envelope(updated));
+  }),
+];
 
 /**
  * 用户管理面的桩态：角色与状态都是「写进去才读得到」的事实，

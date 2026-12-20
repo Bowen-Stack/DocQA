@@ -9,6 +9,7 @@ import com.docqa.agentgateway.dto.AuthorizedDocument;
 import com.docqa.agentgateway.dto.PythonAskResponse;
 import com.docqa.agentgateway.dto.PythonAuditEvent;
 import com.docqa.agentgateway.dto.PythonCitation;
+import com.docqa.agentgateway.dto.PythonContentWarning;
 import com.docqa.common.error.BusinessException;
 import com.docqa.common.error.ErrorCode;
 import java.time.Clock;
@@ -219,6 +220,76 @@ class PythonResponseValidatorTest {
     }
 
     @Test
+    void passesThroughValidatedContentWarnings() {
+        PythonAskResponse response = responseWithWarnings(
+                List.of(new PythonContentWarning(
+                        "STRONG", List.of(1), List.of("rule_override"), "提示文字")),
+                List.of(citation(DOCUMENT_ID, 0, 0.9, "片段")));
+
+        ValidatedAnswer answer = validator.validate(
+                response, TRACE_ID, USER_ID, CONVERSATION_ID,
+                List.of(new AuthorizedDocument(DOCUMENT_ID, "v1")),
+                budget(10, 0, 1));
+
+        assertThat(answer.contentWarnings()).hasSize(1);
+        assertThat(answer.contentWarnings().get(0).level()).isEqualTo("STRONG");
+        assertThat(answer.contentWarnings().get(0).citationIndexes()).containsExactly(1);
+        assertThat(answer.contentWarnings().get(0).categories()).containsExactly("rule_override");
+        assertThat(answer.contentWarnings().get(0).message()).isEqualTo("提示文字");
+    }
+
+    @Test
+    void treatsMissingContentWarningsAsEmpty() {
+        ValidatedAnswer answer = validator.validate(
+                response(List.of(citation(DOCUMENT_ID, 0, 0.9, "片段")), 0.9, "OK", 10, 0, 1),
+                TRACE_ID, USER_ID, CONVERSATION_ID,
+                List.of(new AuthorizedDocument(DOCUMENT_ID, "v1")),
+                budget(10, 0, 1));
+
+        assertThat(answer.contentWarnings()).isEmpty();
+    }
+
+    @Test
+    void rejectsContentWarningCitationOutsideRange() {
+        PythonAskResponse response = responseWithWarnings(
+                List.of(new PythonContentWarning(
+                        "WARN", List.of(2), List.of("fixed_output"), "提示")),
+                List.of(citation(DOCUMENT_ID, 0, 0.9, "片段")));
+
+        assertViolation(response, budget(10, 0, 1));
+    }
+
+    @Test
+    void rejectsContentWarningWithUnknownCategory() {
+        PythonAskResponse response = responseWithWarnings(
+                List.of(new PythonContentWarning(
+                        "WARN", List.of(1), List.of("unknown_category"), "提示")),
+                List.of(citation(DOCUMENT_ID, 0, 0.9, "片段")));
+
+        assertViolation(response, budget(10, 0, 1));
+    }
+
+    @Test
+    void rejectsOverlongContentWarningMessage() {
+        PythonAskResponse response = responseWithWarnings(
+                List.of(new PythonContentWarning(
+                        "WARN", List.of(1), List.of("role_change"), "a".repeat(501))),
+                List.of(citation(DOCUMENT_ID, 0, 0.9, "片段")));
+
+        assertViolation(response, budget(10, 0, 1));
+    }
+
+    @Test
+    void rejectsTooManyContentWarnings() {
+        List<PythonContentWarning> warnings = java.util.Collections.nCopies(
+                11, new PythonContentWarning("WARN", List.of(1), List.of("system_spoof"), "提示"));
+        PythonAskResponse response = responseWithWarnings(
+                warnings, List.of(citation(DOCUMENT_ID, 0, 0.9, "片段")));
+
+        assertViolation(response, budget(10, 0, 1));
+    }
+
+    @Test
     void rejectsRefusedAnswerWithOkBudgetStatus() {
         PythonAskResponse response = new PythonAskResponse(
                 "1.0", TRACE_ID, "资料不足", List.of(), 0.0, "OK",
@@ -257,6 +328,13 @@ class PythonResponseValidatorTest {
         return new PythonAskResponse(
                 "1.0", traceId, "答案", citations, confidence, budgetStatus,
                 tokenUsed, toolCalls, rounds, auditEvents(), NOW, null, false);
+    }
+
+    private PythonAskResponse responseWithWarnings(
+            List<PythonContentWarning> warnings, List<PythonCitation> citations) {
+        return new PythonAskResponse(
+                "1.0", TRACE_ID, "答案", citations, 0.9, "OK",
+                10, 0, 1, auditEvents(), NOW, null, false, warnings);
     }
 
     private List<PythonAuditEvent> auditEvents() {

@@ -72,6 +72,20 @@ class GatewayRouteContractTest {
     }
 
     @Test
+    void inviteCodeAdminRoutesForwardToUserService() throws IOException {
+        Route userService = routes().stream()
+                .filter(route -> route.id().equals("user-service"))
+                .findFirst()
+                .orElseThrow();
+        assertThat(userService.pathPatterns())
+                .as("邀请码管理接口由 user-service 提供，网关必须把 /api/v1/admin/invite-codes 转发给它")
+                .anyMatch(pattern -> covers(pattern, "/api/v1/admin/invite-codes"));
+        assertThat(userService.pathPatterns())
+                .anyMatch(pattern -> covers(
+                        pattern, "/api/v1/admin/invite-codes/00000000-0000-0000-0000-0000000000f1/revoke"));
+    }
+
+    @Test
     void everyRoutePathPatternStillOwnsAContractPath() throws IOException {
         Set<String> contractPaths = contractPaths();
         for (Route route : routes()) {

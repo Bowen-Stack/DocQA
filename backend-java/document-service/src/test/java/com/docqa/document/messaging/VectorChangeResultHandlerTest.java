@@ -60,13 +60,13 @@ class VectorChangeResultHandlerTest {
     void setUp() {
         DocumentProperties properties = new DocumentProperties();
         properties.setMqIdempotencyTtl(Duration.ofDays(7));
+        properties.setMqProcessingTtl(Duration.ofMinutes(3));
         handler = new VectorChangeResultHandler(
                 documentRepository,
                 new MqIdempotencyMarker(redisTemplate, properties),
                 objectMapper,
                 Clock.fixed(NOW, ZoneOffset.UTC),
                 cleanupTasks);
-        lenient().when(redisTemplate.hasKey(anyString())).thenReturn(false);
         lenient().when(redisTemplate.opsForValue()).thenReturn(valueOperations);
         // 原子占位默认成功（首次处理）
         lenient().when(valueOperations.setIfAbsent(anyString(), anyString(), any(Duration.class)))
@@ -80,7 +80,7 @@ class VectorChangeResultHandlerTest {
         handler.handle(MESSAGE_ID, bytes("DELETE_DOCUMENT", null, "COMPLETED", 0L, null));
 
         verify(documentRepository).recordVectorConfirmation(TENANT_ID, DOCUMENT_ID, 0L, NOW);
-        verify(valueOperations).set(anyString(), anyString(), eq(Duration.ofDays(7)));
+        verify(valueOperations).set(anyString(), eq(MqIdempotencyMarker.DONE), eq(Duration.ofDays(7)));
     }
 
     @Test
@@ -169,18 +169,18 @@ class VectorChangeResultHandlerTest {
         handler.handle(MESSAGE_ID, bytes("RENAME", null, "COMPLETED", 0L, null));
 
         verifyNoInteractions(documentRepository);
-        verify(valueOperations).set(anyString(), anyString(), eq(Duration.ofDays(7)));
+        verify(valueOperations).set(anyString(), eq(MqIdempotencyMarker.DONE), eq(Duration.ofDays(7)));
     }
 
     @Test
     void aRedeliveredConfirmationIsSkipped() throws Exception {
         // 重投时原子占位失败（false）表示已处理
-        when(valueOperations.setIfAbsent(eq(IDEMPOTENCY_KEY), eq("1"), eq(Duration.ofDays(7))))
-                .thenReturn(false);
+        when(valueOperations.setIfAbsent(eq(IDEMPOTENCY_KEY), eq(MqIdempotencyMarker.PROCESSING),
+                eq(Duration.ofMinutes(3)))).thenReturn(false);
 
         handler.handle(MESSAGE_ID, bytes("DELETE_DOCUMENT", null, "COMPLETED", 0L, null));
 
-        verify(valueOperations).setIfAbsent(eq(IDEMPOTENCY_KEY), eq("1"), eq(Duration.ofDays(7)));
+        verify(valueOperations).setIfAbsent(eq(IDEMPOTENCY_KEY), eq(MqIdempotencyMarker.PROCESSING), eq(Duration.ofMinutes(3)));
         verifyNoInteractions(documentRepository);
     }
 
@@ -189,7 +189,7 @@ class VectorChangeResultHandlerTest {
         handler.handle(MESSAGE_ID, "{ not json".getBytes(StandardCharsets.UTF_8));
 
         verifyNoInteractions(documentRepository);
-        verify(valueOperations).set(anyString(), anyString(), eq(Duration.ofDays(7)));
+        verify(valueOperations).set(anyString(), eq(MqIdempotencyMarker.DONE), eq(Duration.ofDays(7)));
     }
 
     private void givenDocument(DocumentRow document) {

@@ -4,8 +4,11 @@ import com.docqa.common.api.FieldViolation;
 import com.docqa.common.error.BusinessException;
 import com.docqa.common.error.ErrorCode;
 import com.docqa.user.config.AuthProperties;
+import com.docqa.user.config.RegistrationMode;
+import com.docqa.user.config.RegistrationProperties;
 import com.docqa.user.domain.AppUserRow;
 import com.docqa.user.domain.IdempotencyOperation;
+import com.docqa.user.domain.InviteGrant;
 import com.docqa.user.domain.NewUser;
 import com.docqa.user.domain.UserCredentials;
 import com.docqa.user.domain.UserRole;
@@ -28,6 +31,7 @@ import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Supplier;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -61,7 +65,9 @@ public class AuthService {
     private final JwtService jwtService;
     private final PasswordEncoder passwordEncoder;
     private final AuthProperties properties;
+    private final RegistrationProperties registrationProperties;
     private final TenantResolver tenantResolver;
+    private final InviteRegistrationService inviteRegistrationService;
     private final Clock clock;
 
     /**
@@ -83,6 +89,8 @@ public class AuthService {
             PasswordEncoder passwordEncoder,
             AuthProperties properties,
             TenantResolver tenantResolver,
+            RegistrationProperties registrationProperties,
+            InviteRegistrationService inviteRegistrationService,
             Clock clock) {
         this.userRepository = userRepository;
         this.roleRepository = roleRepository;
@@ -96,6 +104,8 @@ public class AuthService {
         this.passwordEncoder = passwordEncoder;
         this.properties = properties;
         this.tenantResolver = tenantResolver;
+        this.registrationProperties = registrationProperties;
+        this.inviteRegistrationService = inviteRegistrationService;
         this.clock = clock;
         this.unknownUserPasswordHash = passwordEncoder.encode(UUID.randomUUID().toString());
     }
@@ -127,11 +137,18 @@ public class AuthService {
         return startSession(tenantId, credentials.id());
     }
 
+    /** 当前生效的注册模式；公开接口只暴露这个枚举，不暴露其来源配置。 */
+    public RegistrationMode registrationMode() {
+        return registrationProperties.effectiveMode(properties);
+    }
+
     public IssuedSession register(RegisterRequest request, String idempotencyKey, String remoteAddress) {
-        if (!properties.isSelfRegistrationEnabled()) {
+        RegistrationMode mode = registrationMode();
+        if (mode == RegistrationMode.CLOSED) {
             throw new BusinessException(ErrorCode.USR_FORBIDDEN_001, "自助注册已关闭，请联系管理员建号。");
         }
         // 双维 key：解析后的客户端 IP + 提交的用户名指纹，避免网关转发后 IP 塌缩成全站共享配额。
+        // 邀请码模式同样先计数再校验邀请码，校验失败的请求也计入限流。
         RateLimitDecision decision = registrationRateLimiter.check(remoteAddress, request.username());
         if (!decision.allowed()) {
             throw new RateLimitedException(ErrorCode.COM_RATE_LIMIT_001, decision.retryAfterSeconds());
@@ -141,17 +158,53 @@ public class AuthService {
         String password = request.password();
         String key = requireIdempotencyKey(idempotencyKey);
         rejectWeakPassword("password", password);
+        if (mode == RegistrationMode.INVITE) {
+            return registerWithInvite(request, username, password, key);
+        }
+        return registerOpen(request, username, password, key);
+    }
+
+    private IssuedSession registerOpen(
+            RegisterRequest request, String username, String password, String key) {
         // 注册须过租户级准入白名单，不能凭猜中的 slug 落入任意 ACTIVE/TRIAL 租户。
         UUID tenantId = tenantResolver.resolveForRegistration(request.tenantSlug());
-
         String scope = principal(tenantId, username);
         String fingerprint = Fingerprints.sha256(
                 IdempotencyOperation.REGISTER.name()
                         + '\u0000' + tenantId
                         + '\u0000' + username
                         + '\u0000' + password);
-        AtomicReference<IssuedSession> issued = new AtomicReference<>();
+        return runIdempotentRegistration(scope, key, fingerprint, () -> createUser(tenantId, username, password));
+    }
 
+    private IssuedSession registerWithInvite(
+            RegisterRequest request, String username, String password, String key) {
+        String inviteCode = InviteRegistrationService.normalizeCode(request.inviteCode());
+        // 只读解析租户用于幂等 scope；真正有效性（过期/吊销/用完）在事务内原子扣减时裁决。
+        UUID tenantId = inviteRegistrationService.resolveTenantId(inviteCode);
+        if (request.tenantSlug() != null && !request.tenantSlug().isBlank()) {
+            UUID requestedTenant = tenantResolver.resolve(request.tenantSlug());
+            if (!requestedTenant.equals(tenantId)) {
+                throw new BusinessException(ErrorCode.USR_INVITE_001);
+            }
+        }
+        String scope = principal(tenantId, username);
+        String fingerprint = Fingerprints.sha256(
+                IdempotencyOperation.REGISTER.name()
+                        + '\u0000' + tenantId
+                        + '\u0000' + username
+                        + '\u0000' + password
+                        + '\u0000' + inviteCode);
+        return runIdempotentRegistration(scope, key, fingerprint, () -> {
+            InviteGrant grant = inviteRegistrationService.register(
+                    inviteCode, username, password, tenantId);
+            return startSession(grant.tenantId(), grant.userId());
+        });
+    }
+
+    private IssuedSession runIdempotentRegistration(
+            String scope, String key, String fingerprint, Supplier<IssuedSession> action) {
+        AtomicReference<IssuedSession> issued = new AtomicReference<>();
         IdempotencyGuard.Outcome<LoginResponse> outcome = idempotencyGuard.run(
                 scope,
                 IdempotencyOperation.REGISTER,
@@ -159,7 +212,7 @@ public class AuthService {
                 fingerprint,
                 LoginResponse.class,
                 () -> {
-                    IssuedSession session = createUser(tenantId, username, password);
+                    IssuedSession session = action.get();
                     issued.set(session);
                     return toResponse(session);
                 });

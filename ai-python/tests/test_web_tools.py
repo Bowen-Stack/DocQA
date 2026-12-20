@@ -84,9 +84,11 @@ async def test_default_service_wires_and_closes_web_tools_when_enabled() -> None
         names = set(service._tools.names())
         assert WEB_TOOL_NAMES <= names
         client = service._web.client
-        assert client._client.is_closed is False
+        # 生产路径按请求构造 pinned transport，不保留共享 httpx client；
+        # aclose 必须可重复调用且不抛错。
+        assert client._client is None
         await service.aclose()
-        assert client._client.is_closed is True
+        await service.aclose()
     finally:
         await service.aclose()
         await redis_client.aclose()

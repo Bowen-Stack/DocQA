@@ -38,6 +38,16 @@ public class RedisQuotaUsageStore implements QuotaUsageStore {
             return 1
             """, Long.class);
 
+    private static final DefaultRedisScript<Long> REFUND_QUESTION_SCRIPT = new DefaultRedisScript<>("""
+            local questions = tonumber(redis.call('HGET', KEYS[1], 'questions') or '0')
+            if questions <= 0 then
+              return 0
+            end
+            redis.call('HINCRBY', KEYS[1], 'questions', -1)
+            redis.call('EXPIRE', KEYS[1], ARGV[1])
+            return 1
+            """, Long.class);
+
     private final StringRedisTemplate redisTemplate;
 
     public RedisQuotaUsageStore(StringRedisTemplate redisTemplate) {
@@ -64,6 +74,14 @@ public class RedisQuotaUsageStore implements QuotaUsageStore {
                 ADD_TOKENS_SCRIPT,
                 List.of(key(userId, day)),
                 String.valueOf(tokens),
+                String.valueOf(TTL_SECONDS));
+    }
+
+    @Override
+    public void refundQuestion(UUID userId, LocalDate day) {
+        redisTemplate.execute(
+                REFUND_QUESTION_SCRIPT,
+                List.of(key(userId, day)),
                 String.valueOf(TTL_SECONDS));
     }
 

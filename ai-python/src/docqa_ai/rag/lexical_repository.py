@@ -9,7 +9,7 @@ from typing import Any, Protocol
 import psycopg
 
 from docqa_ai.protocol.models import DocumentScope
-from docqa_ai.rag.pg_connection import PgConnectionProvider
+from docqa_ai.rag.pg_connection import DEFAULT_STATEMENT_TIMEOUT_MS, PgConnectionProvider
 from docqa_ai.rag.repository import _TABLE_NAME, ChunkRecord
 from docqa_ai.text.lexical import LEXICAL_TSQUERY_SQL, LEXICAL_TSVECTOR_SQL
 
@@ -103,13 +103,18 @@ class PgLexicalRepository:
         connect_timeout_s: int = 3,
         *,
         connection_provider: PgConnectionProvider | None = None,
+        statement_timeout_ms: int = DEFAULT_STATEMENT_TIMEOUT_MS,
     ) -> None:
         self._dsn = dsn
         if not _TABLE_NAME.fullmatch(table):
             raise ValueError("invalid lexical table name")
         self._table = table
         self._connect_timeout_s = connect_timeout_s
-        self._connections = connection_provider or PgConnectionProvider(dsn, connect_timeout_s)
+        self._connections = connection_provider or PgConnectionProvider(
+            dsn,
+            connect_timeout_s,
+            statement_timeout_ms=statement_timeout_ms,
+        )
 
     async def search(
         self,

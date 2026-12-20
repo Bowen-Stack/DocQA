@@ -10,12 +10,24 @@ from __future__ import annotations
 
 import ssl
 from collections.abc import AsyncIterator, Iterable
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import httpcore
 import httpx
 
-from docqa_ai.tools.web.urls import TargetUrl
+if TYPE_CHECKING:  # annotation-only: tools.web imports this module, so importing it here would be circular
+    from docqa_ai.tools.web.urls import TargetUrl
+
+# httpcore exposes no shared ``HTTPError`` base: its failures derive from
+# TimeoutException, NetworkError, ProtocolError or ProxyError directly.
+_CORE_ERRORS = (
+    httpcore.TimeoutException,
+    httpcore.NetworkError,
+    httpcore.ProtocolError,
+    httpcore.ProxyError,
+)
+if TYPE_CHECKING:  # annotation-only alias for the union above
+    CoreError = httpcore.TimeoutException | httpcore.NetworkError | httpcore.ProtocolError | httpcore.ProxyError
 
 
 class PinnedNetworkBackend(httpcore.AsyncNetworkBackend):
@@ -39,8 +51,8 @@ class PinnedNetworkBackend(httpcore.AsyncNetworkBackend):
         socket_options: Iterable[Any] | None = None,
     ) -> httpcore.AsyncNetworkStream:
         if host.rstrip(".").lower() != self._host or port != self._port:
-            raise httpcore.ConnectError("request origin does not match the validated model endpoint")
-        last_error: httpcore.HTTPError | None = None
+            raise httpcore.ConnectError("request origin does not match the validated endpoint")
+        last_error: CoreError | None = None
         for address in self._addresses:
             try:
                 # ``address`` is always an IP literal returned by validate_url;
@@ -54,7 +66,7 @@ class PinnedNetworkBackend(httpcore.AsyncNetworkBackend):
                 )
             except (httpcore.ConnectError, httpcore.ConnectTimeout) as exc:
                 last_error = exc
-        raise httpcore.ConnectError("no validated model endpoint address is reachable") from last_error
+        raise httpcore.ConnectError("no validated endpoint address is reachable") from last_error
 
     async def connect_unix_socket(self, path: str, **kwargs: Any) -> httpcore.AsyncNetworkStream:
         raise httpcore.ConnectError("Unix sockets are not valid model endpoint targets")
@@ -71,7 +83,7 @@ class _ResponseStream(httpx.AsyncByteStream):
         try:
             async for chunk in self._stream:
                 yield chunk
-        except httpcore.HTTPError as exc:
+        except _CORE_ERRORS as exc:
             raise _httpx_error(exc) from exc
 
     async def aclose(self) -> None:
@@ -79,7 +91,17 @@ class _ResponseStream(httpx.AsyncByteStream):
             await self._stream.aclose()
 
 
-def _httpx_error(exc: httpcore.HTTPError) -> httpx.HTTPError:
+def _httpx_error(exc: CoreError) -> httpx.HTTPError:
+    # Keep the timeout kind (connect / read / write / pool) so callers that
+    # retry only on connect timeouts keep working across the transport boundary.
+    if isinstance(exc, httpcore.ConnectTimeout):
+        return httpx.ConnectTimeout(str(exc))
+    if isinstance(exc, httpcore.ReadTimeout):
+        return httpx.ReadTimeout(str(exc))
+    if isinstance(exc, httpcore.WriteTimeout):
+        return httpx.WriteTimeout(str(exc))
+    if isinstance(exc, httpcore.PoolTimeout):
+        return httpx.PoolTimeout(str(exc))
     if isinstance(exc, httpcore.TimeoutException):
         return httpx.TimeoutException(str(exc))
     if isinstance(exc, httpcore.ConnectError):
@@ -106,9 +128,9 @@ class PinnedAsyncHTTPTransport(httpx.AsyncBaseTransport):
     def _check_origin(self, url: httpx.URL) -> None:
         port = url.port or (443 if url.scheme == "https" else 80)
         if url.scheme != self._target.scheme or (url.host or "").rstrip(".").lower() != self._target.host:
-            raise httpx.ConnectError("request origin does not match the validated model endpoint")
+            raise httpx.ConnectError("request origin does not match the validated endpoint")
         if port != self._target.port:
-            raise httpx.ConnectError("request port does not match the validated model endpoint")
+            raise httpx.ConnectError("request port does not match the validated endpoint")
 
     async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
         self._check_origin(request.url)
@@ -126,7 +148,7 @@ class PinnedAsyncHTTPTransport(httpx.AsyncBaseTransport):
         )
         try:
             core_response = await self._pool.handle_async_request(core_request)
-        except httpcore.HTTPError as exc:
+        except _CORE_ERRORS as exc:
             raise _httpx_error(exc) from exc
         return httpx.Response(
             status_code=core_response.status,

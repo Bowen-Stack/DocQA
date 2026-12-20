@@ -13,6 +13,9 @@ import com.docqa.common.error.ErrorCode;
 import com.docqa.common.metrics.BusinessMetrics;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
+import java.net.ConnectException;
+import java.net.SocketException;
+import java.nio.channels.ClosedChannelException;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
@@ -38,6 +41,8 @@ public class WebClientPythonAgentClient implements PythonAgentClient {
     private static final String STREAM_CIRCUIT_BREAKER_NAME = "pythonAgentStream";
     private static final String SYNC_ENDPOINT = "/agent/ask";
     private static final String STREAM_ENDPOINT = "/agent/ask/stream";
+    private static final int MAX_CONNECTION_ATTEMPTS = 2;
+    private static final long RETRY_BACKOFF_MILLIS = 100;
     private static final ParameterizedTypeReference<ServerSentEvent<String>> SERVER_SENT_EVENT_TYPE =
             new ParameterizedTypeReference<>() {
             };
@@ -113,26 +118,7 @@ public class WebClientPythonAgentClient implements PythonAgentClient {
         }
         long startedAt = System.nanoTime();
         try {
-            Flux<ServerSentEvent<String>> events = webClient.post()
-                    .uri(STREAM_ENDPOINT)
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .header(HttpHeaders.ACCEPT, MediaType.TEXT_EVENT_STREAM_VALUE)
-                    .header("X-Trace-Id", traceId)
-                    .header("traceparent", traceparent(traceId))
-                    .headers(h -> HmacRequestSigner.apply(h, properties.getInternalHmacSecret(),
-                            "POST", STREAM_ENDPOINT, "",
-                            HmacRequestSigner.bodyBytes(objectMapper, request)))
-                    .bodyValue(request)
-                    .exchangeToMono(response -> {
-                        if (response.statusCode().isError()) {
-                            return response.bodyToMono(String.class)
-                                    .defaultIfEmpty("")
-                                    .flatMap(body -> Mono.error(
-                                            mapHttpError(response.statusCode().value(), body)));
-                        }
-                        return relayBody(response.bodyToFlux(SERVER_SENT_EVENT_TYPE));
-                    })
-                    .block(properties.getResponseTimeout().plusMillis(500));
+            Flux<ServerSentEvent<String>> events = openStreamWithConnectionRetry(request, traceId);
             streamCircuitBreaker.onSuccess(System.nanoTime() - startedAt, TimeUnit.NANOSECONDS);
             metrics.pythonRequest("SUCCESS", null);
             return events;
@@ -151,6 +137,106 @@ public class WebClientPythonAgentClient implements PythonAgentClient {
         } finally {
             recordBreakerState(streamCircuitBreaker, STREAM_CIRCUIT_BREAKER_NAME);
         }
+    }
+
+    /**
+     * 下游重启后池中首个请求可能拿到失效连接：对连接类错误做一次有限重试（仅首字节前，
+     * 此时 Python 尚未返回响应头），让网关在秒级自动恢复。
+     */
+    private Flux<ServerSentEvent<String>> openStreamWithConnectionRetry(
+            PythonAskRequest request, String traceId) {
+        RuntimeException last = null;
+        for (int attempt = 1; attempt <= MAX_CONNECTION_ATTEMPTS; attempt++) {
+            try {
+                return webClient.post()
+                        .uri(STREAM_ENDPOINT)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .header(HttpHeaders.ACCEPT, MediaType.TEXT_EVENT_STREAM_VALUE)
+                        .header("X-Trace-Id", traceId)
+                        .header("traceparent", traceparent(traceId))
+                        .headers(h -> HmacRequestSigner.apply(h, properties.getInternalHmacSecret(),
+                                "POST", STREAM_ENDPOINT, "",
+                                HmacRequestSigner.bodyBytes(objectMapper, request)))
+                        .bodyValue(request)
+                        .exchangeToMono(response -> {
+                            if (response.statusCode().isError()) {
+                                return response.bodyToMono(String.class)
+                                        .defaultIfEmpty("")
+                                        .flatMap(body -> Mono.error(
+                                                mapHttpError(response.statusCode().value(), body)));
+                            }
+                            return relayBody(response.bodyToFlux(SERVER_SENT_EVENT_TYPE));
+                        })
+                        .block(properties.getResponseTimeout().plusMillis(500));
+            } catch (WebClientRequestException ex) {
+                last = ex;
+                if (attempt >= MAX_CONNECTION_ATTEMPTS || isTimeout(ex) || !isConnectionFailure(ex)) {
+                    if (isTimeout(ex)) {
+                        throw timeout();
+                    }
+                    throw new PythonCallException(
+                            ErrorCode.AGT_UPSTREAM_001, "Python stream call failed", List.of(), false);
+                }
+                pauseBeforeRetry();
+            }
+        }
+        throw last == null
+                ? new PythonCallException(ErrorCode.AGT_UPSTREAM_001, "Python stream call failed", List.of(), false)
+                : last;
+    }
+
+    private PythonAskResponse execute(PythonAskRequest request, String traceId) {
+        WebClientRequestException lastConnectionFailure = null;
+        for (int attempt = 1; attempt <= MAX_CONNECTION_ATTEMPTS; attempt++) {
+            try {
+                return executeOnce(request, traceId);
+            } catch (WebClientRequestException ex) {
+                if (isTimeout(ex)) {
+                    throw timeout();
+                }
+                lastConnectionFailure = ex;
+                if (attempt >= MAX_CONNECTION_ATTEMPTS || !isConnectionFailure(ex)) {
+                    throw new PythonCallException(ErrorCode.AGT_UPSTREAM_001, "Python is unreachable", List.of(), false);
+                }
+                pauseBeforeRetry();
+            }
+        }
+        throw new PythonCallException(ErrorCode.AGT_UPSTREAM_001, "Python is unreachable", List.of(), false);
+    }
+
+    private static void pauseBeforeRetry() {
+        try {
+            Thread.sleep(RETRY_BACKOFF_MILLIS);
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
+    private static boolean isConnectionFailure(Throwable throwable) {
+        Throwable current = throwable;
+        while (current != null) {
+            if (current instanceof ConnectException
+                    || current instanceof ClosedChannelException
+                    || current instanceof SocketException) {
+                return true;
+            }
+            String name = current.getClass().getSimpleName();
+            if (name.contains("PrematureClose") || name.contains("ConnectException")
+                    || name.contains("ClosedChannel")) {
+                return true;
+            }
+            String message = current.getMessage();
+            if (message != null) {
+                String lower = message.toLowerCase();
+                if (lower.contains("connection reset") || lower.contains("connection refused")
+                        || lower.contains("broken pipe") || lower.contains("premature close")
+                        || lower.contains("connection closed")) {
+                    return true;
+                }
+            }
+            current = current.getCause();
+        }
+        return false;
     }
 
     /**
@@ -211,7 +297,7 @@ public class WebClientPythonAgentClient implements PythonAgentClient {
         }
     }
 
-    private PythonAskResponse execute(PythonAskRequest request, String traceId) {
+    private PythonAskResponse executeOnce(PythonAskRequest request, String traceId) {
         try {
             JsonNode body = webClient.post()
                     .uri(SYNC_ENDPOINT)
@@ -230,10 +316,7 @@ public class WebClientPythonAgentClient implements PythonAgentClient {
         } catch (WebClientResponseException ex) {
             throw mapHttpError(ex);
         } catch (WebClientRequestException ex) {
-            if (isTimeout(ex)) {
-                throw timeout();
-            }
-            throw new PythonCallException(ErrorCode.AGT_UPSTREAM_001, "Python is unreachable", List.of(), false);
+            throw ex;
         } catch (JsonProcessingException ex) {
             throw protocolFailure("Python response is not valid JSON", true);
         }

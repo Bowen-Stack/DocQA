@@ -386,6 +386,62 @@ async def test_adapter_closes_on_normal_and_error_paths() -> None:
     assert closed == ["closed", "closed"]
 
 
+@pytest.mark.asyncio
+async def test_adapter_maps_evidence_positions_to_context_block_indexes() -> None:
+    """RAG 图按 1..N 编号证据，服务响应按 ContextBlock.index（0-based）查引用；适配层负责对齐。"""
+    from docqa_ai.agent.rag_graph import RagEvidence, RagResult
+    from docqa_ai.providers.planner import ContextBlock
+    from tests.conftest import DOCUMENT_ID
+
+    class _Graph:
+        async def run(self, question: str, **kw):
+            return RagResult(
+                question=question,
+                answer="ok",
+                citations=(1,),
+                refused=False,
+                sufficient=True,
+                top_score=0.9,
+                rounds=1,
+                sub_queries=(question,),
+                evidence=(
+                    RagEvidence(
+                        chunk_id="c-9",
+                        document_id=str(DOCUMENT_ID),
+                        chunk_index=9,
+                        content="alpha",
+                        score=0.9,
+                        rank=1,
+                    ),
+                ),
+                history=(),
+            )
+
+    block = ContextBlock(
+        index=3,
+        document_id=DOCUMENT_ID,
+        chunk_index=9,
+        content="alpha",
+        score=0.9,
+    )
+    inp = GraphInput(
+        question="q",
+        plan_context=PlanContext(
+            question="q",
+            history=(),
+            context_blocks=(block,),
+            observations=(),
+            allowed_tools=(),
+            round_number=1,
+            max_rounds=2,
+            max_output_tokens=100,
+            model="stub",
+        ),
+    )
+    out = await RAGGraphAdapter(_Graph()).run(inp)
+    assert out.citation_indexes == (3,)
+
+
 # ---------------------------------------------------------------- factory
 
 
@@ -472,3 +528,182 @@ async def test_production_rag_retriever_uses_real_chunk_fields() -> None:
         ("c-1", "doc-1", 2, "正文一", 0.9, 1),
         ("doc-2:0", "doc-2", 0, "正文二", 0.4, 2),
     ]
+
+
+@pytest.mark.asyncio
+async def test_chat_cancellation_releases_experiment_reservation_once() -> None:
+    import asyncio
+
+    from docqa_ai.governance.experiment_budget import InMemoryExperimentBudgetStore
+
+    calls = 0
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal calls
+        calls += 1
+        raise asyncio.CancelledError()
+
+    budget = _FakeBudget()
+    experiment = InMemoryExperimentBudgetStore(10, 100_000)
+    governor = BudgetedCallGovernor(budget, experiment, "trace-1")  # type: ignore[arg-type]
+    chat = _chat(httpx.MockTransport(handler), governor=governor)
+    try:
+        with pytest.raises(asyncio.CancelledError):
+            await chat.complete(system="s", user="u", max_tokens=16, tag="answer")
+    finally:
+        await chat.aclose()
+    snapshot = await experiment.snapshot()
+    assert calls == 1
+    assert snapshot.calls_used == 0
+    assert snapshot.tokens_used == 0
+    assert len(budget.settle_calls) == 1
+
+
+@pytest.mark.asyncio
+async def test_chat_unexpected_exception_does_not_leak_reservation() -> None:
+    from docqa_ai.governance.experiment_budget import InMemoryExperimentBudgetStore
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        raise RuntimeError("transport exploded")
+
+    budget = _FakeBudget()
+    experiment = InMemoryExperimentBudgetStore(10, 100_000)
+    governor = BudgetedCallGovernor(budget, experiment, "trace-1")  # type: ignore[arg-type]
+    chat = _chat(httpx.MockTransport(handler), governor=governor)
+    try:
+        with pytest.raises(RuntimeError, match="transport exploded"):
+            await chat.complete(system="s", user="u", max_tokens=16, tag="answer")
+    finally:
+        await chat.aclose()
+    snapshot = await experiment.snapshot()
+    assert snapshot.calls_used == 0
+    assert snapshot.tokens_used == 0
+    assert budget.settle_calls == [("trace-1", budget.reserve_calls[0][1], 0)]
+
+
+@pytest.mark.asyncio
+async def test_production_retriever_forwards_tenant_to_strict_retrieval() -> None:
+    from docqa_ai.protocol.models import DocumentScope
+    from docqa_ai.providers.embeddings import OfflineEmbeddingProvider
+    from docqa_ai.rag.repository import ChunkRecord, InMemoryVectorRepository
+    from docqa_ai.rag.service import RetrievalService, RetrievalUnavailable
+    from tests.conftest import DOCUMENT_ID, TENANT_ID
+
+    embedder = OfflineEmbeddingProvider()
+    vector = (await embedder.embed(["alpha"], 1.0))[0]
+    repository = InMemoryVectorRepository(
+        [
+            ChunkRecord(
+                vector_id=__import__("uuid").uuid4(),
+                document_id=DOCUMENT_ID,
+                chunk_index=0,
+                content="alpha",
+                embedding=tuple(vector),
+                metadata={"index_version": "v1"},
+                tenant_id=str(TENANT_ID),
+            )
+        ]
+    )
+    retrieval = RetrievalService(repository, embedder, require_tenant_id=True)
+    scopes = (DocumentScope(document_id=DOCUMENT_ID, index_version="v1"),)
+    evidences = await ProductionRagRetriever(retrieval, scopes, tenant_id=TENANT_ID).retrieve("alpha")
+    assert [item.content for item in evidences] == ["alpha"]
+    with pytest.raises(RetrievalUnavailable, match="tenant_id is required"):
+        await ProductionRagRetriever(retrieval, scopes).retrieve("alpha")
+
+
+@pytest.mark.asyncio
+async def test_agentic_arm_uses_strict_retrieval_with_tenant_id() -> None:
+    """agentic 图臂在严格模式检索桩下也能真正执行检索（而不是 503）。"""
+    from docqa_ai.agent.rag_graph import AgenticRagGraph, QueryAnalysis, SynthesizedAnswer
+    from docqa_ai.protocol.models import DocumentScope
+    from docqa_ai.providers.embeddings import OfflineEmbeddingProvider
+    from docqa_ai.rag.repository import ChunkRecord, InMemoryVectorRepository
+    from docqa_ai.rag.service import RetrievalService
+    from tests.conftest import DOCUMENT_ID, TENANT_ID
+
+    embedder = OfflineEmbeddingProvider()
+    vector = (await embedder.embed(["alpha"], 1.0))[0]
+    repository = InMemoryVectorRepository(
+        [
+            ChunkRecord(
+                vector_id=__import__("uuid").uuid4(),
+                document_id=DOCUMENT_ID,
+                chunk_index=0,
+                content="alpha",
+                embedding=tuple(vector),
+                metadata={"index_version": "v1"},
+                tenant_id=str(TENANT_ID),
+            )
+        ]
+    )
+    retrieval = RetrievalService(repository, embedder, require_tenant_id=True, min_score=0.0)
+    scopes = (DocumentScope(document_id=DOCUMENT_ID, index_version="v1"),)
+
+    class Analyzer:
+        async def analyze(self, question: str) -> QueryAnalysis:
+            return QueryAnalysis(sub_queries=(question,), needs_decomposition=False)
+
+    class Answerer:
+        async def answer(self, question: str, chunks):
+            return SynthesizedAnswer(answer="ok", citations=(1,), refused=False)
+
+    graph = AgenticRagGraph(
+        retriever=ProductionRagRetriever(retrieval, scopes, tenant_id=TENANT_ID),
+        analyzer=Analyzer(),
+        rewriter=None,
+        answerer=Answerer(),
+    )
+    result = await graph.run("alpha")
+    assert result.answer == "ok"
+    assert result.citations == (1,)
+    assert result.evidence and result.evidence[0].content == "alpha"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["agentic", "langchain"])
+async def test_factory_uses_resolved_connection_and_request_limits(mode: str) -> None:
+    from docqa_ai.agent.rag_graph_factory import _resolved_endpoint
+    from docqa_ai.governance.model_connection import ResolvedPlanner
+
+    settings = _settings(mode)
+    factory = build_agentic_factory(settings) if mode == "agentic" else build_langchain_factory(settings)
+    deadline = Deadline(5000)
+    request = SimpleNamespace(trace_id="trace-77", document_scopes=(), tenant_id="tenant-1", max_rounds=1)
+    resolved = ResolvedPlanner(
+        planner=object(),  # type: ignore[arg-type]
+        model="tenant-model",
+        provider="openai",
+        base_url="https://tenant.example.test/v1",
+        api_key="tenant-key",
+    )
+    prepared = SimpleNamespace(resolved=resolved)
+    port = factory(
+        request=request,
+        deadline=deadline,
+        prepared=prepared,
+        settings=settings,
+        retrieval=object(),
+        checkpointer=None,
+        answer_sink=None,
+        budget=_FakeBudget(),
+        tracer=object(),
+        experiment=_FakeExperiment(),
+    )
+    graph = port._graph
+    chat = port._usage
+    assert chat.model == "tenant-model"
+    assert chat._base_url == "https://tenant.example.test/v1"
+    assert chat._api_key == "tenant-key"
+    assert chat._deadline is deadline
+    assert chat._timeout_s == settings.llm_timeout_ms / 1000.0
+    assert graph._max_rounds == 1
+    assert graph._deadline is deadline
+    assert graph._retriever._tenant_id == "tenant-1"
+    assert _resolved_endpoint(settings, prepared) == (
+        "https://tenant.example.test/v1",
+        "tenant-key",
+        "tenant-model",
+        None,
+    )
+    await chat.aclose()

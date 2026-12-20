@@ -72,3 +72,59 @@ export interface UserListData {
   /** 本次实际生效的每页条数，由服务端回显而不是前端假设。 */
   limit: number;
 }
+
+/** 契约 `InviteCodeStatus`：由吊销位、过期时间与使用次数即时推导。 */
+export type InviteCodeStatus = 'ACTIVE' | 'REVOKED' | 'EXPIRED' | 'EXHAUSTED';
+
+export const INVITE_CODE_STATUSES: readonly InviteCodeStatus[] = ['ACTIVE', 'REVOKED', 'EXPIRED', 'EXHAUSTED'];
+
+/** 契约 `CreateInviteCodeRequest.maxUses` 与读侧 `maxUses` 共用的数值区间。 */
+export const INVITE_CODE_MAX_USES_MIN = 1;
+
+export const INVITE_CODE_MAX_USES_MAX = 1000;
+
+/** 契约 `InviteCodeListData.items` 的 maxItems，与列表 `limit` 上限同值。 */
+export const INVITE_CODE_LIST_LIMIT_MAX = 100;
+
+/** 契约 `InviteCodeData`：列表项只返回打码前缀，永不返回明文邀请码。 */
+export interface InviteCodeData {
+  inviteCodeId: string;
+  maskedCode: string;
+  role: UserRole;
+  maxUses: number;
+  usedCount: number;
+  status: InviteCodeStatus;
+  expiresAt: string;
+  createdBy: string;
+  createdAt: string;
+  revokedAt: string | null;
+}
+
+/** 契约 `InviteCodeCreatedData`：生成响应携带唯一一次明文 `code`。 */
+export interface InviteCodeCreatedData {
+  inviteCodeId: string;
+  code: string;
+  maskedCode: string;
+  role: UserRole;
+  maxUses: number;
+  usedCount: number;
+  status: InviteCodeStatus;
+  expiresAt: string;
+  createdBy: string;
+  createdAt: string;
+  revokedAt: string | null;
+}
+
+/** 契约 `CreateInviteCodeRequest`（additionalProperties: false）。 */
+export interface CreateInviteCodeRequest {
+  role: UserRole;
+  maxUses: number;
+  expiresAt: string;
+}
+
+/** 邀请码 keyset 分页信封；契约有意不返回 `total`。 */
+export interface InviteCodeListData {
+  items: InviteCodeData[];
+  nextCursor: string | null;
+  limit: number;
+}

@@ -127,6 +127,7 @@ public class JdbcMessageRepository implements MessageRepository {
                         SELECT a.id, a.role, a.content, a.metadata, a.created_at
                         FROM message a
                         INNER JOIN message u ON u.conversation_id = a.conversation_id
+                            AND u.tenant_id = a.tenant_id
                             AND u.client_request_id = ?
                             AND u.role = 'USER'
                         WHERE a.tenant_id = ? AND a.conversation_id = ?
@@ -136,6 +137,21 @@ public class JdbcMessageRepository implements MessageRepository {
                         """,
                 ROW_MAPPER,
                 clientRequestId, tenantId.toString(), conversationId.toString());
+        return messages.isEmpty() ? java.util.Optional.empty() : java.util.Optional.of(messages.get(0));
+    }
+
+    @Override
+    public java.util.Optional<StoredMessage> findUserByClientRequestId(
+            UUID tenantId, UUID conversationId, String clientRequestId) {
+        List<StoredMessage> messages = jdbcTemplate.query("""
+                        SELECT id, role, content, metadata, created_at
+                        FROM message
+                        WHERE tenant_id = ? AND conversation_id = ?
+                            AND role = 'USER' AND client_request_id = ?
+                        LIMIT 1
+                        """,
+                ROW_MAPPER,
+                tenantId.toString(), conversationId.toString(), clientRequestId);
         return messages.isEmpty() ? java.util.Optional.empty() : java.util.Optional.of(messages.get(0));
     }
 }

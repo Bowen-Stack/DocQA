@@ -15,7 +15,7 @@
 | P2 | 本轮修复已按报告第 5 节顺序发布（**写侧强制 tenant_id 的代码先上线**） | `修复执行报告.md` 第 5 节 |
 | P3 | 回填已完成且 `unresolvedDocuments` / `emptyTenantRows` 均为 0 | `python -m docqa_ai.maintenance.backfill_tenant_id --mapping ...`（回填后复跑） |
 | P4 | `DOCQA_ENV=prod` + `DOCQA_AI_INTERNAL_TOKEN` 已注入，`api_host` / `/metrics` 暴露面符合拓扑 | 生产守卫 fail-fast；`CONTRIBUTING.md` |
-| P5 | SLO 与告警规则已加载、错误预算基线已取 | 同目录 `drill_slo_alerts.yaml` |
+| P5 | SLO 与告警规则已加载、错误预算基线已取 | 同目录 `drill_slo_alerts.yaml`（SLO 说明）与 `drill_slo_alerts.rules.yml`（Prometheus 规则） |
 | P6 | 监控面板：`/health/ready`、ask 延迟/错误率、PG 连接池、MQ 堆积、Redis PING | — |
 | P7 | 回滚窗口与审批人已就位；旧版本 digest 已记录 | 第 3 节 |
 

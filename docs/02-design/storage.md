@@ -10,7 +10,7 @@
 
 本期设计 **9 张核心业务表**：`document`、`chunk`、`document_tag`、`document_tag_link`、`conversation`、`message`、`reminder`、`audit_event`、`agent_execution`。审计 outbox 复用 `agent_execution.audit_outbox`，解析 outbox 由 `document` 状态与对账重投实现，均不新增表。`document_tag` 与 `document_tag_link`（见 §2.14–§2.15）属文档域补全新增，只服务标签过滤与展示，不引入新的服务边界，仍由 `document-service` 独占读写。
 
-身份控制面另有 **3 张表**：`app_user`、`app_user_role`、`refresh_token`（见 §2.11–§2.13）。它们与业务表同库不同域，只有 `user-service` 读写；`password_hash` 与 `token_hash` 属于凭据材料，只允许作为摘要存在，任何 API 响应、日志和错误详情都不得外发。口令摘要用 BCrypt（成本因子 12），刷新令牌用不透明随机串并在库中只存 SHA-256 摘要。生产化时应把身份域拆到独立的 user schema 或外部 IdP，不能把用户凭据长期塞进文档业务库。
+身份控制面另有 **4 张表**：`app_user`、`app_user_role`、`refresh_token`（见 §2.11–§2.13）与 `invite_code`（见 §2.20）。它们与业务表同库不同域，只有 `user-service` 读写；`password_hash` 与 `token_hash` 属于凭据材料，只允许作为摘要存在，任何 API 响应、日志和错误详情都不得外发。口令摘要用 BCrypt（成本因子 12），刷新令牌用不透明随机串并在库中只存 SHA-256 摘要。生产化时应把身份域拆到独立的 user schema 或外部 IdP，不能把用户凭据长期塞进文档业务库。
 
 所有时间字段存 UTC，数据库会话统一 `time_zone = '+00:00'`。主键使用应用生成的 UUIDv7（`CHAR(36)`），便于分库前保持可排序和可幂等；数据库不做跨服务外键，只有同一服务内的强拥有关系使用外键。
 
@@ -88,7 +88,7 @@ CREATE TABLE document (
 - `vector_rows` 与 `vector_confirmed_at` 是**最后一次向量侧确认**的落点，不是实时查询结果。确认有两个来源：**写入侧**由 `parse-completed` 新增的可空字段 `vectorRows` 带回，与 `status -> INDEXED` 在同一次落库写入——刻意不复用新 topic，否则会出现「文档已 INDEXED 但行数未知」的中间态窗口；**删除侧**由 `vector-change-completed` 带回该作用域删除后剩余的行数。两者都由 Python 在写完/删完的同一事务里 `SELECT COUNT(*)` 得出。
 - Java 只在事件携带的 `indexVersion` **等于文档当前 `index_version`** 时才覆盖这两列；命中 `pending_index_version` 的推进事件在推进版本号之后写入，旧版本的清理确认只记日志不改列，否则一次重建会把新版本的确认覆盖成 0。
 - 一致性判定在读取时计算：`COUNT(chunk)`（按当前 `index_version`）与 `vector_rows` 相等为 `MATCHED`，不等为 `DIVERGED`，`vector_rows` 为 NULL 为 `UNKNOWN`。它是**最后一次确认的对照**，不是跨库实时比对；实时巡检与自动修复属 S9 运维面。
-- `deleted_at` 是软删除位：文档行保留以供历史引用与审计归属，`chunk` 行与 PGVector 向量在删除时**双侧同删**。所有读路径（列表、状态、详情、秒传命中、网关检索范围）必须带 `deleted_at IS NULL`。
+- `deleted_at` 是软删除位：文档行保留以供历史引用与审计归属，`chunk` 行与 PGVector 向量在删除时**双侧同删**；对象存储中的原始文件（`object_key`）由 `object_cleanup_task`（§2.21）与软删同事务登记，提交后先尽力而为删除、失败由后台任务持续重试直到成功。所有读路径（列表、状态、详情、秒传命中、网关检索范围）必须带 `deleted_at IS NULL`。
 - 双侧同删不是分布式事务：MySQL 提交与投递 `vector-change-requested` 之间崩溃，会留下**孤儿向量**——网关已查不到该文档，但历史会话里保存的 `vectorId` 引用回查仍能取回已删正文。判据写在同一行上：`deleted_at IS NOT NULL` 且（`vector_confirmed_at IS NULL` 或 `vector_confirmed_at < deleted_at`），由 `idx_document_deleted_vector` 支撑定时补投，消费者按 `documentId + operation` 幂等，重复删除只是删 0 行。
 - `title` 是用户可改的展示名，可空；`file_name` 是不可变的原始文件名（进入 `parse-requested` 事件与 PGVector `metadata.file_name`），展示按 `title ?? file_name`。
 - `error_message` 只允许可公开展示的安全文案，不写堆栈、Prompt 或底层连接信息。
@@ -993,6 +993,108 @@ CREATE TABLE model_connection (
 - **轮换不自动重封装**。旧主密钥留在 `DOCQA_CRED_MASTER_KEY_PREVIOUS` 直到每条连接重新授权；未重新授权的连接仍用旧 keyId 解密，新写入一律用当前主密钥。
 - 本表允许 UPDATE 与 DELETE（与 §2.10 的追加写表不同），因为连接本身就是可修改、可删除的运营配置；删除连接即删除密文，不留副本。
 
+### 2.20 invite_code（邀请码注册凭证）
+
+DDL 的事实来源是 V16 迁移；下面的片段与迁移逐字一致（契约测试 `MigrationV16ContractTest` 对账），改表必须先改迁移，再同步本节。
+
+```sql
+CREATE TABLE invite_code (
+  id           CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  tenant_id    CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  code_hash    CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  code_prefix  CHAR(12) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  role         VARCHAR(16) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  max_uses     INT UNSIGNED NOT NULL,
+  used_count   INT UNSIGNED NOT NULL DEFAULT 0,
+  expires_at   DATETIME(3) NOT NULL,
+  created_by   CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  revoked      BOOLEAN NOT NULL DEFAULT FALSE,
+  revoked_at   DATETIME(3) NULL,
+  revoked_by   CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NULL,
+  created_at   DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  updated_at   DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3)
+                 ON UPDATE CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_invite_code_hash (code_hash),
+  KEY idx_invite_code_tenant_created (tenant_id, created_at, id),
+  CONSTRAINT fk_invite_code_tenant FOREIGN KEY (tenant_id)
+    REFERENCES tenant (id) ON DELETE CASCADE,
+  CONSTRAINT chk_invite_code_role CHECK (role IN ('USER', 'ADMIN')),
+  CONSTRAINT chk_invite_code_uses CHECK (
+    max_uses >= 1 AND max_uses <= 1000 AND used_count <= max_uses
+  ),
+  CONSTRAINT chk_invite_code_revoked CHECK (
+    (revoked = 0 AND revoked_at IS NULL AND revoked_by IS NULL)
+    OR (revoked = 1 AND revoked_at IS NOT NULL AND revoked_by IS NOT NULL)
+  )
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  COMMENT='邀请码注册凭证；只存 SHA-256 摘要与展示前缀，明文只在生成响应中出现一次';
+```
+
+| 字段 | 说明 |
+|---|---|
+| `id` | 邀请码主键，UUID；管理面按它吊销，响应与审计都不含明文邀请码 |
+| `tenant_id` | 所属租户；注册时账号直接归属该租户，且该租户仍须通过租户准入白名单与状态检查 |
+| `code_hash` | 明文邀请码的 SHA-256 摘要（64 位十六进制），全局唯一；明文只在生成响应中出现一次 |
+| `code_prefix` | 展示前缀（`INV-` 加 8 位随机字符）；列表只返回 `code_prefix + "********"`，不能反推完整邀请码 |
+| `role` | 注册成功后授予的角色：`USER` / `ADMIN`；`ADMIN` 邀请同时授予基础角色 `USER` |
+| `max_uses` | 最大使用次数（1–1000），由 CHECK 约束兜底 |
+| `used_count` | 已成功使用次数；注册时通过条件 UPDATE 原子递增，不能超过 `max_uses` |
+| `expires_at` | 过期时刻；注册消费要求 `expires_at > now` |
+| `created_by` | 生成邀请码的管理员 `userId`；不建外键，审计事实以 `audit_event.user_id` 为准 |
+| `revoked` / `revoked_at` / `revoked_by` | 吊销标记与操作留痕；三列由 CHECK 约束强制同生同死 |
+| `created_at` | 生成时间；管理列表按 `(created_at DESC, id DESC)` keyset 分页 |
+
+设计要点：
+
+- **明文不落库**。邀请码是准入凭证，摘要即查表键；列表接口只回显打码前缀，审计 payload 只记录 `inviteCodeId` 与角色。
+- **原子消费**。`UPDATE … SET used_count = used_count + 1 WHERE tenant_id = ? AND code_hash = ? AND revoked = FALSE AND expires_at > ? AND used_count < max_uses` 在 InnoDB 行锁下保证并发抢最后一个名额只有一个事务成功。
+- **与建号同一事务**。名额扣减、写 `app_user` / `app_user_role`、写 `INVITE_CODE_USED` 审计在同一数据库事务内；建号失败（如用户名冲突）时名额随事务回滚。
+- **不设默认租户**。本表建立在 V10 租户地基之后，没有存量行需要归属；`tenant_id` 不设默认值，避免掩盖运行期漏传租户。
+
+### 2.21 object_cleanup_task（对象存储原始文件清理队列）
+
+DDL 的事实来源是 V17 迁移；下面的片段与迁移逐字一致（契约测试 `MigrationV17ContractTest` 对账），改表必须先改迁移，再同步本节。
+
+```sql
+CREATE TABLE object_cleanup_task (
+  id             BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  tenant_id      CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  document_id    CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  user_id        CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  object_key     VARCHAR(512) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  attempts       INT UNSIGNED NOT NULL DEFAULT 0,
+  created_at     DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  updated_at     DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_object_cleanup_scope (tenant_id, document_id, object_key),
+  KEY idx_object_cleanup_pending (updated_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  COMMENT='待删除的对象存储原始文件；成功删除才出队，失败持续重试';
+```
+
+| 字段 | 说明 |
+|---|---|
+| `id` | 任务主键，自增；后台任务按它出队 |
+| `tenant_id` / `document_id` / `user_id` | 归属维度；新表不设默认租户，入队必须显式传值 |
+| `object_key` | `document.object_key` 的原样快照（兼容不带租户段的存量键与带租户段的新键） |
+| `attempts` | 已失败重试次数，仅用于观测，不设上限，避免对象永久残留 |
+| `created_at` / `updated_at` | 入队时间与最近一次尝试时间；`idx_object_cleanup_pending` 支撑按到期时间扫描 |
+
+设计要点：
+
+- **与软删同事务入队**。`DELETE /documents/{id}` 在删除 `chunk`、软删 `document` 的同一事务里
+  写入本表；事务回滚时任务一并回滚，不会出现「文档还在但对象被删」。
+- **提交后先尽力而为**。事务提交后立即调用对象存储 `remove`；成功即按作用域出队，失败只记
+  WARN 并保留任务行，不改变删除接口的返回结果。
+- **持续重试直到成功**。`ObjectCleanupJob` 每 15 秒扫描到期行并重试；过期阈值
+  `docqa.document.object-cleanup-retry-backoff`（默认 5 秒）避免同一轮立刻重复投递。
+  只有 `remove` 成功才 `DELETE` 行；`attempts` 不设上限，保证故障恢复后 1 分钟内完成清理。
+- **覆盖重建中间对象**。当前解析与重建复用同一 `object_key`（Python 解析端只读），不产生
+  中间对象；若将来引入中间对象，必须在同一事务按相同作用域入队本表。
+- **幂等**。`uk_object_cleanup_scope` 让重复删除只保留一行；对象存储 `remove` 本身幂等，
+  多实例并发消费同一任务不会产生副作用。
+
 ## 3. Redis Key 设计
 
 Redis 不是业务事实来源，所有关键数据在 MySQL 或 PGVector 有权威副本。Redis 丢失时优先降级性能和短期协调能力，不允许悄悄改变业务状态或绕过预算。
@@ -1227,3 +1329,43 @@ LIMIT :lexical_limit;
 ---
 
 拦截的是什么问题：拦截“文档状态、提醒重复展开、审计被覆盖、Redis 状态被当成事实、向量维度漂移”这类存储层错误，确保跨语言链路的每个事实都有唯一存储位置和可验证的恢复路径。
+
+### 4.6 对象存储生命周期与未完成分片清理（DQ-R3-09）
+
+文档状态为 `UPLOADED` 时，MySQL 只有元数据，对象存储里是尚未合并的分片上传（multipart），
+Redis 中有 `upload:session:{documentId}`。正常路径下：
+
+- `POST /api/v1/documents/{uploadId}/complete` 合并分片后立即删除 Redis 上传会话。
+- `DELETE /api/v1/documents/{documentId}` 删除处于 `UPLOADED` 状态的文档时，会中止 MinIO 中
+  对应的未完成分片上传并删除 Redis 上传会话。
+- `DELETE /api/v1/documents/{documentId}/upload` 是取消上传的专用接口（仅 `UPLOADED` 状态），
+  删除上传会话与未完成分片后移除文档记录；已完成上传进入 `PARSING`/`INDEXED` 的文档返回 409。
+
+Redis 会话 TTL 为 45 分钟，但进程崩溃或客户端直接放弃上传时，MinIO 中的未完成分片不会因
+Redis 过期而消失。**对象存储必须配置生命周期规则**作为兜底（以 MinIO `mc ilm` 为例）：
+
+```json
+{
+  "Rules": [
+    {
+      "ID": "abort-incomplete-multipart-1d",
+      "Status": "Enabled",
+      "Filter": { "Prefix": "documents/" },
+      "AbortIncompleteMultipartUpload": { "DaysAfterInitiation": 1 }
+    }
+  ]
+}
+```
+
+```bash
+mc ilm rule add myminio/docqa-documents --id abort-incomplete-multipart-1d \
+  --prefix "documents/" --expire-abort-incomplete-multipart 1d
+# 查看规则
+mc ilm rule ls myminio/docqa-documents
+```
+
+已软删文档的原始对象不再依赖生命周期规则兜底：删除接口在同一事务登记
+`object_cleanup_task`（§2.21），提交后立即尽力而为删除，失败由后台任务每 15 秒重试直到成功；
+因此在正常与瞬时故障恢复场景下，1 分钟内对象存储中不再保留该对象。生命周期规则继续只负责
+未完成分片上传的兜底。标签关联、会话与消息的清理不属于对象存储生命周期，按业务保留期限
+单独治理。

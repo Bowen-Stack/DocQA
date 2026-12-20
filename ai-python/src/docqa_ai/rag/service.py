@@ -295,7 +295,7 @@ class RetrievalService:
             embedding = await self._embed(question, deadline)
             # 向量与词法两路互不依赖，并行发出：串行会让延迟变成两路之和。
             vector_hits, lexical = await asyncio.gather(
-                self._search_vector(embedding, scopes, candidate_limit, tenant_id),
+                self._search_vector(embedding, scopes, candidate_limit, deadline, tenant_id),
                 self._search_lexical(question, scopes, candidate_limit, deadline, tenant_id),
             )
             with self._tracer.start_as_current_span("retrieval.fuse") as fuse_span:
@@ -365,16 +365,32 @@ class RetrievalService:
         embedding: tuple[float, ...],
         scopes: Sequence[DocumentScope],
         candidate_limit: int,
+        deadline: Deadline | None = None,
         tenant_id: object | None = None,
     ) -> list[VectorHit]:
         self._assert_tenant_ready(tenant_id, self._vector_tenant_aware, "vector")
         with self._tracer.start_as_current_span("vector.query") as query_span:
             started_at = time.perf_counter()
+            timeout: float | None = None
+            if deadline is not None:
+                timeout = deadline.remaining_seconds()
+                if timeout <= 0.05:
+                    self._observe_vector_search(started_at, "ERROR")
+                    raise RetrievalDeadlineExceeded("deadline expired before vector query")
             try:
                 if tenant_id is not None and self._vector_tenant_aware:
-                    hits = await self._repository.search(embedding, scopes, candidate_limit, tenant_id=tenant_id)
+                    search = self._repository.search(embedding, scopes, candidate_limit, tenant_id=tenant_id)
                 else:
-                    hits = await self._repository.search(embedding, scopes, candidate_limit)
+                    search = self._repository.search(embedding, scopes, candidate_limit)
+                if timeout is None:
+                    hits = await search
+                else:
+                    hits = await asyncio.wait_for(search, timeout=timeout)
+            except TimeoutError as exc:
+                # 向量通道是主检索通道，超时按检索不可用 fail-closed，不静默降级为仅词法。
+                self._observe_vector_search(started_at, "ERROR")
+                query_span.set_attribute("error.type", type(exc).__name__)
+                raise RetrievalUnavailable("vector query timed out") from exc
             except VectorStoreError as exc:
                 self._observe_vector_search(started_at, "ERROR")
                 query_span.set_attribute("error.type", type(exc).__name__)

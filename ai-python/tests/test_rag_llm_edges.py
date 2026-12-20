@@ -5,7 +5,9 @@ from __future__ import annotations
 import httpx
 import pytest
 
+from docqa_ai.agent.errors import DeadlineExceeded
 from docqa_ai.agent.rag_llm import DashScopeChat, RagLLMError
+from docqa_ai.governance.budget import Deadline
 
 
 def _chat(handler, *, api_key: str = "sk-test", governor=None) -> DashScopeChat:
@@ -56,4 +58,63 @@ async def test_success_without_usage_defaults_to_zero() -> None:
     assert chat.usage["t"].prompt_tokens == 0
     assert chat.usage["t"].completion_tokens == 0
     assert chat.model == "m"
+    await chat.aclose()
+
+
+async def test_effective_timeout_takes_min_of_config_and_request_deadline() -> None:
+    now = [0.0]
+    deadline = Deadline(1000, clock=lambda: now[0])
+    client = httpx.AsyncClient(transport=httpx.MockTransport(lambda request: httpx.Response(200)))
+    chat = DashScopeChat(
+        client,
+        api_key="sk-test",
+        base_url="https://llm.example/v1",
+        model="m",
+        timeout_s=10.0,
+        deadline=deadline,
+    )
+    assert chat._effective_timeout(None) == pytest.approx(1.0)
+    assert chat._effective_timeout(0.25) == pytest.approx(0.25)
+    now[0] = 0.75
+    assert chat._effective_timeout(None) == pytest.approx(0.25)
+    now[0] = 1.0
+    with pytest.raises(DeadlineExceeded):
+        chat._effective_timeout(None)
+    await chat.aclose()
+
+
+async def test_expired_deadline_refuses_call_before_http_or_governor() -> None:
+    now = [0.0]
+    deadline = Deadline(100, clock=lambda: now[0])
+    now[0] = 1.0
+
+    class Governor:
+        calls = 0
+
+        async def authorize(self, reserved: int) -> bool:
+            Governor.calls += 1
+            return True
+
+        async def settle(self, reserved: int, actual: int) -> bool:  # pragma: no cover
+            return False
+
+        async def release(self, reserved: int) -> None:  # pragma: no cover
+            return None
+
+    seen: list[httpx.Request] = []
+    client = httpx.AsyncClient(
+        transport=httpx.MockTransport(lambda request: seen.append(request) or httpx.Response(200))
+    )
+    chat = DashScopeChat(
+        client,
+        api_key="sk-test",
+        base_url="https://llm.example/v1",
+        model="m",
+        governor=Governor(),
+        deadline=deadline,
+    )
+    with pytest.raises(DeadlineExceeded):
+        await chat.complete(system="s", user="u", max_tokens=8, tag="t")
+    assert Governor.calls == 0
+    assert seen == []
     await chat.aclose()
