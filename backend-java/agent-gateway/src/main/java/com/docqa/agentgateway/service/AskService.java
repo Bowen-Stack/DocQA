@@ -567,7 +567,7 @@ public class AskService {
                                 stored.roundsUsed(), stored.cacheHit(), false, message.createdAt(),
                                 stored.pendingApproval(), stored.refused(),
                                 stored.contentWarnings() == null ? List.of() : stored.contentWarnings(),
-                                stored.model(), stored.modelMode());
+                                stored.model(), stored.modelMode(), stored.rerankTokens());
                     }
                 }
             } catch (JsonProcessingException | IllegalArgumentException ex) {
@@ -656,7 +656,8 @@ public class AskService {
                 false,
                 cached.contentWarnings() == null ? List.of() : cached.contentWarnings(),
                 display.model(),
-                display.modelMode());
+                display.modelMode(),
+                0);
         List<AuditEvent> events = List.of(
                 auditEventFactory.cacheHit(prepared.traceId(), prepared.userId(), prepared.conversationId()),
                 auditEventFactory.completed(
@@ -766,7 +767,8 @@ public class AskService {
                 validated.refused(),
                 validated.contentWarnings(),
                 display.model(),
-                display.modelMode());
+                display.modelMode(),
+                response.rerankTokens());
         try {
             transactionRunner.execute(() -> {
                 messageRepository.insert(
@@ -1029,7 +1031,8 @@ public class AskService {
                     original.refused(),
                     original.contentWarnings() == null ? List.of() : original.contentWarnings(),
                     original.model(),
-                    original.modelMode());
+                    original.modelMode(),
+                    original.rerankTokens());
         }
         String detail = record.status() == IdempotencyStatus.IN_PROGRESS
                 ? "The same Idempotency-Key is still in progress"

@@ -93,7 +93,7 @@ export interface UpdateAiControlsRequest {
 }
 
 /**
- * 一个用户的日配额覆盖。行不存在表示不设上限；两个维度各自为空表示该维度不设上限。
+ * 一个用户的日配额覆盖。行不存在表示使用系统默认配额；覆盖行内两个维度各自为 null 表示该维度不设上限。
  * `username` 实时取自 `app_user`，仅用于展示、不作为写入键；写入键只有 path 上的 `userId`。
  */
 export interface AiQuota {

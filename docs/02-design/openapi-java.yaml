@@ -82,7 +82,7 @@ info:
     `POST /api/v1/admin/ai/model-connections/reencrypt`（主密钥轮换后重加密凭据）、
     `/api/v1/admin/ai/reindex/jobs` 及其 `{jobId}` / `cancel` / `retry`（管理员批量向量重建），以及
     `GET /api/v1/admin/users/{userId}/usage` 与 `…/export`（管理面按用户用量与数据导出）。
-    删除接口要求 `Idempotency-Key`。`AskData` 新增可选 `model` / `modelMode`，`Citation` 新增可选
+    删除接口要求 `Idempotency-Key`。`AskData` 新增可选 `model` / `modelMode` / `rerankTokens`，`Citation` 新增可选
     `pageNo` / `location`。`ModelProbeFailure` 新增 `INVALID_CREDENTIAL` / `INSUFFICIENT_QUOTA` /
     `MODEL_NOT_FOUND`；新增错误码 `AGT-APPROVAL-001` 与 `AGT-MODEL-001..004`，其中数据面返回的
     `upstreamErrorKind = MODEL_NOT_FOUND` 由网关映射为独立错误码 `AGT-MODEL-004`（模型不存在或不可用，
@@ -114,7 +114,7 @@ info:
     - **实验账本只读、不提供在线重置**：`callsUsed` / `tokensUsed` 计数没有 TTL，上限是配置给定的
       真实花费硬闸；把它暴露成管理 API 等于给任意管理员令牌一个「抹掉花费闸门」的能力。需要重置时
       由部署者人工删键并自行留痕。`limitsKnown=false` 表示 Python 尚未发布上限，此时上限为 `null`。
-    - **日配额是业务约束而非安全边界**：缺行表示不设上限；问答次数是硬闸（准入即计数，幂等重放与
+    - **日配额是业务约束而非安全边界**：缺行使用系统默认配额（默认 100 次问答 / 500000 token，可配置；两项默认值均置空才表示不设上限）；问答次数是硬闸（准入即计数，幂等重放与
       Kill Switch 拒绝不计数，缓存命中计入），token 是软闸（调用前只能依据当日累计拒绝下一次）。
       超限复用 429 `COM-RATE_LIMIT-001`，`Retry-After` 为到下一个 UTC 零点的秒数，`detail` 写明
       「当日 AI 配额已用尽」；客户端不能只凭 code 区分突发限流与日配额。Redis 故障时不本地兜底，
@@ -2233,8 +2233,8 @@ paths:
       operationId: listAiQuotas
       summary: 分页列出已设置日配额的用户
       description: |
-        需要 `ADMIN` 角色。只返回**存在覆盖行**的用户；没有 `ai_quota` 行的用户表示不设上限，
-        不在列表中占位。排序为 `updated_at DESC, user_id DESC`（最近变更在前），游标与排序键严格同序；
+        需要 `ADMIN` 角色。只返回**存在覆盖行**的用户；没有 `ai_quota` 行的用户使用系统默认配额
+        （`docqa.agent.default-daily-question-limit` / `default-daily-token-limit`），不在列表中占位。排序为 `updated_at DESC, user_id DESC`（最近变更在前），游标与排序键严格同序；
         列表有意不返回 `total`。
 
         `username` 实时取自 `app_user`。外键为 `ON DELETE CASCADE`，因此列表里不会出现按 ID 查不到
@@ -2290,7 +2290,8 @@ paths:
         需要 `ADMIN` 角色。请求体的两个字段都必须出现（可显式为 `null`）：
 
         - 数值表示该维度当日上限，按 UTC 自然日计；
-        - 两项都为 `null` 表示**清除覆盖**，删除 `ai_quota` 行并恢复「不设上限」。
+        - 两项都为 `null` 表示**清除覆盖**，删除 `ai_quota` 行并恢复系统默认配额。
+        - 覆盖行内单个维度为 `null` 表示该维度不设上限。
 
         要求两个字段都出现，是为了让「忘记传某个字段」不会被误解成「清除该维度」；调用方必须显式
         表达意图。`dailyQuestionLimit` 是硬闸（问答准入即计数），`dailyTokenLimit` 是软闸
@@ -4994,6 +4995,13 @@ components:
             - offline
             - real
           description: 可选：offline 表示离线占位模式，real 表示真实模型；后端未提供时省略。
+        rerankTokens:
+          type: integer
+          minimum: 0
+          nullable: true
+          description: |
+            可选：本次问答重排服务消耗的 token 数（上游 usage）。离线/noop 重排为 0；
+            旧版本或缓存命中时省略或为 null。同步响应与流式 `done` 帧均携带。
 
     AskEnvelope:
       allOf:
@@ -5527,8 +5535,8 @@ components:
     AiQuota:
       type: object
       description: |
-        一个用户的日配额覆盖。行不存在表示不设上限；`dailyQuestionLimit` 与 `dailyTokenLimit`
-        可以各自为空，表示该维度不设上限。
+        一个用户的日配额覆盖。行不存在表示使用系统默认配额；覆盖行内 `dailyQuestionLimit` 与
+        `dailyTokenLimit` 可以各自为空，表示该维度不设上限。
       required:
         - userId
         - dailyQuestionLimit
@@ -5550,14 +5558,14 @@ components:
           minimum: 1
           maximum: 4294967295
           nullable: true
-          description: UTC 自然日的问答次数硬闸；`null` 表示不设上限。
+          description: UTC 自然日的问答次数硬闸；覆盖行内 `null` 表示该维度不设上限（缺行则使用系统默认配额）。
           example: 30
         dailyTokenLimit:
           type: integer
           minimum: 1
           maximum: 4294967295
           nullable: true
-          description: UTC 自然日的 token 软闸；`null` 表示不设上限。
+          description: UTC 自然日的 token 软闸；覆盖行内 `null` 表示该维度不设上限（缺行则使用系统默认配额）。
           example: 60000
         updatedAt:
           type: string
@@ -5574,7 +5582,8 @@ components:
       type: object
       additionalProperties: false
       description: |
-        全量替换：两个字段都必须出现，可显式为 `null`。两项都为 `null` 表示清除覆盖、恢复不设上限；
+        全量替换：两个字段都必须出现，可显式为 `null`。两项都为 `null` 表示清除覆盖、恢复系统默认配额，
+        覆盖行内单个字段为 `null` 表示该维度不设上限；
         不允许只省略其中一个字段来表达「清除」。
       required:
         - dailyQuestionLimit

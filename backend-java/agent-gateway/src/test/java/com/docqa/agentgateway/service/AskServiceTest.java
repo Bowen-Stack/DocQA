@@ -898,6 +898,23 @@ class AskServiceTest {
     }
 
     @Test
+    void propagatesRerankTokensFromPythonResponse() {
+        stubUntilPython();
+        when(pythonAgentClient.ask(any(), anyString())).thenReturn(new PythonAskResponse(
+                "1.0", TRACE_ID, "答案", List.of(), 0.9, "OK", 120, 1, 2,
+                List.of(), NOW, null, false, List.of(), 57));
+        when(budgetStore.snapshot(anyString())).thenReturn(Optional.of(budget()));
+        when(responseValidator.validate(any(), anyString(), any(), any(), anyList(), any()))
+                .thenReturn(new ValidatedAnswer(List.of(CITATION), List.of(), "OK", false));
+
+        AskData result = service.ask(USER_ID, CONVERSATION_ID, KEY,
+                new AskRequest(QUESTION, List.of(DOCUMENT_ID), null));
+
+        assertThat(result.rerankTokens()).isEqualTo(57);
+        verify(quotaGuard).settle(USER_ID, 120L, 57L);
+    }
+
+    @Test
     void marksPendingApprovalWhenDistinctApproverModeIsEnabled() {
         stubUntilPython();
         agentProperties.setApprovalRequiresDistinctApprover(true);

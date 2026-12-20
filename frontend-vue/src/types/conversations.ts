@@ -98,6 +98,8 @@ export interface AskData {
   model?: string | null;
   /** 可选：本次回答运行在离线占位模式还是真实模型；后端未提供时省略。 */
   modelMode?: 'offline' | 'real' | null;
+  /** 可选：本次问答重排服务消耗的 token 数；离线/noop 或旧版本省略或为 null。 */
+  rerankTokens?: number | null;
 }
 
 /** 契约 `AskStreamMeta` 的 `data`：`messageId` 在流首即固定，本地行从第一刻起就能与服务端历史对账。 */

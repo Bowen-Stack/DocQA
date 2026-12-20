@@ -208,6 +208,9 @@ class AskServiceStreamTest {
                 .contains("event:done")
                 .contains("\"cacheHit\":false")
                 .contains(TRACE_ID)
+                .contains("\"model\":\"test-model\"")
+                .contains("\"modelMode\":\"real\"")
+                .contains("\"rerankTokens\":0")
                 .contains("\"tokenUsed\":120");
         InOrder order = inOrder(messageRepository, idempotencyStore);
         order.verify(messageRepository).insert(

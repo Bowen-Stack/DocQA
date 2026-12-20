@@ -86,13 +86,14 @@ export function updateTenantAiControls(request: UpdateAiControlsRequest): Promis
   return put<KillSwitchState>('/admin/ai/controls/tenant', request);
 }
 
-/** 只返回**存在覆盖行**的用户；不在列表里表示不设上限，而不是「查不到这个人」。 */
+/** 只返回**存在覆盖行**的用户；不在列表里表示使用系统默认配额，而不是「查不到这个人」。 */
 export function listAiQuotas(query: AiQuotaListQuery): Promise<AiQuotaListData> {
   return get<AiQuotaListData>('/admin/ai/quotas', { cursor: query.cursor, limit: query.limit });
 }
 
 /**
- * 全量替换某用户的日配额：两个字段都必须出现，`null` 表示该维度不设上限，
+ * 全量替换某用户的日配额：两个字段都必须出现，覆盖行内 `null` 表示该维度不设上限，
+ * 两项都为 `null` 表示清除覆盖并恢复系统默认配额，
  * 两项都为 `null` 即清除覆盖行。目标用户不存在返回 404 `USR-NOT_FOUND-001`。
  */
 export function updateAiQuota(userId: string, request: UpdateAiQuotaRequest): Promise<AiQuota> {

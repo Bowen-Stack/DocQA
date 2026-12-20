@@ -696,7 +696,7 @@ CREATE TABLE reminder_trigger (
 DDL 的事实来源是 V9 迁移；下面的片段与迁移一致，改表必须先改迁移，再同步本节。
 
 ```sql
--- 按用户的 AI 日配额覆盖；缺行表示不设上限
+-- 按用户的 AI 日配额覆盖；缺行使用系统默认配额（DQ-18）；覆盖行内单列为 NULL 表示该维度不设上限
 CREATE TABLE ai_quota (
   user_id               CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
   daily_question_limit  INT UNSIGNED NULL,
@@ -716,7 +716,7 @@ CREATE TABLE ai_quota (
     daily_token_limit IS NULL OR daily_token_limit >= 1
  )
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
-  COMMENT='按用户的 AI 日配额覆盖；缺行表示不设上限';
+  COMMENT='按用户的 AI 日配额覆盖；缺行使用系统默认配额（DQ-18）；覆盖行内单列为 NULL 表示该维度不设上限';
 
 ALTER TABLE agent_execution
   ADD KEY idx_agent_execution_started (started_at)

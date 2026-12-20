@@ -182,7 +182,7 @@ export const EMPTY_STATE_TEXT = {
   uploadsNone: '还没有上传任务。',
   usersFiltered: '当前筛选条件下没有账号，可以换一个条件或清空筛选再查一次。',
   usersNone: '还没有可管理的账号：契约未提供建号接口，账号只能由用户自行注册产生。',
-  quotasNone: '还没有用户设置个性化日配额：缺行表示不设上限，不表示查不到这个人。',
+  quotasNone: '还没有用户设置个性化日配额：缺行使用系统默认配额，不表示查不到这个人。',
   auditWindow: '默认时间窗（最近 24 小时）内没有审计事件，可以放宽时刻条件再查一次。',
   auditFiltered: '当前查询条件下没有审计事件。',
   usageNone: '所选窗口内没有执行记录。',

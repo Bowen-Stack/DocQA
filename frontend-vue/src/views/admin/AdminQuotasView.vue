@@ -110,7 +110,7 @@ async function save(): Promise<void> {
   if (await quotas.saveQuota(userId, { dailyQuestionLimit: limitValue(questionDraft.value), dailyTokenLimit: limitValue(tokenDraft.value) })) {
     editingId.value = null;
     result.value = cleared
-      ? '两个上限都留空，该用户的个性化覆盖已清除；服务端为此追加的是清除类审计事件。'
+      ? '两个上限都留空，该用户的个性化覆盖已清除，后续使用系统默认配额；服务端为此追加的是清除类审计事件。'
       : '覆盖已写入，列表已重取第一页——排序键是最近写入时刻，刚改过的行本来就会换到最前面。';
   }
 }
@@ -135,7 +135,8 @@ onMounted(() => {
       <summary>日配额的口径</summary>
       <p>
         日配额是业务约束而不是安全边界：问答次数是硬闸，token 是软闸，两者都按 UTC 自然日计量。
-        列表只包含已设置覆盖行的用户，不在列表里表示不设上限，不表示「查不到这个人」。
+        列表只包含已设置覆盖行的用户，不在列表里表示使用系统默认配额（默认 100 次问答 / 500000 token，可由部署配置），不表示「查不到这个人」。
+        覆盖行里某一维度留空表示该维度不设上限；两项都留空即清除覆盖并恢复默认配额。
       </p>
     </details>
     <div class="admin__toolbar">
@@ -193,7 +194,7 @@ onMounted(() => {
           placeholder="留空不设上限"
         >
         <template #hint>
-          <span class="muted">两个上限都留空等于清除覆盖，不是「设为 0」。</span>
+          <span class="muted">两个上限都留空等于清除覆盖并恢复系统默认配额，不是「设为 0」；覆盖行内单个维度留空表示该维度不设上限。</span>
         </template>
       </BaseField>
       <div class="admin-quotas__create-actions">
@@ -312,7 +313,7 @@ onMounted(() => {
                   </BaseButton>
                 </div>
                 <p class="muted">
-                  提交是全量替换：两个上限都会随请求发出，留空即该维度不设上限，两项都留空即清除这一行。
+                  提交是全量替换：两个上限都会随请求发出，留空即该维度不设上限，两项都留空即清除这一行并恢复系统默认配额。
                   重复提交同一个值得到同一结果；两个管理员同时写入时服务端后写覆盖，界面检测不到，因此这里不声称存在版本冲突。
                 </p>
               </td>
