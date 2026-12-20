@@ -151,6 +151,11 @@ public class ModelProbeClient {
                 return chatResult;
             }
             List<String> models = fetchModels(probeClient, endpoint.baseUrl(), apiKey);
+            if (!models.isEmpty() && model != null && !model.isBlank() && !models.contains(model)) {
+                return ModelProbeData.failure(
+                        ModelProbeFailure.MODEL_NOT_FOUND,
+                        "模型不存在：端点可达但模型列表中没有该模型，请检查模型名称。");
+            }
             return ModelProbeData.success(models);
         } catch (RuntimeException ex) {
             ModelProbeFailure reason = classify(ex);
@@ -240,16 +245,15 @@ public class ModelProbeClient {
     static ModelProbeFailure classifyHttpStatus(int status, String errorBody) {
         String normalized = errorBody == null ? "" : errorBody.toLowerCase(java.util.Locale.ROOT);
         if (status == 401 || status == 403) {
-            return ModelProbeFailure.AUTH_FAILED;
+            return ModelProbeFailure.INVALID_CREDENTIAL;
         }
-        if (status == 402 || normalized.contains("insufficient_quota") || normalized.contains("insufficient quota")
+        if (status == 402 || status == 429
+                || normalized.contains("insufficient_quota") || normalized.contains("insufficient quota")
                 || normalized.contains("balance") || normalized.contains("arrears")) {
             return ModelProbeFailure.INSUFFICIENT_QUOTA;
         }
-        if (status == 429) {
-            return ModelProbeFailure.RATE_LIMITED;
-        }
-        if (status == 404 || normalized.contains("model_not_found") || normalized.contains("does not exist")) {
+        if (status == 404 || normalized.contains("model_not_found") || normalized.contains("does not exist")
+                || normalized.contains("model not found")) {
             return ModelProbeFailure.MODEL_NOT_FOUND;
         }
         return status >= 500 ? ModelProbeFailure.HTTP_5XX : ModelProbeFailure.HTTP_4XX;
@@ -258,9 +262,8 @@ public class ModelProbeClient {
     static String describeHttpStatus(int status, String errorBody) {
         ModelProbeFailure reason = classifyHttpStatus(status, errorBody);
         return switch (reason) {
-            case AUTH_FAILED -> "模型服务鉴权失败：请检查 API Key 是否正确、是否有权使用该模型。";
-            case INSUFFICIENT_QUOTA -> "模型服务余额不足或额度已用尽：请充值或更换 API Key。";
-            case RATE_LIMITED -> "模型服务当前限流（429）：请稍后重试或降低并发。";
+            case INVALID_CREDENTIAL -> "密钥无效：端点拒绝了该 API Key，请检查 Key 是否正确、过期或被吊销。";
+            case INSUFFICIENT_QUOTA -> "余额或额度不足：请检查服务商账户余额与配额。";
             case MODEL_NOT_FOUND -> "端点或模型不存在（404）：请检查 Base URL 与模型名称。";
             case HTTP_5XX -> "模型服务暂不可用（HTTP " + status + "）：请稍后重试。";
             default -> "模型服务拒绝了请求（HTTP " + status + "）：请检查模型名称与请求参数。";
@@ -318,9 +321,8 @@ public class ModelProbeClient {
         return switch (reason) {
             case TIMEOUT -> "探测超时，检查网络或换一个端点";
             case NOT_OPENAI_COMPATIBLE -> "端点响应超过大小上限或不像 OpenAI 兼容服务";
-            case AUTH_FAILED -> "模型服务鉴权失败：请检查 API Key 是否正确、是否有权使用该模型。";
-            case INSUFFICIENT_QUOTA -> "模型服务余额不足或额度已用尽：请充值或更换 API Key。";
-            case RATE_LIMITED -> "模型服务当前限流（429）：请稍后重试或降低并发。";
+            case INVALID_CREDENTIAL -> "密钥无效：端点拒绝了该 API Key，请检查 Key 是否正确、过期或被吊销。";
+            case INSUFFICIENT_QUOTA -> "余额或额度不足：请检查服务商账户余额与配额。";
             case MODEL_NOT_FOUND -> "端点或模型不存在（404）：请检查 Base URL 与模型名称。";
             default -> "端点连接不上，检查 Base URL 与出网环境";
         };

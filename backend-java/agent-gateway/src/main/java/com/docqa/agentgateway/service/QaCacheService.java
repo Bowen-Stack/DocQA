@@ -106,6 +106,26 @@ public class QaCacheService {
         }
     }
 
+    /** 清理单个用户的问答缓存（删除会话/消息或注销账号时调用）。 */
+    public void evictUser(UUID tenantId, UUID userId) {
+        if (tenantId == null || userId == null) {
+            return;
+        }
+        try {
+            Set<String> keys = new HashSet<>();
+            String prefix = tenantPrefix(tenantId) + userId + ":";
+            try (Cursor<String> cursor = redisTemplate.scan(
+                    ScanOptions.scanOptions().match(prefix + "*").count(200).build())) {
+                cursor.forEachRemaining(keys::add);
+            }
+            if (!keys.isEmpty()) {
+                redisTemplate.delete(keys);
+            }
+        } catch (RuntimeException ex) {
+            LOGGER.warn("Unable to evict QA cache for user: tenantId={}, userId={}", tenantId, userId);
+        }
+    }
+
     /** 模型连接标识与版本（updatedAt 毫秒，与 Redis 分发载荷的 revision 同口径）；无生效连接记为 env。 */
     private String modelScope(UUID tenantId) {
         Optional<ModelConnectionRow> active = modelConnectionRepository.findActive(tenantId);

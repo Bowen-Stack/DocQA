@@ -2,6 +2,7 @@ package com.docqa.agentgateway.controller;
 
 import com.docqa.agentgateway.dto.DeleteAccountRequest;
 import com.docqa.agentgateway.service.AccountDeletionService;
+import com.docqa.agentgateway.service.IdempotencyKeys;
 import com.docqa.agentgateway.web.JwtAuthenticationFilter;
 import com.docqa.common.tenant.TenantContext;
 import jakarta.validation.Valid;
@@ -18,7 +19,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 /** 用户注销自己的账号（DQ-R3-09 / DQ-19 后端）。需要再次提供当前口令。 */
 @RestController
-@RequestMapping("/api/v1/account")
+@RequestMapping("/api/v1/auth/account")
 public class AccountController {
 
     private final AccountDeletionService accountDeletionService;
@@ -32,7 +33,9 @@ public class AccountController {
             @RequestAttribute(TenantContext.REQUEST_ATTRIBUTE) UUID tenantId,
             @RequestAttribute(JwtAuthenticationFilter.USER_ID_ATTRIBUTE) UUID userId,
             @RequestHeader(HttpHeaders.AUTHORIZATION) String authorization,
+            @RequestHeader(name = "Idempotency-Key") String idempotencyKey,
             @Valid @RequestBody DeleteAccountRequest request) {
+        IdempotencyKeys.validate(idempotencyKey);
         List<String> cookies = accountDeletionService.deleteAccount(
                 tenantId, userId, authorization, request.currentPassword());
         HttpHeaders headers = new HttpHeaders();

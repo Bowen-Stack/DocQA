@@ -125,6 +125,20 @@ public class JdbcConversationRepository implements ConversationRepository {
     }
 
     @Override
+    @org.springframework.transaction.annotation.Transactional
+    public int softDeleteWithMessages(UUID tenantId, UUID id, UUID userId, Instant now) {
+        int updated = softDelete(tenantId, id, userId, now);
+        if (updated == 0) {
+            return 0;
+        }
+        jdbcTemplate.update(
+                "DELETE FROM message WHERE tenant_id = ? AND conversation_id = ?",
+                tenantId.toString(),
+                id.toString());
+        return updated;
+    }
+
+    @Override
     public int deleteAllByUser(UUID tenantId, UUID userId) {
         return jdbcTemplate.update(
                 "DELETE FROM conversation WHERE tenant_id = ? AND user_id = ?",

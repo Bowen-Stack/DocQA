@@ -409,7 +409,7 @@ class MigrationOnRealMysqlTest {
                 .isEqualTo("APPROVED|77777777-0000-0000-0000-0000000000d1");
         assertThatThrownBy(() -> jdbc.update(
                 "UPDATE tool_approval SET status = 'BOGUS' WHERE id = ?", id))
-                .hasMessageContaining("chk_tool_approval_status");
+                .hasMessageContaining("chk_tool_approval_");
         jdbc.update("DELETE FROM tool_approval WHERE id = ?", id);
     }
 

@@ -116,6 +116,8 @@ class AskServiceTest {
     private TransactionRunner transactionRunner;
     @Mock
     private ToolApprovalService toolApprovalService;
+    @Mock
+    private ModelDisplayResolver modelDisplayResolver;
 
     private final ObjectMapper objectMapper = new ObjectMapper().findAndRegisterModules();
     private final AgentProperties agentProperties = new AgentProperties();
@@ -158,8 +160,11 @@ class AskServiceTest {
                 pythonProperties,
                 sseKeepAliveScheduler,
                 new BusinessMetrics(new SimpleMeterRegistry()),
-                toolApprovalService);
+                toolApprovalService,
+                modelDisplayResolver);
 
+        lenient().when(modelDisplayResolver.resolve(any()))
+                .thenReturn(new ModelDisplayResolver.ModelDisplay("test-model", "real"));
         lenient().when(piiMasker.mask(anyString()))
                 .thenAnswer(invocation -> new PiiMaskingResult(invocation.getArgument(0), List.of(), 0));
         doAnswer(invocation -> {
@@ -868,8 +873,11 @@ class AskServiceTest {
     void freshAnswersRecordTheActualTokenUsage() {
         stubHappyPath();
 
-        service.ask(USER_ID, CONVERSATION_ID, KEY, new AskRequest(QUESTION, List.of(DOCUMENT_ID), null));
+        AskData result = service.ask(
+                USER_ID, CONVERSATION_ID, KEY, new AskRequest(QUESTION, List.of(DOCUMENT_ID), null));
 
+        assertThat(result.model()).isEqualTo("test-model");
+        assertThat(result.modelMode()).isEqualTo("real");
         verify(quotaGuard).settle(USER_ID, 120L, 0L);
     }
 

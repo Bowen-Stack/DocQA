@@ -32,6 +32,8 @@ public class ConversationService {
     private final DocumentScopeService documentScopeService;
     private final RateLimiter rateLimiter;
     private final ConversationLock conversationLock;
+    private final CommandIdempotencyStore commandIdempotencyStore;
+    private final QaCacheService qaCacheService;
 
     public ConversationService(
             Clock clock,
@@ -39,13 +41,17 @@ public class ConversationService {
             ConversationCreationStore creationStore,
             DocumentScopeService documentScopeService,
             RateLimiter rateLimiter,
-            ConversationLock conversationLock) {
+            ConversationLock conversationLock,
+            CommandIdempotencyStore commandIdempotencyStore,
+            QaCacheService qaCacheService) {
         this.clock = clock;
         this.conversationRepository = conversationRepository;
         this.creationStore = creationStore;
         this.documentScopeService = documentScopeService;
         this.rateLimiter = rateLimiter;
         this.conversationLock = conversationLock;
+        this.commandIdempotencyStore = commandIdempotencyStore;
+        this.qaCacheService = qaCacheService;
     }
 
     public ConversationData create(UUID userId, String idempotencyKey, CreateConversationRequest request) {
@@ -86,20 +92,62 @@ public class ConversationService {
         return data;
     }
 
-    /** 删除自己的会话（连同消息）：软删后立即对所有读路径不可见，保留期到期后物理清理。 */
-    public void delete(UUID userId, UUID conversationId) {
+    /**
+     * 删除自己的会话（连同消息）：软删后立即对所有读路径不可见，消息行立即删除；
+     * 保留期到期后物理删除会话行。要求 Idempotency-Key，同键同指纹重放返回成功。
+     */
+    public void delete(UUID userId, UUID conversationId, String idempotencyKey) {
         UUID tenantId = TenantContext.require();
-        String traceId = com.docqa.common.trace.TraceIdContext.currentOrCreate();
-        if (!conversationLock.tryLock(conversationId, traceId)) {
-            throw new BusinessException(ErrorCode.AGT_CONFLICT_001, "该会话正在处理另一个问题，请稍后再试。");
-        }
-        try {
-            if (conversationRepository.softDelete(tenantId, conversationId, userId, clock.instant()) == 0) {
-                throw new BusinessException(ErrorCode.AGT_NOT_FOUND_001);
+        String key = IdempotencyKeys.validate(idempotencyKey);
+        String operation = "CONVERSATION_DELETE";
+        String fingerprint = Hashing.sha256("conversation-delete\n" + conversationId);
+        Optional<CommandIdempotencyRecord> existing = commandIdempotencyStore.find(userId, operation, key);
+        if (existing.isPresent()) {
+            if (existing.get().status() == IdempotencyStatus.COMPLETED
+                    && fingerprint.equals(existing.get().fingerprint())) {
+                return;
             }
-        } finally {
-            conversationLock.unlock(conversationId, traceId);
+            if (existing.get().status() == IdempotencyStatus.FAILED
+                    && fingerprint.equals(existing.get().fingerprint())) {
+                commandIdempotencyStore.clear(userId, operation, key);
+            } else {
+                throw conflict(key, existing.get());
+            }
         }
+        if (!commandIdempotencyStore.tryStart(userId, operation, key, fingerprint, clock.instant())) {
+            throw conflict(key, commandIdempotencyStore.find(userId, operation, key).orElse(null));
+        }
+        String traceId = com.docqa.common.trace.TraceIdContext.currentOrCreate();
+        try {
+            if (!conversationLock.tryLock(conversationId, traceId)) {
+                throw new BusinessException(ErrorCode.AGT_CONFLICT_001, "该会话正在处理另一个问题，请稍后再试。");
+            }
+            try {
+                if (conversationRepository.softDeleteWithMessages(tenantId, conversationId, userId, clock.instant())
+                        == 0) {
+                    throw new BusinessException(ErrorCode.AGT_NOT_FOUND_001);
+                }
+            } finally {
+                conversationLock.unlock(conversationId, traceId);
+            }
+            qaCacheService.evictUser(tenantId, userId);
+            commandIdempotencyStore.complete(userId, operation, key, fingerprint, clock.instant());
+        } catch (BusinessException ex) {
+            commandIdempotencyStore.fail(
+                    userId, operation, key, fingerprint, ex.getErrorCode().code(), clock.instant());
+            throw ex;
+        } catch (RuntimeException ex) {
+            commandIdempotencyStore.fail(userId, operation, key, fingerprint,
+                    ErrorCode.AGT_INTERNAL_001.code(), clock.instant());
+            throw ex;
+        }
+    }
+
+    private static BusinessException conflict(String key, CommandIdempotencyRecord record) {
+        String detail = record != null && record.status() == IdempotencyStatus.IN_PROGRESS
+                ? "The same Idempotency-Key is still in progress"
+                : "The same Idempotency-Key was used with a different request";
+        return new BusinessException(ErrorCode.AGT_CONFLICT_001, detail);
     }
 
     public void requireAccessible(UUID conversationId, UUID userId) {

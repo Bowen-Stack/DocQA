@@ -156,6 +156,15 @@ public class JdbcMessageRepository implements MessageRepository {
     }
 
     @Override
+    public int deleteById(UUID tenantId, UUID conversationId, UUID id) {
+        return jdbcTemplate.update(
+                "DELETE FROM message WHERE tenant_id = ? AND conversation_id = ? AND id = ?",
+                tenantId.toString(),
+                conversationId.toString(),
+                id.toString());
+    }
+
+    @Override
     public int deleteCreatedBefore(Instant cutoff, int limit) {
         return jdbcTemplate.update("""
                         DELETE FROM message

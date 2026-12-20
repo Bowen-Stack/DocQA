@@ -198,6 +198,27 @@ class QaCacheServiceTest {
         verify(redisTemplate).delete(java.util.Set.of("qa:" + TENANT_ID + ":u:1", "qa:" + TENANT_ID + ":u:2"));
     }
 
+    @Test
+    void evictUserOnlyScansThatUsersPrefix() {
+        @SuppressWarnings("unchecked")
+        org.springframework.data.redis.core.Cursor<String> cursor =
+                org.mockito.Mockito.mock(org.springframework.data.redis.core.Cursor.class);
+        org.mockito.Mockito.doAnswer(invocation -> {
+            java.util.function.Consumer<String> consumer = invocation.getArgument(0);
+            consumer.accept("qa:" + TENANT_ID + ":" + USER_ID + ":a");
+            return null;
+        }).when(cursor).forEachRemaining(org.mockito.ArgumentMatchers.any());
+        when(redisTemplate.scan(any())).thenReturn(cursor);
+
+        service.evictUser(TENANT_ID, USER_ID);
+
+        ArgumentCaptor<org.springframework.data.redis.core.ScanOptions> options =
+                ArgumentCaptor.forClass(org.springframework.data.redis.core.ScanOptions.class);
+        verify(redisTemplate).scan(options.capture());
+        assertThat(options.getValue().getPattern()).isEqualTo("qa:" + TENANT_ID + ":" + USER_ID + ":*");
+        verify(redisTemplate).delete(java.util.Set.of("qa:" + TENANT_ID + ":" + USER_ID + ":a"));
+    }
+
     private List<AuthorizedDocument> documents() {
         return List.of(new AuthorizedDocument(DOCUMENT_ID, "v1"));
     }

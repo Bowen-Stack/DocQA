@@ -6,6 +6,7 @@ import com.docqa.agentgateway.dto.CreateConversationRequest;
 import com.docqa.agentgateway.dto.MessageHistoryData;
 import com.docqa.agentgateway.service.ConversationHistoryService;
 import com.docqa.agentgateway.service.ConversationListService;
+import com.docqa.agentgateway.service.ConversationMessageService;
 import com.docqa.agentgateway.service.ConversationService;
 import com.docqa.agentgateway.web.JwtAuthenticationFilter;
 import com.docqa.common.api.ApiResponse;
@@ -31,14 +32,17 @@ public class ConversationController {
     private final ConversationService conversationService;
     private final ConversationListService conversationListService;
     private final ConversationHistoryService conversationHistoryService;
+    private final ConversationMessageService conversationMessageService;
 
     public ConversationController(
             ConversationService conversationService,
             ConversationListService conversationListService,
-            ConversationHistoryService conversationHistoryService) {
+            ConversationHistoryService conversationHistoryService,
+            ConversationMessageService conversationMessageService) {
         this.conversationService = conversationService;
         this.conversationListService = conversationListService;
         this.conversationHistoryService = conversationHistoryService;
+        this.conversationMessageService = conversationMessageService;
     }
 
     @GetMapping
@@ -61,8 +65,19 @@ public class ConversationController {
     @DeleteMapping("/{conversationId}")
     public ResponseEntity<Void> delete(
             @RequestAttribute(JwtAuthenticationFilter.USER_ID_ATTRIBUTE) UUID userId,
-            @PathVariable UUID conversationId) {
-        conversationService.delete(userId, conversationId);
+            @PathVariable UUID conversationId,
+            @RequestHeader(name = "Idempotency-Key") String idempotencyKey) {
+        conversationService.delete(userId, conversationId, idempotencyKey);
+        return ResponseEntity.noContent().build();
+    }
+
+    @DeleteMapping("/{conversationId}/messages/{messageId}")
+    public ResponseEntity<Void> deleteMessage(
+            @RequestAttribute(JwtAuthenticationFilter.USER_ID_ATTRIBUTE) UUID userId,
+            @PathVariable UUID conversationId,
+            @PathVariable UUID messageId,
+            @RequestHeader(name = "Idempotency-Key") String idempotencyKey) {
+        conversationMessageService.delete(userId, conversationId, messageId, idempotencyKey);
         return ResponseEntity.noContent().build();
     }
 

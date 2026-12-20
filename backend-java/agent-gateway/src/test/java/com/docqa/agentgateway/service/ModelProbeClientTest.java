@@ -80,10 +80,10 @@ class ModelProbeClientTest {
 
     @Test
     void probeDistinguishesAuthQuotaAndRateLimitErrors() throws Exception {
-        assertProbeFailure(401, "{\"error\":{\"message\":\"invalid api key\"}}", ModelProbeFailure.AUTH_FAILED);
-        assertProbeFailure(403, "{\"error\":{\"message\":\"forbidden\"}}", ModelProbeFailure.AUTH_FAILED);
+        assertProbeFailure(401, "{\"error\":{\"message\":\"invalid api key\"}}", ModelProbeFailure.INVALID_CREDENTIAL);
+        assertProbeFailure(403, "{\"error\":{\"message\":\"forbidden\"}}", ModelProbeFailure.INVALID_CREDENTIAL);
         assertProbeFailure(402, "{}", ModelProbeFailure.INSUFFICIENT_QUOTA);
-        assertProbeFailure(429, "{}", ModelProbeFailure.RATE_LIMITED);
+        assertProbeFailure(429, "{}", ModelProbeFailure.INSUFFICIENT_QUOTA);
         assertProbeFailure(404, "{}", ModelProbeFailure.MODEL_NOT_FOUND);
         assertProbeFailure(500, "{}", ModelProbeFailure.HTTP_5XX);
     }

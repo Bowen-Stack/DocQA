@@ -21,6 +21,9 @@ public interface ConversationRepository {
     /** 用户删除自己的会话：软删后列表与历史立即不可见，保留期结束后物理删除。 */
     int softDelete(UUID tenantId, UUID id, UUID userId, Instant now);
 
+    /** 删除会话与全部消息（同一事务）：软删会话并立即删除消息行。 */
+    int softDeleteWithMessages(UUID tenantId, UUID id, UUID userId, Instant now);
+
     /** 物理删除该用户的所有会话（含已软删），消息由外键级联删除；用于账号注销。 */
     int deleteAllByUser(UUID tenantId, UUID userId);
 

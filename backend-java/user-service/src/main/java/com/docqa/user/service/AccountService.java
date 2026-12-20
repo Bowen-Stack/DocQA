@@ -92,6 +92,9 @@ public class AccountService {
         }
         UserCredentials credentials = userRepository.findCredentialsById(identity.tenantId(), identity.userId())
                 .orElseThrow(() -> new BusinessException(ErrorCode.USR_AUTH_001));
+        if (credentials.status() != com.docqa.user.domain.UserStatus.ACTIVE) {
+            throw new BusinessException(ErrorCode.USR_DISABLED_001);
+        }
         String password = request == null ? null : request.currentPassword();
         if (password == null
                 || password.getBytes(StandardCharsets.UTF_8).length > PASSWORD_MAX_BYTES

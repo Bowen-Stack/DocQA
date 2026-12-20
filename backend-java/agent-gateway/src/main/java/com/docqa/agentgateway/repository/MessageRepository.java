@@ -34,6 +34,9 @@ public interface MessageRepository {
     java.util.Optional<StoredMessage> findUserByClientRequestId(
             UUID tenantId, UUID conversationId, String clientRequestId);
 
+    /** 删除会话内单条消息；不存在或不属于该会话返回 0。 */
+    int deleteById(UUID tenantId, UUID conversationId, UUID id);
+
     /** 保留期清理：跨租户删除在截止时间之前落库的消息（问答原文与回答），单批上限 limit。 */
     int deleteCreatedBefore(Instant cutoff, int limit);
 

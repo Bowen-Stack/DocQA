@@ -115,6 +115,8 @@ class AskServiceStreamTest {
     private TransactionRunner transactionRunner;
     @Mock
     private ToolApprovalService toolApprovalService;
+    @Mock
+    private ModelDisplayResolver modelDisplayResolver;
 
     private final ObjectMapper objectMapper = new ObjectMapper().findAndRegisterModules();
     private final AgentProperties agentProperties = new AgentProperties();
@@ -158,8 +160,11 @@ class AskServiceStreamTest {
                 pythonProperties,
                 sseKeepAliveScheduler,
                 new BusinessMetrics(new SimpleMeterRegistry()),
-                toolApprovalService);
+                toolApprovalService,
+                modelDisplayResolver);
 
+        lenient().when(modelDisplayResolver.resolve(any()))
+                .thenReturn(new ModelDisplayResolver.ModelDisplay("test-model", "real"));
         lenient().when(piiMasker.mask(anyString()))
                 .thenAnswer(invocation -> new PiiMaskingResult(invocation.getArgument(0), List.of(), 0));
         doAnswer(invocation -> {

@@ -38,7 +38,8 @@ spring:
           - id: user-service
             uri: ${DOCQA_USER_SERVICE_URI:http://127.0.0.1:8081}
             predicates:
-              - Path=/api/v1/auth/**,/api/v1/users/**,/api/v1/admin/invite-codes,/api/v1/admin/invite-codes/**
+              # /api/v1/auth/account 由网关本地控制器处理（需要编排跨服务数据删除与事务），不透传到 user-service。
+              - Path=/api/v1/auth/login,/api/v1/auth/registration-mode,/api/v1/auth/register,/api/v1/auth/refresh,/api/v1/auth/logout,/api/v1/auth/password,/api/v1/auth/me,/api/v1/users/**,/api/v1/admin/invite-codes,/api/v1/admin/invite-codes/**
           - id: document-service
             uri: ${DOCQA_DOCUMENT_SERVICE_URI:http://127.0.0.1:8082}
             predicates:
@@ -110,6 +111,9 @@ docqa:
     masking-version: pii-v2
     # 图臂模式，与数据面 DOCQA_AI_AGENT_GRAPH_MODE 同值；纳入问答缓存 key 以隔离三臂答案。
     agent-graph-mode: ${DOCQA_AI_AGENT_GRAPH_MODE:baseline}
+    # 无界面模型连接时的回退模型信息，仅用于 AskData.model / modelMode 展示，与数据面 env 一致。
+    llm-provider: ${DOCQA_AI_LLM_PROVIDER:offline}
+    llm-model: ${DOCQA_AI_LLM_MODEL:offline-extractive}
     # HMAC 共享密钥（与 ai-python DOCQA_AI_INTERNAL_HMAC_SECRET 同值）。非空时按
     # HmacSigner 规范签名（method/path/query/timestamp/nonce/body），Python 侧以签名为唯一凭据；空 = 静态 token 兼容期（dev/local）。
     internal-hmac-secret: ${DOCQA_AI_INTERNAL_HMAC_SECRET:}

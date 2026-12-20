@@ -21,6 +21,7 @@ public class PythonResponseValidator {
     private static final String PROTOCOL_VERSION = "1.0";
     private static final int MAX_ANSWER_LENGTH = 8000;
     private static final int MAX_SNIPPET_LENGTH = 200;
+    private static final int MAX_LOCATION_LENGTH = 200;
     private static final Set<String> BUDGET_STATUSES =
             Set.of("OK", "LOW_CONFIDENCE", "BUDGET_EXHAUSTED", "PENDING_APPROVAL");
 
@@ -146,11 +147,19 @@ public class PythonResponseValidator {
             if (citation.snippet() == null || citation.snippet().length() > MAX_SNIPPET_LENGTH) {
                 throw violation("citation snippet is missing or too long");
             }
+            if (citation.pageNo() != null && citation.pageNo() < 1) {
+                throw violation("citation pageNo must be positive");
+            }
+            if (citation.location() != null && citation.location().length() > MAX_LOCATION_LENGTH) {
+                throw violation("citation location is too long");
+            }
             return new Citation(
                     citation.documentId(),
                     citation.chunkIndex(),
                     citation.score(),
-                    citation.snippet());
+                    citation.snippet(),
+                    citation.pageNo(),
+                    citation.location() == null ? null : citation.location().strip());
         }).toList();
     }
 

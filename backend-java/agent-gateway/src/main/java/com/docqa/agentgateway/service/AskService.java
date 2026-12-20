@@ -18,7 +18,6 @@ import com.docqa.agentgateway.dto.PythonAskRequest;
 import com.docqa.agentgateway.dto.PythonAskResponse;
 import com.docqa.agentgateway.dto.PythonDocumentScope;
 import com.docqa.agentgateway.dto.PythonHistoryMessage;
-import com.docqa.agentgateway.dto.PythonPendingApproval;
 import com.docqa.agentgateway.dto.StoredMessage;
 import com.docqa.agentgateway.repository.AgentExecutionRepository;
 import com.docqa.agentgateway.repository.ConversationRepository;
@@ -96,6 +95,7 @@ public class AskService {
     private final ThreadPoolTaskScheduler sseKeepAliveScheduler;
     private final BusinessMetrics metrics;
     private final ToolApprovalService toolApprovalService;
+    private final ModelDisplayResolver modelDisplayResolver;
 
     public AskService(
             Clock clock,
@@ -123,7 +123,8 @@ public class AskService {
             PythonProperties pythonProperties,
             ThreadPoolTaskScheduler sseKeepAliveScheduler,
             BusinessMetrics metrics,
-            ToolApprovalService toolApprovalService) {
+            ToolApprovalService toolApprovalService,
+            ModelDisplayResolver modelDisplayResolver) {
         this.clock = clock;
         this.conversationRepository = conversationRepository;
         this.conversationService = conversationService;
@@ -150,6 +151,7 @@ public class AskService {
         this.sseKeepAliveScheduler = sseKeepAliveScheduler;
         this.metrics = metrics;
         this.toolApprovalService = toolApprovalService;
+        this.modelDisplayResolver = modelDisplayResolver;
     }
 
     public AskData ask(UUID userId, UUID conversationId, String idempotencyKey, AskRequest request) {
@@ -564,7 +566,8 @@ public class AskService {
                                 stored.confidence(), stored.budgetStatus(), stored.tokenUsed(), stored.toolCallsMade(),
                                 stored.roundsUsed(), stored.cacheHit(), false, message.createdAt(),
                                 stored.pendingApproval(), stored.refused(),
-                                stored.contentWarnings() == null ? List.of() : stored.contentWarnings());
+                                stored.contentWarnings() == null ? List.of() : stored.contentWarnings(),
+                                stored.model(), stored.modelMode());
                     }
                 }
             } catch (JsonProcessingException | IllegalArgumentException ex) {
@@ -585,7 +588,10 @@ public class AskService {
                 false,
                 message.createdAt(),
                 null,
-                true);
+                true,
+                List.of(),
+                null,
+                null);
     }
 
     /** 沿历史游标定位同一条 assistant message，恢复持久化的真实 token_count。 */
@@ -632,6 +638,7 @@ public class AskService {
         UUID assistantMessageId = UUID.randomUUID();
         Instant userMessageAt = clock.instant();
         Instant assistantMessageAt = userMessageAt.plusMillis(1);
+        ModelDisplayResolver.ModelDisplay display = modelDisplayResolver.resolve(prepared.tenantId());
         AskData result = new AskData(
                 prepared.conversationId(),
                 assistantMessageId,
@@ -647,7 +654,9 @@ public class AskService {
                 assistantMessageAt,
                 null,
                 false,
-                cached.contentWarnings() == null ? List.of() : cached.contentWarnings());
+                cached.contentWarnings() == null ? List.of() : cached.contentWarnings(),
+                display.model(),
+                display.modelMode());
         List<AuditEvent> events = List.of(
                 auditEventFactory.cacheHit(prepared.traceId(), prepared.userId(), prepared.conversationId()),
                 auditEventFactory.completed(
@@ -735,6 +744,7 @@ public class AskService {
                 prepared.startedAt(),
                 assistantAt,
                 assistantAt);
+        ModelDisplayResolver.ModelDisplay display = modelDisplayResolver.resolve(prepared.tenantId());
         AskData result = new AskData(
                 prepared.conversationId(),
                 assistantMessageId,
@@ -751,7 +761,9 @@ public class AskService {
                 response.pendingApproval() == null ? null
                         : new PendingApprovalData(response.pendingApproval().tool(), response.pendingApproval().input()),
                 validated.refused(),
-                validated.contentWarnings());
+                validated.contentWarnings(),
+                display.model(),
+                display.modelMode());
         try {
             transactionRunner.execute(() -> {
                 messageRepository.insert(
@@ -1012,7 +1024,9 @@ public class AskService {
                     original.createdAt(),
                     original.pendingApproval(),
                     original.refused(),
-                    original.contentWarnings() == null ? List.of() : original.contentWarnings());
+                    original.contentWarnings() == null ? List.of() : original.contentWarnings(),
+                    original.model(),
+                    original.modelMode());
         }
         String detail = record.status() == IdempotencyStatus.IN_PROGRESS
                 ? "The same Idempotency-Key is still in progress"
