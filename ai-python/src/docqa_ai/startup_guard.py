@@ -26,10 +26,6 @@ def runs_in_production() -> bool:
     return True
 
 
-def is_placeholder_secret(value: str) -> bool:
-    return value.strip().startswith(PLACEHOLDER_PREFIX)
-
-
 class SecretProblem(enum.Enum):
     """密钥配置问题的种类。说明文字是固定模板，只填入配置项名称，绝不包含密钥本身."""
 
@@ -53,33 +49,21 @@ _PG_DSN = "DOCQA_AI_PG_DSN (DOCQA_PG_DSN)"
 _REDIS_URL = "DOCQA_AI_REDIS_URL (DOCQA_REDIS_URL)"
 
 
-def secret_problem(value: str, *, required: bool = True) -> SecretProblem | None:
-    """检查单个密钥：只返回问题种类，不返回任何与密钥内容有关的数据.
-
-    判据只有两条——空值（必填项）或示例占位前缀。
-    """
-    stripped = value.strip()
-    if not stripped:
-        return None if not required else SecretProblem.MISSING
-    if stripped.startswith(PLACEHOLDER_PREFIX):
-        return SecretProblem.PLACEHOLDER
-    return None
+def is_placeholder_secret(value: str) -> bool:
+    return value.strip().startswith(PLACEHOLDER_PREFIX)
 
 
-def url_password_problem(url: str) -> SecretProblem | None:
-    """检查 DSN / Redis URL 里内嵌的口令：必须存在且不是示例占位值."""
-    if not url.strip():
-        return SecretProblem.URL_MISSING
+def _is_blank(value: str) -> bool:
+    return not value.strip()
+
+
+def _url_password(url: str) -> str:
+    """取出 DSN / Redis URL 里内嵌的口令（解码后）；URL 非法时按空口令处理."""
     try:
         password = urlsplit(url).password
     except ValueError:
-        password = None
-    decoded = unquote(password or "")
-    if not decoded.strip():
-        return SecretProblem.URL_PASSWORD_MISSING
-    if decoded.strip().startswith(PLACEHOLDER_PREFIX):
-        return SecretProblem.URL_PASSWORD_PLACEHOLDER
-    return None
+        return ""
+    return unquote(password or "")
 
 
 def production_secret_problems(
@@ -93,44 +77,47 @@ def production_secret_problems(
 ) -> list[tuple[str, SecretProblem]]:
     """收集生产环境下的密钥问题，返回（配置项名称, 问题种类）；调用方按服务实际使用的配置项选择检查范围.
 
-    读取密钥的代码只负责得出问题种类；报错文字由 describe_secret_problems 按固定模板生成，
-    因此密钥的值不会进入任何一条输出信息。
+    判定只用到“是否为空”“是否以占位前缀开头”这类是/否结果；追加到清单里的始终是
+    固定的配置项名称和问题种类，密钥的值不会进入清单，也就不会进入任何一条输出信息。
     """
     problems: list[tuple[str, SecretProblem]] = []
+
+    def check(name: str, value: str, *, required: bool) -> None:
+        if _is_blank(value):
+            if required:
+                problems.append((name, SecretProblem.MISSING))
+        elif is_placeholder_secret(value):
+            problems.append((name, SecretProblem.PLACEHOLDER))
+
+    def check_url(name: str, url: str) -> None:
+        if _is_blank(url):
+            problems.append((name, SecretProblem.URL_MISSING))
+            return
+        password = _url_password(url)
+        if _is_blank(password):
+            problems.append((name, SecretProblem.URL_PASSWORD_MISSING))
+        elif is_placeholder_secret(password):
+            problems.append((name, SecretProblem.URL_PASSWORD_PLACEHOLDER))
+
     if internal_credentials:
         internal_token = settings.internal_token.get_secret_value()
         hmac_secret = settings.internal_hmac_secret.get_secret_value()
-        if not internal_token.strip() and not hmac_secret.strip():
+        if _is_blank(internal_token) and _is_blank(hmac_secret):
             problems.append((f"{_INTERNAL_TOKEN} or {_INTERNAL_HMAC_SECRET}", SecretProblem.MISSING_AT_LEAST_ONE))
         else:
-            for name, value in ((_INTERNAL_TOKEN, internal_token), (_INTERNAL_HMAC_SECRET, hmac_secret)):
-                problem = secret_problem(value, required=False)
-                if problem is not None:
-                    problems.append((name, problem))
+            check(_INTERNAL_TOKEN, internal_token, required=False)
+            check(_INTERNAL_HMAC_SECRET, hmac_secret, required=False)
     if cred_master_key:
-        problem = secret_problem(settings.cred_master_key.get_secret_value())
-        if problem is not None:
-            problems.append((_CRED_MASTER_KEY, problem))
+        check(_CRED_MASTER_KEY, settings.cred_master_key.get_secret_value(), required=True)
         for previous in settings.cred_previous_key_entries:
-            problem = secret_problem(previous, required=False)
-            if problem is not None:
-                problems.append((_CRED_MASTER_KEY_PREVIOUS, problem))
+            check(_CRED_MASTER_KEY_PREVIOUS, previous, required=False)
     if minio:
-        for name, value in (
-            (_MINIO_ACCESS_KEY, settings.minio_access_key.get_secret_value()),
-            (_MINIO_SECRET_KEY, settings.minio_secret_key.get_secret_value()),
-        ):
-            problem = secret_problem(value)
-            if problem is not None:
-                problems.append((name, problem))
+        check(_MINIO_ACCESS_KEY, settings.minio_access_key.get_secret_value(), required=True)
+        check(_MINIO_SECRET_KEY, settings.minio_secret_key.get_secret_value(), required=True)
     if pg_dsn:
-        problem = url_password_problem(settings.pg_dsn)
-        if problem is not None:
-            problems.append((_PG_DSN, problem))
+        check_url(_PG_DSN, settings.pg_dsn)
     if redis_url:
-        problem = url_password_problem(settings.redis_url)
-        if problem is not None:
-            problems.append((_REDIS_URL, problem))
+        check_url(_REDIS_URL, settings.redis_url)
     return problems
 
 

@@ -850,13 +850,18 @@ def create_app(
             job = await service.retry_job(parsed)
         except ValueError:
             return JSONResponse(status_code=404, content={"detail": "reindex job not found"})
+        except ReindexNotFound:
+            return JSONResponse(status_code=404, content={"detail": "reindex job not found"})
+        # The reindex service's own error types carry a fixed status and a message
+        # written by the service, so both may be returned. Each class has its own
+        # clause with a literal status; nothing is read from the exception object
+        # except its message.
+        except ReindexValidationError as exc:
+            return JSONResponse(status_code=400, content={"detail": str(exc)})
+        except ReindexConflict as exc:
+            return JSONResponse(status_code=409, content={"detail": str(exc)})
         except ReindexError as exc:
-            # The reindex service's own error types: the status is looked up from the
-            # error class and the message is written by the service, so both may be returned.
-            return JSONResponse(
-                status_code=_REINDEX_ERROR_STATUSES[type(exc)],
-                content={"detail": str(exc)},
-            )
+            return JSONResponse(status_code=500, content={"detail": str(exc)})
         except Exception as exc:  # noqa: BLE001
             # Any other failure is logged with its type only and answered with the same
             # generic body as the global handler; the exception text never leaves the service.
@@ -875,15 +880,6 @@ def create_app(
 
     return app
 
-
-# HTTP status for each reindex error class. The status is taken from the error type, never
-# read from the exception object, so no exception detail can reach the response status line.
-_REINDEX_ERROR_STATUSES: dict[type[ReindexError], int] = {
-    ReindexError: 500,
-    ReindexValidationError: 400,
-    ReindexNotFound: 404,
-    ReindexConflict: 409,
-}
 
 _REINDEX_TABLE = re.compile(r"^[a-z][a-z0-9_]{0,63}$")
 
