@@ -826,10 +826,8 @@ def create_app(
             return JSONResponse(status_code=404, content={"detail": "reindex job not found"})
         try:
             job = await service.get_job(parsed)
-        except Exception as exc:  # noqa: BLE001 - ReindexNotFound maps to 404
-            if getattr(exc, "status", 500) == 404:
-                return JSONResponse(status_code=404, content={"detail": "reindex job not found"})
-            raise
+        except ReindexNotFound:
+            return JSONResponse(status_code=404, content={"detail": "reindex job not found"})
         return JSONResponse(content={"data": job.to_api()})
 
     @app.post("/internal/reindex/jobs/{job_id}/cancel")
@@ -840,10 +838,8 @@ def create_app(
             job = await service.cancel_job(parsed)
         except ValueError:
             return JSONResponse(status_code=404, content={"detail": "reindex job not found"})
-        except Exception as exc:  # noqa: BLE001
-            if getattr(exc, "status", 500) == 404:
-                return JSONResponse(status_code=404, content={"detail": "reindex job not found"})
-            raise
+        except ReindexNotFound:
+            return JSONResponse(status_code=404, content={"detail": "reindex job not found"})
         return JSONResponse(content={"data": job.to_api()})
 
     @app.post("/internal/reindex/jobs/{job_id}/retry")
