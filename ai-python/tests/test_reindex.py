@@ -276,11 +276,20 @@ async def test_cancel_pending_job_is_terminal_and_retryable() -> None:
 async def test_validation_rejects_invalid_tables_and_model_mismatch() -> None:
     service, _, _, _ = make_service()
     with pytest.raises(ReindexValidationError):
-        await service.create_job(tenant_id=TENANT, source_table="Bad-Table", target_table="chunk_embedding_ok", start=False)
+        await service.create_job(
+            tenant_id=TENANT, source_table="Bad-Table",
+            target_table="chunk_embedding_ok", start=False
+        )
     with pytest.raises(ReindexValidationError):
-        await service.create_job(tenant_id=TENANT, source_table="chunk_embedding_old", target_table="new table", start=False)
+        await service.create_job(
+            tenant_id=TENANT, source_table="chunk_embedding_old",
+            target_table="new table", start=False
+        )
     with pytest.raises(ReindexValidationError):
-        await service.create_job(tenant_id="", source_table="chunk_embedding_old", target_table="chunk_embedding_new", start=False)
+        await service.create_job(
+            tenant_id="", source_table="chunk_embedding_old",
+            target_table="chunk_embedding_new", start=False
+        )
     with pytest.raises(ReindexValidationError):
         await service.create_job(
             tenant_id=TENANT,
@@ -295,7 +304,10 @@ async def test_validation_rejects_invalid_tables_and_model_mismatch() -> None:
 
 async def test_empty_scope_completes_without_writing() -> None:
     service, writer, _, _ = make_service(source=InMemoryReindexSource([]))
-    job = await service.create_job(tenant_id=TENANT, source_table="chunk_embedding_old", target_table="chunk_embedding_new", start=False)
+    job = await service.create_job(
+        tenant_id=TENANT, source_table="chunk_embedding_old",
+        target_table="chunk_embedding_new", start=False
+    )
     result = await service.run_job(job.job_id)
     assert result.status == STATUS_COMPLETED
     assert result.total_documents == 0
