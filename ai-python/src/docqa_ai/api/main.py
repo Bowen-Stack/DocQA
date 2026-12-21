@@ -852,17 +852,27 @@ def create_app(
             return JSONResponse(status_code=404, content={"detail": "reindex job not found"})
         except ReindexNotFound:
             return JSONResponse(status_code=404, content={"detail": "reindex job not found"})
+        # The reindex service's own error types map to a status and a fixed message
+        # chosen by error class. No text is taken from the exception object, so its
+        # message (and anything it might carry) never reaches the response.
+        except ReindexValidationError:
+            return JSONResponse(status_code=400, content={"detail": "reindex request is invalid"})
+        except ReindexConflict:
+            return JSONResponse(status_code=409, content={"detail": "reindex job is in a conflicting state"})
         except ReindexError as exc:
-            # The reindex service's own error types carry a fixed status and a message
-            # written by the service. The message is only taken from an exception that
-            # has been confirmed to be one of the service's types; the status is a
-            # literal chosen by type, never read from the exception object.
-            detail = str(exc) if isinstance(exc, ReindexError) else "reindex job failed"
-            if isinstance(exc, ReindexValidationError):
-                return JSONResponse(status_code=400, content={"detail": detail})
-            if isinstance(exc, ReindexConflict):
-                return JSONResponse(status_code=409, content={"detail": detail})
-            return JSONResponse(status_code=500, content={"detail": detail})
+            # The service's base error: logged with its type only and answered with the
+            # same generic body as the handler for unexpected failures.
+            trace_id = getattr(request.state, "header_trace_id", None)
+            log_event(
+                LOGGER,
+                logging.WARNING,
+                "Re-index retry rejected",
+                step="api",
+                httpStatus=500,
+                errorType=type(exc).__name__,
+            )
+            error = internal_error(trace_id=trace_id if isinstance(trace_id, str) else None)
+            return JSONResponse(status_code=error.status, content=error.to_problem().as_dict())
         except Exception as exc:  # noqa: BLE001
             # Any other failure is logged with its type only and answered with the same
             # generic body as the global handler; the exception text never leaves the service.

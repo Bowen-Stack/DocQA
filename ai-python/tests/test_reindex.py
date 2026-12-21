@@ -22,6 +22,7 @@ from docqa_ai.maintenance.reindex import (
     PgReindexJobStore,
     PgReindexSource,
     ReindexConflict,
+    ReindexError,
     ReindexNotFound,
     ReindexValidationError,
     VectorReindexService,
@@ -376,14 +377,15 @@ async def test_internal_reindex_retry_maps_service_errors_and_hides_other_failur
     job_id = uuid.uuid4()
     url = f"/internal/reindex/jobs/{job_id}/retry"
 
-    # The service's own error types answer with their own status and message.
+    # Each service error class answers with its own status and a fixed message; the
+    # text carried by the exception is never part of the response.
     own_errors = (
-        (ReindexNotFound("reindex job not found"), 404, "reindex job not found"),
-        (ReindexValidationError("cannot retry this job"), 400, "cannot retry this job"),
+        (ReindexNotFound("no such reindex job"), 404, "reindex job not found"),
+        (ReindexValidationError("cannot retry this job"), 400, "reindex request is invalid"),
         (
             ReindexConflict("only failed or canceled reindex jobs can be retried"),
             409,
-            "only failed or canceled reindex jobs can be retried",
+            "reindex job is in a conflicting state",
         ),
     )
     for error, status, detail in own_errors:
@@ -396,6 +398,19 @@ async def test_internal_reindex_retry_maps_service_errors_and_hides_other_failur
             response = await client.post(url)
         assert response.status_code == status, (type(error).__name__, response.text)
         assert response.json()["detail"] == detail
+        assert str(error) not in response.text
+
+    # The service's base error type is answered with the generic 500 body as well.
+    service_detail = "vector table lookup failed for tenant 42"
+    app = create_app(
+        make_settings(),
+        agent_service=object(),
+        reindex_service=_FailingRetryService(ReindexError(service_detail)),  # type: ignore[arg-type]
+    )
+    async with client_for(app) as client:
+        response = await client.post(url)
+    assert response.status_code == 500
+    assert service_detail not in response.text
 
     # Any other failure answers with the generic 500 body; its text stays out of the response.
     leaked = "password=hunter2 at /srv/docqa/secret.py:12"
