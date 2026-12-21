@@ -3,6 +3,16 @@
 本文件格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，
 版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [2.3.2] - 2026-12-21
+
+### Fixed
+
+- **重建索引**：启动恢复 + 进度写回不覆盖 cancel、retry CAS 并发控制、活跃任务计数修复（`_as_int`）；`ReindexJobStore` 端口补齐方法声明，mypy 基线归零。
+- **审批隔离**：生产环境强制审批隔离；注销时清理 `tool_approval`；重复工具调用改用已有观测作答，避免重复外呼。
+- **登录限流**：账号/IP 双阈值，网关以追加方式转发 `X-Forwarded-For`，防止伪造绕过。
+- **配额与缓存**：审批先扣配额后消费；检索缓存键补齐 embedding / rerank 空间维度；导出行为纳入审计。
+- **可配置阈值**：置信度与低置信阈值可配置，适配不同模型的实际分数分布。
+
 ## [2.3.1] - 2026-12-21
 
 ### Fixed
