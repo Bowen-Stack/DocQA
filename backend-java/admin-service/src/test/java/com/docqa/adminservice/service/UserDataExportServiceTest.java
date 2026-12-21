@@ -11,6 +11,7 @@ import com.docqa.adminservice.dto.MemoryListData;
 import com.docqa.adminservice.dto.UsageTotals;
 import com.docqa.adminservice.dto.UserDataExportData;
 import com.docqa.adminservice.dto.UserUsageSummary;
+import com.docqa.adminservice.repository.AdminAuditWriter;
 import com.docqa.adminservice.repository.AiUsageRepository;
 import com.docqa.adminservice.repository.UserDataExportRepository;
 import com.docqa.common.error.BusinessException;
@@ -32,6 +33,7 @@ class UserDataExportServiceTest {
 
     private static final UUID TENANT_ID = UUID.fromString("11111111-1111-1111-1111-111111111111");
     private static final UUID USER_ID = UUID.fromString("00000000-0000-0000-0000-000000000001");
+    private static final UUID ACTOR_ID = UUID.fromString("22222222-2222-2222-2222-222222222222");
     private static final Instant NOW = Instant.parse("2026-12-20T10:00:00Z");
 
     @Mock
@@ -43,12 +45,16 @@ class UserDataExportServiceTest {
     @Mock
     private PythonMemoryClient memoryClient;
 
+    @org.mockito.Mock
+    private AdminAuditWriter auditWriter;
+
     private UserDataExportService service;
 
     @BeforeEach
     void setUp() {
         service = new UserDataExportService(
-                exportRepository, usageRepository, usageService, memoryClient, Clock.fixed(NOW, ZoneOffset.UTC));
+                exportRepository, usageRepository, usageService, memoryClient, auditWriter,
+                Clock.fixed(NOW, ZoneOffset.UTC));
         when(exportRepository.findUser(TENANT_ID, USER_ID)).thenReturn(Optional.of(new UserDataExportRepository.UserProfile(
                 USER_ID, "alice", "ACTIVE", NOW.minusSeconds(3600), NOW.minusSeconds(60))));
     }
@@ -69,7 +75,7 @@ class UserDataExportServiceTest {
         when(usageRepository.totalsForUser(TENANT_ID, USER_ID, Instant.EPOCH, NOW))
                 .thenReturn(new UsageTotals(2, 1, 0, 1, 100, 0, 1, 0, 12.0));
 
-        UserDataExportData data = service.export(TENANT_ID, USER_ID);
+        UserDataExportData data = service.export(TENANT_ID, USER_ID, ACTOR_ID);
 
         assertThat(data.username()).isEqualTo("alice");
         assertThat(data.roles()).containsExactly("ADMIN", "USER");
@@ -91,7 +97,7 @@ class UserDataExportServiceTest {
         when(usageRepository.totalsForUser(TENANT_ID, USER_ID, Instant.EPOCH, NOW))
                 .thenReturn(new UsageTotals(0, 0, 0, 0, 0, 0, 0, 0, null));
 
-        UserDataExportData data = service.export(TENANT_ID, USER_ID);
+        UserDataExportData data = service.export(TENANT_ID, USER_ID, ACTOR_ID);
 
         assertThat(data.memories()).isEmpty();
         assertThat(data.warnings()).hasSize(1);
@@ -101,7 +107,7 @@ class UserDataExportServiceTest {
     void unknownUserReturnsNotFound() {
         when(exportRepository.findUser(TENANT_ID, USER_ID)).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> service.export(TENANT_ID, USER_ID))
+        assertThatThrownBy(() -> service.export(TENANT_ID, USER_ID, ACTOR_ID))
                 .isInstanceOfSatisfying(BusinessException.class, ex ->
                         assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.USR_NOT_FOUND_001));
     }

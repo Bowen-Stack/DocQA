@@ -27,8 +27,14 @@ public class AuthExceptionHandler {
                 exception.getDetail(),
                 List.of(),
                 request.getRequestURI());
+        // 补充标准限流元数据——除 Retry-After 外给出 X-RateLimit-Reset
+        // （Unix 秒），便于客户端/网关做退避与监控。limit/remaining 需异常携带阈值与
+        // 剩余量，跨层传递成本高，当前以 Retry-After + Reset 为准。
+        long retryAfter = exception.getRetryAfterSeconds();
+        long resetEpoch = java.time.Instant.now().getEpochSecond() + retryAfter;
         return ResponseEntity.status(errorCode.status())
-                .header(HttpHeaders.RETRY_AFTER, Long.toString(exception.getRetryAfterSeconds()))
+                .header(HttpHeaders.RETRY_AFTER, Long.toString(retryAfter))
+                .header("X-RateLimit-Reset", Long.toString(resetEpoch))
                 .contentType(MediaType.APPLICATION_PROBLEM_JSON)
                 .body(problem);
     }

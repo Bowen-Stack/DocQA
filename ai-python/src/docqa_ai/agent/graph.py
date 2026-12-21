@@ -565,8 +565,12 @@ def question_fingerprint(masked_question: str) -> str:
 
 
 def _answer_from_observations(observations: Sequence[str]) -> str:
-    """重复工具调用时优先用已经拿到的观测作答，不丢弃已批准工具的执行结果。"""
+    """重复工具调用时优先用已经拿到的观测作答，不丢弃已批准工具的执行结果。
 
+    观测在进入 state 前已经过脱敏与注入告警链路（见 _tool_observations），
+    且这里只取最后一条短结果；直接丢弃成兜底文案会让用户拿不到已经付费执行的
+    工具结果（如计算器/数据库查询），违背审批续跑后「用已有结果作答」的契约。
+    """
     if not observations:
         return TOOL_LOOP_FALLBACK_ANSWER
     latest = observations[-1].strip()

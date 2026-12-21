@@ -44,6 +44,8 @@ docqa:
     mode: ${DOCQA_REGISTRATION_MODE:}
   auth:
     max-login-failures: 5
+    # IP 维度高水位阈值，远高于账号维度；网关未传真实 IP 时不同账号互不误锁
+    max-login-failures-per-ip: 100
     login-failure-window: 60s
     bcrypt-strength: 12
     refresh-ttl: 14d

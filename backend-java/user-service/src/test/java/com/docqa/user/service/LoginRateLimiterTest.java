@@ -68,13 +68,26 @@ class LoginRateLimiterTest {
     @Test
     @SuppressWarnings({"unchecked", "rawtypes"})
     void checkPermitsBelowThresholdAndRejectsAtThreshold() {
-        doReturn(4L).when(redisTemplate).execute(any(RedisScript.class), anyList());
+        doReturn(java.util.List.of(4L, 0L)).when(redisTemplate).execute(any(RedisScript.class), anyList());
         assertThat(limiter.check(USERNAME, IP).allowed()).isTrue();
 
-        doReturn(5L).when(redisTemplate).execute(any(RedisScript.class), anyList());
+        doReturn(java.util.List.of(5L, 0L)).when(redisTemplate).execute(any(RedisScript.class), anyList());
         RateLimitDecision decision = limiter.check(USERNAME, IP);
         assertThat(decision.allowed()).isFalse();
         assertThat(decision.retryAfterSeconds()).isPositive();
+    }
+
+    @Test
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    void collapsedGatewayIpDoesNotLockOtherAccounts() {
+        // IP 维度塌缩到同一网关地址时，账号维度仍是主防线。5 次失败只到
+        // 账号阈值（锁该账号），IP 键虽也计 5 但远低于 IP 阈值 100，不影响其他账号。
+        doReturn(java.util.List.of(0L, 5L)).when(redisTemplate).execute(any(RedisScript.class), anyList());
+        assertThat(limiter.check("other-user", IP).allowed()).isTrue();
+
+        // IP 达到高水位阈值（100）才拒绝该来源的所有登录
+        doReturn(java.util.List.of(0L, 100L)).when(redisTemplate).execute(any(RedisScript.class), anyList());
+        assertThat(limiter.check("another-user", IP).allowed()).isFalse();
     }
 
     @Test
@@ -101,7 +114,8 @@ class LoginRateLimiterTest {
         AtomicReference<List<String>> keys = new AtomicReference<>();
         doAnswer(invocation -> {
             keys.set(invocation.getArgument(1));
-            return 1L;
+            // check 的 CHECK_SCRIPT 返回 {user, ip} 两个计数
+            return java.util.List.of(1L, 0L);
         }).when(redisTemplate).execute(any(RedisScript.class), anyList());
 
         limiter.check(" Demo ", IP);

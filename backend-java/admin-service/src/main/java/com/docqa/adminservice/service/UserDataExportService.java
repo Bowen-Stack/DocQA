@@ -4,6 +4,7 @@ import com.docqa.adminservice.dto.MemoryItem;
 import com.docqa.adminservice.dto.MemoryListData;
 import com.docqa.adminservice.dto.UserDataExportData;
 import com.docqa.adminservice.dto.UserUsageSummary;
+import com.docqa.adminservice.repository.AdminAuditWriter;
 import com.docqa.adminservice.repository.AiUsageRepository;
 import com.docqa.adminservice.repository.UserDataExportRepository;
 import com.docqa.common.error.BusinessException;
@@ -28,6 +29,7 @@ public class UserDataExportService {
     private final AiUsageRepository usageRepository;
     private final AdminAiUsageService usageService;
     private final PythonMemoryClient memoryClient;
+    private final AdminAuditWriter auditWriter;
     private final Clock clock;
 
     public UserDataExportService(
@@ -35,11 +37,13 @@ public class UserDataExportService {
             AiUsageRepository usageRepository,
             AdminAiUsageService usageService,
             PythonMemoryClient memoryClient,
+            AdminAuditWriter auditWriter,
             Clock clock) {
         this.exportRepository = exportRepository;
         this.usageRepository = usageRepository;
         this.usageService = usageService;
         this.memoryClient = memoryClient;
+        this.auditWriter = auditWriter;
         this.clock = clock;
     }
 
@@ -49,7 +53,7 @@ public class UserDataExportService {
         return usageService.summarizeUser(tenantId, userId, user.username(), from, to, bucket);
     }
 
-    public UserDataExportData export(UUID tenantId, UUID userId) {
+    public UserDataExportData export(UUID tenantId, UUID userId, UUID actorId) {
         UserDataExportRepository.UserProfile user = requireUser(tenantId, userId);
         Instant now = clock.instant();
         List<String> warnings = new ArrayList<>();
@@ -79,10 +83,30 @@ public class UserDataExportService {
                 exportRepository.findConversations(tenantId, userId),
                 memories,
                 warnings);
-        LOGGER.info("User data exported: tenantId={}, userId={}, documents={}, conversations={}, memories={}, "
+        LOGGER.info("User data exported: tenantId={}, actorId={}, userId={}, documents={}, conversations={}, memories={}, "
                         + "warnings={}",
-                tenantId, userId, data.documents().size(), data.conversations().size(),
+                tenantId, actorId, userId, data.documents().size(), data.conversations().size(),
                 data.memories().size(), data.warnings().size());
+        // 写审计（操作人、目标用户、导出时间、条目数），替代此前仅应用日志的做法。
+        try {
+            auditWriter.record(
+                    tenantId,
+                    actorId,
+                    TraceIdContext.currentOrCreate(),
+                    "USER_DATA_EXPORTED",
+                    "INFO",
+                    java.util.Map.of(
+                            "targetUserId", userId.toString(),
+                            "documents", data.documents().size(),
+                            "conversations", data.conversations().size(),
+                            "memories", data.memories().size(),
+                            "warnings", data.warnings().size(),
+                            "exportedAt", now.toString()),
+                    now);
+        } catch (RuntimeException ex) {
+            LOGGER.warn("Unable to write USER_DATA_EXPORTED audit: tenantId={}, actorId={}, userId={}",
+                    tenantId, actorId, userId, ex);
+        }
         return data;
     }
 

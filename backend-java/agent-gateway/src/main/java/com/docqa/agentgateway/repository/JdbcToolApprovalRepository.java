@@ -154,6 +154,16 @@ public class JdbcToolApprovalRepository implements ToolApprovalRepository {
     }
 
     @Override
+    public int deleteAllByUser(UUID tenantId, UUID userId) {
+        // 注销时彻底清除该用户的审批记录（含 PENDING），其 question/tool_input
+        // 可能含敏感内容，此前永远残留。删除范围由 tenant_id + requester_id 限定。
+        return jdbcTemplate.update(
+                "DELETE FROM tool_approval WHERE tenant_id = ? AND requester_id = ?",
+                tenantId.toString(),
+                userId.toString());
+    }
+
+    @Override
     public int deleteTerminalBefore(Instant cutoff, int limit) {
         return jdbcTemplate.update("""
                         DELETE FROM tool_approval

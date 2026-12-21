@@ -37,7 +37,8 @@ public class AdminUserDataController {
     @GetMapping("/{userId}/export")
     public ApiResponse<UserDataExportData> export(
             @RequestAttribute(TenantContext.REQUEST_ATTRIBUTE) UUID tenantId,
+            @RequestAttribute("docqa.userId") UUID actorId,
             @PathVariable UUID userId) {
-        return ApiResponse.ok(exportService.export(tenantId, userId));
+        return ApiResponse.ok(exportService.export(tenantId, userId, actorId));
     }
 }

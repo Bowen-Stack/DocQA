@@ -135,8 +135,8 @@ class QaCacheServiceTest {
 
         ArgumentCaptor<String> keys = ArgumentCaptor.forClass(String.class);
         verify(valueOperations, org.mockito.Mockito.times(2)).get(keys.capture());
-        assertThat(keys.getAllValues().get(0)).endsWith(":p1:baseline:env");
-        assertThat(keys.getAllValues().get(1)).endsWith(":p2:baseline:env");
+        assertThat(keys.getAllValues().get(0)).endsWith(":p1:baseline:text-embedding-v3/bge-reranker-v2-m3:env");
+        assertThat(keys.getAllValues().get(1)).endsWith(":p2:baseline:text-embedding-v3/bge-reranker-v2-m3:env");
     }
 
     @Test
@@ -151,8 +151,8 @@ class QaCacheServiceTest {
         ArgumentCaptor<String> keys = ArgumentCaptor.forClass(String.class);
         verify(valueOperations, org.mockito.Mockito.times(2)).get(keys.capture());
         List<String> captured = keys.getAllValues();
-        assertThat(captured.get(0)).endsWith(":p1:baseline:env");
-        assertThat(captured.get(1)).endsWith(":p1:agentic:env");
+        assertThat(captured.get(0)).endsWith(":p1:baseline:text-embedding-v3/bge-reranker-v2-m3:env");
+        assertThat(captured.get(1)).endsWith(":p1:agentic:text-embedding-v3/bge-reranker-v2-m3:env");
         assertThat(captured.get(0)).isNotEqualTo(captured.get(1));
     }
 
@@ -173,7 +173,7 @@ class QaCacheServiceTest {
         verify(valueOperations).get(key.capture());
         assertThat(key.getValue())
                 .startsWith("qa:" + TENANT_ID + ":" + USER_ID + ":")
-                .endsWith(":p1:baseline:" + connectionId + "@" + updatedAt.toEpochMilli());
+                .endsWith(":p1:baseline:text-embedding-v3/bge-reranker-v2-m3:" + connectionId + "@" + updatedAt.toEpochMilli());
     }
 
     @Test

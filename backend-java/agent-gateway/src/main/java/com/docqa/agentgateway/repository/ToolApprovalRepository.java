@@ -29,4 +29,7 @@ public interface ToolApprovalRepository {
     long countTerminalBefore(java.time.Instant cutoff);
 
     java.time.Instant oldestTerminalBefore(java.time.Instant cutoff);
+
+    /** 账号注销时清理该用户发起的全部审批：含 PENDING 的敏感问题与工具入参。 */
+    int deleteAllByUser(UUID tenantId, UUID userId);
 }
