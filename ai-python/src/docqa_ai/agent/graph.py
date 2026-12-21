@@ -565,20 +565,18 @@ def question_fingerprint(masked_question: str) -> str:
 
 
 def _answer_from_observations(observations: Sequence[str]) -> str:
-    """重复工具调用时的兜底回答。
+    """重复工具调用时优先用已经拿到的观测作答，不丢弃已批准工具的执行结果。
 
-    不再把观测原文截断当作最终回答：观测来自网页/MCP 等外部内容，直接作为结论返回
-    既无来源标注也不经过注入告警链路，可能把不可信内容当成系统结论展示给用户。
-    改为结构化提示：说明已获取工具结果但未能生成可靠总结。
+    观测在进入 state 前已经过脱敏与注入告警链路（见 _tool_observations），
+    且这里只取最后一条短结果；直接丢弃成兜底文案会让用户拿不到已经付费执行的
+    工具结果（如计算器/数据库查询），违背审批续跑后「用已有结果作答」的契约。
     """
-
     if not observations:
         return TOOL_LOOP_FALLBACK_ANSWER
-    return (
-        "检测到重复的工具调用，已停止继续执行。"
-        f"本次已获取 {len(observations)} 条工具结果，但未能生成可靠总结，"
-        "请调整问题后重试。"
-    )
+    latest = observations[-1].strip()
+    if not latest:
+        return TOOL_LOOP_FALLBACK_ANSWER
+    return f"根据工具结果：{latest[:600]}"
 
 
 def _tool_signature(name: str, argument: str) -> str:
