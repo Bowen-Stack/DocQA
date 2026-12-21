@@ -532,10 +532,7 @@ class PgReindexJobStore:
             raise ReindexError("unable to recover stale reindex jobs") from exc
 
     async def count_active_for_tenant(self, tenant_id: str) -> int:
-        sql = (
-            "SELECT COUNT(*) FROM vector_reindex_job "
-            "WHERE tenant_id = %s AND status IN ('RUNNING','PENDING')"
-        )
+        sql = "SELECT COUNT(*) FROM vector_reindex_job WHERE tenant_id = %s AND status IN ('RUNNING','PENDING')"
         try:
             async with self._connections.connection() as connection:
                 async with connection.cursor() as cursor:
@@ -630,9 +627,7 @@ class VectorReindexService:
         # 若误填 users/app_user 等带同名列的业务表，会按 tenant+document+index_version
         # 误删数据。收紧到已知前缀，杜绝误伤业务表。
         if not table.startswith("chunk_embedding_"):
-            raise ReindexValidationError(
-                f"{field_name} must be a vector table (chunk_embedding_*), got: {table}"
-            )
+            raise ReindexValidationError(f"{field_name} must be a vector table (chunk_embedding_*), got: {table}")
         return table
 
     async def create_job(
@@ -687,9 +682,7 @@ class VectorReindexService:
             job = await self._jobs.get(job_id)
             if job is not None and job.status not in _TERMINAL_STATUSES:
                 now = self._clock()
-                await self._jobs.update_progress(
-                    replace(job, status=STATUS_CANCELED, finished_at=now, updated_at=now)
-                )
+                await self._jobs.update_progress(replace(job, status=STATUS_CANCELED, finished_at=now, updated_at=now))
             raise
 
     async def get_job(self, job_id: uuid.UUID) -> ReindexJob:
