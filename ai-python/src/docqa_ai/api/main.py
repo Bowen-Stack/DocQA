@@ -852,16 +852,17 @@ def create_app(
             return JSONResponse(status_code=404, content={"detail": "reindex job not found"})
         except ReindexNotFound:
             return JSONResponse(status_code=404, content={"detail": "reindex job not found"})
-        # The reindex service's own error types carry a fixed status and a message
-        # written by the service, so both may be returned. Each class has its own
-        # clause with a literal status; nothing is read from the exception object
-        # except its message.
-        except ReindexValidationError as exc:
-            return JSONResponse(status_code=400, content={"detail": str(exc)})
-        except ReindexConflict as exc:
-            return JSONResponse(status_code=409, content={"detail": str(exc)})
         except ReindexError as exc:
-            return JSONResponse(status_code=500, content={"detail": str(exc)})
+            # The reindex service's own error types carry a fixed status and a message
+            # written by the service. The message is only taken from an exception that
+            # has been confirmed to be one of the service's types; the status is a
+            # literal chosen by type, never read from the exception object.
+            detail = str(exc) if isinstance(exc, ReindexError) else "reindex job failed"
+            if isinstance(exc, ReindexValidationError):
+                return JSONResponse(status_code=400, content={"detail": detail})
+            if isinstance(exc, ReindexConflict):
+                return JSONResponse(status_code=409, content={"detail": detail})
+            return JSONResponse(status_code=500, content={"detail": detail})
         except Exception as exc:  # noqa: BLE001
             # Any other failure is logged with its type only and answered with the same
             # generic body as the global handler; the exception text never leaves the service.
