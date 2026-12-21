@@ -864,15 +864,11 @@ def create_app(
             job = await service.retry_job(parsed)
         except ValueError:
             return JSONResponse(status_code=404, content={"detail": "reindex job not found"})
+        except ReindexError as exc:
+            # The reindex service's own error types: status is a fixed value defined on the
+            # class and the message is written by the service, so both may be returned.
+            return JSONResponse(status_code=exc.status, content={"detail": str(exc)})
         except Exception as exc:  # noqa: BLE001
-            status = getattr(exc, "status", 500)
-            if status == 404:
-                return JSONResponse(status_code=404, content={"detail": "reindex job not found"})
-            if status == 409:
-                # A conflict message is only echoed for the service's own error type;
-                # other exceptions' text may reveal internals and stays in the logs.
-                detail = str(exc) if isinstance(exc, ReindexError) else "reindex job is in a conflicting state"
-                return JSONResponse(status_code=409, content={"detail": detail})
             # Any other failure is logged with its type only and answered with the same
             # generic body as the global handler; the exception text never leaves the service.
             trace_id = getattr(request.state, "header_trace_id", None)
