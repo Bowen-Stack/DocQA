@@ -231,9 +231,14 @@ Docker 多阶段 + GHCR / GitHub Actions 三端门禁 + 真库契约测试。
 
 - **必填密钥**：网关与数据面之间的内部凭据 `DOCQA_AI_INTERNAL_TOKEN` 或 `DOCQA_AI_INTERNAL_HMAC_SECRET`（至少一项，多副本建议同时开启
   `DOCQA_AI_INTERNAL_NONCE_FAIL_CLOSED=true`）、`DOCQA_JWT_SECRET`、MySQL / PostgreSQL / Redis / MinIO 各自口令，
-  以及启用界面模型连接时的 `DOCQA_CRED_MASTER_KEY`（base64 32 字节，网关与数据面同值）。Python 数据面在生产判定下未配置任何
-  内部凭据会 fail-fast 拒绝启动；网关与 `admin-service`（及需要内部调用的 `user-service`）需配置同一凭据，否则内部调用会被 401 拒绝。
-  模板中的 `CHANGE_ME_*` 只是占位符，应用不会自动识别其强度，部署时必须自行替换为高熵随机值。
+  以及 `DOCQA_CRED_MASTER_KEY`（base64 32 字节，网关与数据面同值）。Python 数据面与各 Java 服务使用同一生产判据
+  （`DOCQA_ENV` / `DOCQA_AI_ENVIRONMENT` / `APP_ENV` / `SPRING_PROFILES_ACTIVE` 未显式声明 `dev`/`local`/`test` 时默认按生产处理）：
+  生产环境下，内部凭据两项都为空、其余必填项为空，或任何已配置项以 `CHANGE_ME` 占位前缀开头时，对应服务会在启动时 fail-fast
+  拒绝启动并在错误信息中指明配置项；只校验空值与占位前缀，不做强度评分，也不回显密钥值。显式声明 `dev`/`local`/`test` 的非生产环境
+  不启用该校验。跨服务共享项必须配置同一值：`DOCQA_AI_INTERNAL_TOKEN` 在 `agent-gateway`、`admin-service`、`user-service` 与
+  Python 数据面之间一致，`DOCQA_AI_INTERNAL_HMAC_SECRET` 在 `agent-gateway`、`admin-service` 与 Python 数据面之间一致，
+  `DOCQA_CRED_MASTER_KEY` 在 `agent-gateway` 与 Python 数据面之间一致，`DOCQA_JWT_SECRET` 在 `user-service`、
+  `document-service`、`admin-service`、`agent-gateway` 之间一致，数据库 / Redis / MinIO 口令须与中间件一致；不一致会导致内部调用 401 或密文无法解密。
 - **注册与账号**：面向公网请设置 `DOCQA_REGISTRATION_MODE=invite`，由管理员生成邀请码；不要保持 `open`。
   种子演示账号默认关闭，开启时必须提供 cost ≥ 12 的 BCrypt 摘要。
 - **使用真实向量化模型**：设置 `DOCQA_AI_EMBEDDING_PROVIDER=openai`、HTTPS 的 `DOCQA_AI_EMBEDDING_BASE_URL`

@@ -14,6 +14,7 @@ import uuid
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import Any
+from urllib.parse import unquote, urlsplit
 
 import uvicorn
 from fastapi import FastAPI, Request, Response
@@ -97,6 +98,9 @@ _TRACE_ID = re.compile(r"^[0-9a-f]{32}$")
 _INTERNAL_TOKEN_HEADER = "x-internal-token"
 _PRODUCTION_ENV_NAMES = ("DOCQA_ENV", "APP_ENV", "SPRING_PROFILES_ACTIVE", "DOCQA_AI_ENVIRONMENT")
 _NON_PRODUCTION_VALUES = frozenset({"dev", "local", "test", "development", "testing", "ci"})
+# 示例配置（ops/env/local.env.example）里的占位值全部以 CHANGE_ME 开头。
+# 只按“空值 + 该占位前缀”判定，不做强度评分，避免误伤真实高熵密钥。
+_PLACEHOLDER_PREFIX = "CHANGE_ME"
 # 中间件白名单只留 /health*：探针族必须无需凭据可达；其余路径（含 /docs /openapi.json
 # /redoc 与已迁走的 /metrics）一律校验，新增路由默认落在受保护一侧。
 _PUBLIC_PATHS = frozenset({"/health", "/health/live", "/health/ready"})
@@ -133,16 +137,90 @@ def _binds_non_loopback(host: str) -> bool:
         return True
 
 
+def _secret_problem(name: str, value: str, *, required: bool = True) -> str | None:
+    """生产密钥判据：空值（必填项）或示例占位前缀，仅此两种；错误信息不回显密钥本身。"""
+    stripped = value.strip()
+    if not stripped:
+        if not required:
+            return None
+        return f"{name} is not configured in production; set it to a high-entropy secret"
+    if stripped.startswith(_PLACEHOLDER_PREFIX):
+        return f"{name} still uses the example placeholder value (CHANGE_ME*); replace it with a high-entropy secret"
+    return None
+
+
+def _url_password_problem(name: str, url: str) -> str | None:
+    """校验 DSN / Redis URL 里内嵌的口令：必须存在且不是示例占位值。"""
+    if not url.strip():
+        return f"{name} is not configured in production; set it with a non-empty password"
+    try:
+        password = urlsplit(url).password
+    except ValueError:
+        password = None
+    decoded = unquote(password or "")
+    if not decoded.strip():
+        return f"{name} must include a non-empty password in production"
+    if decoded.strip().startswith(_PLACEHOLDER_PREFIX):
+        return (
+            f"{name} password still uses the example placeholder value (CHANGE_ME*); "
+            "replace it with a high-entropy secret"
+        )
+    return None
+
+
+def _production_secret_problems(settings: Settings) -> list[str]:
+    problems: list[str] = []
+    internal_token = settings.internal_token.get_secret_value()
+    hmac_secret = settings.internal_hmac_secret.get_secret_value()
+    if not internal_token.strip() and not hmac_secret.strip():
+        problems.append(
+            "DOCQA_AI_INTERNAL_TOKEN or DOCQA_AI_INTERNAL_HMAC_SECRET is not configured in production; "
+            "set at least one to a high-entropy secret"
+        )
+    else:
+        for name, value in (
+            ("DOCQA_AI_INTERNAL_TOKEN", internal_token),
+            ("DOCQA_AI_INTERNAL_HMAC_SECRET", hmac_secret),
+        ):
+            problem = _secret_problem(name, value, required=False)
+            if problem is not None:
+                problems.append(problem)
+    for name, value in (
+        ("DOCQA_CRED_MASTER_KEY", settings.cred_master_key.get_secret_value()),
+        ("DOCQA_AI_MINIO_ACCESS_KEY", settings.minio_access_key.get_secret_value()),
+        ("DOCQA_AI_MINIO_SECRET_KEY", settings.minio_secret_key.get_secret_value()),
+    ):
+        problem = _secret_problem(name, value)
+        if problem is not None:
+            problems.append(problem)
+    for previous in settings.cred_previous_key_entries:
+        problem = _secret_problem("DOCQA_CRED_MASTER_KEY_PREVIOUS", previous, required=False)
+        if problem is not None:
+            problems.append(problem)
+    for name, url in (
+        ("DOCQA_AI_PG_DSN (DOCQA_PG_DSN)", settings.pg_dsn),
+        ("DOCQA_AI_REDIS_URL (DOCQA_REDIS_URL)", settings.redis_url),
+    ):
+        problem = _url_password_problem(name, url)
+        if problem is not None:
+            problems.append(problem)
+    return problems
+
+
 def _startup_guard_error(settings: Settings, *, production: bool) -> str | None:
     """唯一 bind/凭据守卫：create_app、main 与实际 uvicorn 启动共用。"""
     has_credential = bool(
         settings.internal_token.get_secret_value() or settings.internal_hmac_secret.get_secret_value()
     )
-    if production and not has_credential:
-        return (
-            "DOCQA_AI_INTERNAL_TOKEN or DOCQA_AI_INTERNAL_HMAC_SECRET must be configured "
-            "in production: the data plane otherwise accepts unauthenticated identity fields"
-        )
+    if production:
+        problems = _production_secret_problems(settings)
+        if problems:
+            return (
+                "production secret guard rejected the configuration: "
+                + "; ".join(problems)
+                + ". Replace empty or placeholder secrets with high-entropy values, "
+                "or set DOCQA_ENV=dev/local for non-production."
+            )
     if not has_credential and _binds_non_loopback(settings.api_host) and not settings.allow_anonymous_api:
         return (
             "data plane would listen on a non-loopback address without any internal "
