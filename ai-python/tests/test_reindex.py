@@ -362,6 +362,56 @@ async def test_internal_reindex_endpoints_return_503_when_unavailable() -> None:
     assert response.status_code == 503
 
 
+class _FailingRetryService:
+    """Reindex service stand-in whose retry always raises the given error."""
+
+    def __init__(self, error: Exception) -> None:
+        self.error = error
+
+    async def retry_job(self, job_id: uuid.UUID) -> None:
+        raise self.error
+
+
+async def test_internal_reindex_retry_maps_service_errors_and_hides_other_failures() -> None:
+    job_id = uuid.uuid4()
+    url = f"/internal/reindex/jobs/{job_id}/retry"
+
+    # The service's own error types answer with their own status and message.
+    own_errors = (
+        (ReindexNotFound("reindex job not found"), 404, "reindex job not found"),
+        (ReindexValidationError("cannot retry this job"), 400, "cannot retry this job"),
+        (
+            ReindexConflict("only failed or canceled reindex jobs can be retried"),
+            409,
+            "only failed or canceled reindex jobs can be retried",
+        ),
+    )
+    for error, status, detail in own_errors:
+        app = create_app(
+            make_settings(),
+            agent_service=object(),
+            reindex_service=_FailingRetryService(error),  # type: ignore[arg-type]
+        )
+        async with client_for(app) as client:
+            response = await client.post(url)
+        assert response.status_code == status, (type(error).__name__, response.text)
+        assert response.json()["detail"] == detail
+
+    # Any other failure answers with the generic 500 body; its text stays out of the response.
+    leaked = "password=hunter2 at /srv/docqa/secret.py:12"
+    app = create_app(
+        make_settings(),
+        agent_service=object(),
+        reindex_service=_FailingRetryService(RuntimeError(leaked)),  # type: ignore[arg-type]
+    )
+    async with client_for(app) as client:
+        response = await client.post(url)
+    assert response.status_code == 500
+    assert leaked not in response.text
+    assert "RuntimeError" not in response.text
+    assert response.json()["status"] == 500
+
+
 # ── PostgreSQL 源/任务表 SQL 形态 ──────────────────────────────────────────
 
 

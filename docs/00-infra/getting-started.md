@@ -176,7 +176,8 @@ Apache RocketMQ / PyPI 官方发布页核对校验值并更新本表与 Dockerfi
 
 - **主密钥**：`DOCQA_CRED_MASTER_KEY`（base64 的 32 字节）。`start-dev.ps1` 首次启动会自动生成一次
   并写回 gitignored 的 `ops/env/local.env`，**不回显、不入库、不写全局环境变量**；网关与数据面共用它。
-  生产部署须自行注入高熵值。未配置时服务照常启动，只有「保存 API Key」与「测试连接」会被明确拒绝。
+  生产部署须自行注入高熵值；生产判定下留空或仍为 `CHANGE_ME` 占位值会拒绝启动。显式 `dev`/`local`/`test` 下留空时服务照常启动，
+  只有「保存 API Key」与「测试连接」会被明确拒绝。
 - **轮换**：旧主密钥放进 `DOCQA_CRED_MASTER_KEY_PREVIOUS`（逗号分隔），历史密文仍可解；
   每条连接重新录入 Key 之后才能移除旧密钥，否则那些连接会硬失败（不会静默降级）。
 - **数据面开关**：`DOCQA_AI_MODEL_CONNECTIONS_ENABLED=true` 才会按请求解析界面连接；

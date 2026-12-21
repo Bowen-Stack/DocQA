@@ -8,7 +8,7 @@
 
 [![CI](https://github.com/Bowen-Stack/DocQA/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Bowen-Stack/DocQA/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue?style=flat-square)](LICENSE)
-[![Release](https://img.shields.io/badge/release-v2.2.2-blue?style=flat-square)](https://github.com/Bowen-Stack/DocQA/releases)
+[![Release](https://img.shields.io/badge/release-v2.3.0-blue?style=flat-square)](https://github.com/Bowen-Stack/DocQA/releases)
 [![Java](https://img.shields.io/badge/Java-17-orange?style=flat-square)](https://openjdk.org/projects/jdk/17/)
 [![Python](https://img.shields.io/badge/Python-3.12-3776AB?style=flat-square&logo=python&logoColor=white)](https://www.python.org/)
 [![Node](https://img.shields.io/badge/Node-22.22%2B-339933?style=flat-square&logo=node.js&logoColor=white)](https://nodejs.org/)
@@ -252,9 +252,14 @@ Copy-Item ops/env/local.env.example ops/env/local.env   # 按需填写口令
 
 ### 生产部署注意事项
 
-1. **必填密钥**：`DOCQA_AI_INTERNAL_TOKEN`（或 `DOCQA_AI_INTERNAL_HMAC_SECRET`，多副本建议同时开启
+1. **必填密钥**：`DOCQA_AI_INTERNAL_TOKEN`（或 `DOCQA_AI_INTERNAL_HMAC_SECRET`，至少一项；多副本建议同时开启
    `DOCQA_AI_INTERNAL_NONCE_FAIL_CLOSED=true`）、`DOCQA_JWT_SECRET`、MySQL / PostgreSQL / Redis / MinIO 口令、
-   界面模型连接所需的 `DOCQA_CRED_MASTER_KEY`；生产环境的占位值会被拒绝，内部凭据留空会 fail-fast。
+   `DOCQA_CRED_MASTER_KEY`（base64 32 字节）。Python 数据面与 Java 服务使用同一生产判据（`DOCQA_ENV` / `DOCQA_AI_ENVIRONMENT` /
+   `APP_ENV` / `SPRING_PROFILES_ACTIVE` 未显式声明 `dev`/`local`/`test` 时默认按生产处理）：生产环境下内部凭据两项都为空、
+   其余必填项为空，或任何已配置项以 `CHANGE_ME` 占位前缀开头时，对应服务启动即 fail-fast 并指出配置项；只校验空值与占位前缀，
+   不做强度评分，也不回显密钥值。显式声明 `dev`/`local`/`test` 的非生产环境不启用该校验。跨服务/跨语言共享项必须配置同一值：
+   `DOCQA_AI_INTERNAL_TOKEN`（网关、管理面、用户服务与数据面）与 `DOCQA_AI_INTERNAL_HMAC_SECRET`（网关、管理面与数据面）、
+   `DOCQA_CRED_MASTER_KEY`（网关与数据面）同值，`DOCQA_JWT_SECRET` 在各 Java 服务间同值，数据库 / Redis / MinIO 口令须与中间件一致。
 2. **真实向量化模型**：`DOCQA_AI_EMBEDDING_PROVIDER=openai`、HTTPS base URL / API key / model（1024 维），
    `DOCQA_AI_PG_TABLE` 指向独立向量表，迁移按序执行 `ai-python/migrations`（含 008 重建任务表）；
    换模型时用 `/internal/reindex/jobs` 重建到新表后切换配置，或在确认丢弃旧向量时开启
@@ -311,7 +316,7 @@ Copy-Item ops/env/local.env.example ops/env/local.env   # 按需填写口令
 
 ### 版本号说明
 
-**产品版本**（当前 `2.2.2`，三端 `pom.xml` / `package.json` / `pyproject.toml` 与 Release tag `v2.2.2`）
+**产品版本**（当前 `2.3.0`，三端 `pom.xml` / `package.json` / `pyproject.toml` 与 Release tag `v2.3.0`）
 与 **OpenAPI 契约版本**（`docs/02-design/openapi-java.yaml` 当前 `3.2.0`）是**两条独立的编号线**：
 前者遵循语义化版本描述整个产品发布，后者只描述 Java 对外接口的契约演进，契约文件头部
 `2.0.0` 指的是它自己的一次历史身份模型改造，与产品版本号无关。改动接口时升契约版本，

@@ -6,7 +6,6 @@ import hmac
 import ipaddress
 import json
 import logging
-import os
 import re
 import sys
 import time
@@ -67,7 +66,12 @@ from docqa_ai.config import Settings
 from docqa_ai.governance.budget import Deadline
 from docqa_ai.governance.memory import MemoryStore, build_memory_store, setup_memory_store
 from docqa_ai.logging_setup import configure_logging, log_event
-from docqa_ai.maintenance.reindex import ReindexError, ReindexValidationError
+from docqa_ai.maintenance.reindex import (
+    ReindexConflict,
+    ReindexError,
+    ReindexNotFound,
+    ReindexValidationError,
+)
 from docqa_ai.metrics import build_metrics
 from docqa_ai.pii.masker import mask_text
 from docqa_ai.protocol.errors import (
@@ -87,6 +91,8 @@ from docqa_ai.protocol.models import (
 )
 from docqa_ai.rag.pg_connection import build_pg_provider
 from docqa_ai.rag.repository import verify_embedding_space
+from docqa_ai.startup_guard import PRODUCTION_ENV_NAMES, production_secret_guard_error
+from docqa_ai.startup_guard import runs_in_production as _runs_in_production
 from docqa_ai.tracing import TraceContextMiddleware, annotate_expected_trace, build_tracing
 
 LOGGER = logging.getLogger(__name__)
@@ -95,8 +101,7 @@ _MAX_BODY_BYTES = 256 * 1024
 _MAX_ERRORS = 20
 _TRACE_ID = re.compile(r"^[0-9a-f]{32}$")
 _INTERNAL_TOKEN_HEADER = "x-internal-token"
-_PRODUCTION_ENV_NAMES = ("DOCQA_ENV", "APP_ENV", "SPRING_PROFILES_ACTIVE", "DOCQA_AI_ENVIRONMENT")
-_NON_PRODUCTION_VALUES = frozenset({"dev", "local", "test", "development", "testing", "ci"})
+_PRODUCTION_ENV_NAMES = PRODUCTION_ENV_NAMES
 # 中间件白名单只留 /health*：探针族必须无需凭据可达；其余路径（含 /docs /openapi.json
 # /redoc 与已迁走的 /metrics）一律校验，新增路由默认落在受保护一侧。
 _PUBLIC_PATHS = frozenset({"/health", "/health/live", "/health/ready"})
@@ -104,19 +109,6 @@ _PUBLIC_PATHS = frozenset({"/health", "/health/live", "/health/ready"})
 
 def _is_public_path(path: str) -> bool:
     return path in _PUBLIC_PATHS or path.startswith("/health/")
-
-
-def _runs_in_production() -> bool:
-    """默认最严：只有显式声明 dev/local/test 才放宽，未设置任何信号一律按生产处理。
-
-    反转前是「含 prod 才算生产」，而全仓没有任何地方设置这四个环境变量，
-    导致按仓库自带配置启动时 8000 端口对所有网卡零鉴权。
-    """
-    for name in _PRODUCTION_ENV_NAMES:
-        raw = os.getenv(name, "")
-        if raw and any(part.strip().lower() in _NON_PRODUCTION_VALUES for part in raw.split(",")):
-            return False
-    return True
 
 
 def _binds_non_loopback(host: str) -> bool:
@@ -138,11 +130,9 @@ def _startup_guard_error(settings: Settings, *, production: bool) -> str | None:
     has_credential = bool(
         settings.internal_token.get_secret_value() or settings.internal_hmac_secret.get_secret_value()
     )
-    if production and not has_credential:
-        return (
-            "DOCQA_AI_INTERNAL_TOKEN or DOCQA_AI_INTERNAL_HMAC_SECRET must be configured "
-            "in production: the data plane otherwise accepts unauthenticated identity fields"
-        )
+    secret_error = production_secret_guard_error(settings, production=production)
+    if secret_error is not None:
+        return secret_error
     if not has_credential and _binds_non_loopback(settings.api_host) and not settings.allow_anonymous_api:
         return (
             "data plane would listen on a non-loopback address without any internal "
@@ -836,10 +826,8 @@ def create_app(
             return JSONResponse(status_code=404, content={"detail": "reindex job not found"})
         try:
             job = await service.get_job(parsed)
-        except Exception as exc:  # noqa: BLE001 - ReindexNotFound maps to 404
-            if getattr(exc, "status", 500) == 404:
-                return JSONResponse(status_code=404, content={"detail": "reindex job not found"})
-            raise
+        except ReindexNotFound:
+            return JSONResponse(status_code=404, content={"detail": "reindex job not found"})
         return JSONResponse(content={"data": job.to_api()})
 
     @app.post("/internal/reindex/jobs/{job_id}/cancel")
@@ -850,10 +838,8 @@ def create_app(
             job = await service.cancel_job(parsed)
         except ValueError:
             return JSONResponse(status_code=404, content={"detail": "reindex job not found"})
-        except Exception as exc:  # noqa: BLE001
-            if getattr(exc, "status", 500) == 404:
-                return JSONResponse(status_code=404, content={"detail": "reindex job not found"})
-            raise
+        except ReindexNotFound:
+            return JSONResponse(status_code=404, content={"detail": "reindex job not found"})
         return JSONResponse(content={"data": job.to_api()})
 
     @app.post("/internal/reindex/jobs/{job_id}/retry")
@@ -864,15 +850,20 @@ def create_app(
             job = await service.retry_job(parsed)
         except ValueError:
             return JSONResponse(status_code=404, content={"detail": "reindex job not found"})
-        except Exception as exc:  # noqa: BLE001
-            status = getattr(exc, "status", 500)
-            if status == 404:
-                return JSONResponse(status_code=404, content={"detail": "reindex job not found"})
-            if status == 409:
-                # A conflict message is only echoed for the service's own error type;
-                # other exceptions' text may reveal internals and stays in the logs.
-                detail = str(exc) if isinstance(exc, ReindexError) else "reindex job is in a conflicting state"
+        except ReindexNotFound:
+            return JSONResponse(status_code=404, content={"detail": "reindex job not found"})
+        except ReindexError as exc:
+            # The reindex service's own error types carry a fixed status and a message
+            # written by the service. The message is only taken from an exception that
+            # has been confirmed to be one of the service's types; the status is a
+            # literal chosen by type, never read from the exception object.
+            detail = str(exc) if isinstance(exc, ReindexError) else "reindex job failed"
+            if isinstance(exc, ReindexValidationError):
+                return JSONResponse(status_code=400, content={"detail": detail})
+            if isinstance(exc, ReindexConflict):
                 return JSONResponse(status_code=409, content={"detail": detail})
+            return JSONResponse(status_code=500, content={"detail": detail})
+        except Exception as exc:  # noqa: BLE001
             # Any other failure is logged with its type only and answered with the same
             # generic body as the global handler; the exception text never leaves the service.
             trace_id = getattr(request.state, "header_trace_id", None)

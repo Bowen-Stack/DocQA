@@ -248,10 +248,21 @@ def main() -> int:
     from docqa_ai.parse_worker.mq import VectorChangeRequestedConsumer
     from docqa_ai.parse_worker.publisher import RocketMqVectorChangePublisher
     from docqa_ai.parse_worker.vector_writer import PgVectorWriter
+    from docqa_ai.startup_guard import production_secret_guard_error, runs_in_production
     from docqa_ai.tracing import build_tracing
 
     settings = Settings()
     configure_logging(settings.log_level, settings.service_name)
+    guard_error = production_secret_guard_error(
+        settings,
+        production=runs_in_production(),
+        internal_credentials=False,
+        cred_master_key=False,
+        minio=False,
+    )
+    if guard_error is not None:
+        print(f"vector worker refused to start: {guard_error}", file=sys.stderr)
+        return 2
     if not settings.mq_enabled:
         print("vector worker requires DOCQA_AI_MQ_ENABLED=true", file=sys.stderr)
         return 2
