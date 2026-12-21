@@ -279,6 +279,21 @@ class ReindexJobStore:
     async def list(self, *, tenant_id: str | None = None, limit: int = 50) -> list[ReindexJob]:
         raise NotImplementedError
 
+    async def update_progress(self, job: ReindexJob) -> None:
+        raise NotImplementedError
+
+    async def request_cancel(self, job_id: uuid.UUID, now: datetime) -> None:
+        raise NotImplementedError
+
+    async def retry_cas(self, job: ReindexJob, now: datetime) -> bool:
+        raise NotImplementedError
+
+    async def recover_stale(self, stale_before: datetime) -> int:
+        raise NotImplementedError
+
+    async def count_active_for_tenant(self, tenant_id: str) -> int:
+        raise NotImplementedError
+
     @staticmethod
     def _as_int(value: object) -> int:
         """Numeric columns come back as int, Decimal or str depending on the driver."""
@@ -540,7 +555,7 @@ class PgReindexJobStore:
                     row = await cursor.fetchone()
         except Exception as exc:  # noqa: BLE001
             raise ReindexError("unable to count active reindex jobs") from exc
-        return self._as_int(row[0]) if row is not None else 0
+        return ReindexJobStore._as_int(row[0]) if row is not None else 0
 
     async def get(self, job_id: uuid.UUID) -> ReindexJob | None:
         sql = f"SELECT {_COLUMNS} FROM vector_reindex_job WHERE job_id = %s"
