@@ -66,7 +66,12 @@ from docqa_ai.config import Settings
 from docqa_ai.governance.budget import Deadline
 from docqa_ai.governance.memory import MemoryStore, build_memory_store, setup_memory_store
 from docqa_ai.logging_setup import configure_logging, log_event
-from docqa_ai.maintenance.reindex import ReindexError, ReindexValidationError
+from docqa_ai.maintenance.reindex import (
+    ReindexConflict,
+    ReindexError,
+    ReindexNotFound,
+    ReindexValidationError,
+)
 from docqa_ai.metrics import build_metrics
 from docqa_ai.pii.masker import mask_text
 from docqa_ai.protocol.errors import (
@@ -850,9 +855,12 @@ def create_app(
         except ValueError:
             return JSONResponse(status_code=404, content={"detail": "reindex job not found"})
         except ReindexError as exc:
-            # The reindex service's own error types: status is a fixed value defined on the
-            # class and the message is written by the service, so both may be returned.
-            return JSONResponse(status_code=exc.status, content={"detail": str(exc)})
+            # The reindex service's own error types: the status is looked up from the
+            # error class and the message is written by the service, so both may be returned.
+            return JSONResponse(
+                status_code=_REINDEX_ERROR_STATUSES[type(exc)],
+                content={"detail": str(exc)},
+            )
         except Exception as exc:  # noqa: BLE001
             # Any other failure is logged with its type only and answered with the same
             # generic body as the global handler; the exception text never leaves the service.
@@ -871,6 +879,15 @@ def create_app(
 
     return app
 
+
+# HTTP status for each reindex error class. The status is taken from the error type, never
+# read from the exception object, so no exception detail can reach the response status line.
+_REINDEX_ERROR_STATUSES: dict[type[ReindexError], int] = {
+    ReindexError: 500,
+    ReindexValidationError: 400,
+    ReindexNotFound: 404,
+    ReindexConflict: 409,
+}
 
 _REINDEX_TABLE = re.compile(r"^[a-z][a-z0-9_]{0,63}$")
 
