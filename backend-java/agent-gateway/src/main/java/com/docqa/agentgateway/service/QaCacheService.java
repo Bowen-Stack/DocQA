@@ -153,12 +153,17 @@ public class QaCacheService {
                 .map(message -> message.role() + ":" + message.piiMaskedContent())
                 .collect(Collectors.joining("\n"));
         String normalizedQuestion = piiMasker.normalize(piiMaskedQuestion).trim().replaceAll("\\s+", " ");
+        // embedding/rerank 模型切换会改变向量空间，纳入缓存键避免旧向量空间
+        // 的结果被命中。模型空间用「模型名」做显式维度（比手动 bump indexVersion 更不易漏）。
+        String embeddingScope = pythonProperties.getEmbeddingModel()
+                + "/" + pythonProperties.getRerankModel();
         return tenantPrefix(tenantId) + userId
                 + ":" + Hashing.sha256(documentScope)
                 + ":" + Hashing.sha256(historyValue)
                 + ":" + Hashing.sha256(normalizedQuestion)
                 + ":" + pythonProperties.getPromptVersion()
                 + ":" + pythonProperties.getAgentGraphMode()
+                + ":" + embeddingScope
                 + ":" + modelScope;
     }
 

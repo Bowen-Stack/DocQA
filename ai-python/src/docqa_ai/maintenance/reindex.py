@@ -18,7 +18,7 @@ import re
 import uuid
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, field, replace
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
 from docqa_ai.parse_worker.vector_writer import VectorRecord, VectorWriter, make_vector_id
@@ -312,6 +312,74 @@ class InMemoryReindexJobStore:
     async def update(self, job: ReindexJob) -> None:
         self._jobs[job.job_id] = job
 
+    async def update_progress(self, job: ReindexJob) -> None:
+        existing = self._jobs.get(job.job_id)
+        if existing is None:
+            return
+        # 内存实现同样保留 cancel_requested，模拟  的语义
+        self._jobs[job.job_id] = replace(
+            existing,
+            status=job.status,
+            total_documents=job.total_documents,
+            processed_documents=job.processed_documents,
+            failed_documents=job.failed_documents,
+            total_chunks=job.total_chunks,
+            processed_chunks=job.processed_chunks,
+            error_message=job.error_message,
+            started_at=job.started_at,
+            finished_at=job.finished_at,
+            updated_at=job.updated_at,
+        )
+
+    async def request_cancel(self, job_id: uuid.UUID, now: datetime) -> None:
+        existing = self._jobs.get(job_id)
+        if existing is not None:
+            self._jobs[job_id] = replace(existing, cancel_requested=True, updated_at=now)
+
+    async def retry_cas(self, job: ReindexJob, now: datetime) -> bool:
+        existing = self._jobs.get(job.job_id)
+        if existing is None or existing.status not in (STATUS_FAILED, STATUS_CANCELED):
+            return False
+        self._jobs[job.job_id] = replace(
+            existing,
+            status=STATUS_PENDING,
+            processed_documents=0,
+            failed_documents=0,
+            processed_chunks=0,
+            attempt=existing.attempt + 1,
+            cancel_requested=False,
+            error_message=None,
+            started_at=None,
+            finished_at=None,
+            updated_at=now,
+        )
+        return True
+
+    async def recover_stale(self, stale_before: datetime) -> int:
+        count = 0
+        for job_id, job in list(self._jobs.items()):
+            if job.status in (STATUS_RUNNING, STATUS_PENDING) and job.updated_at < stale_before:
+                self._jobs[job_id] = replace(
+                    job,
+                    status=STATUS_FAILED,
+                    error_message="interrupted by restart",
+                    finished_at=self._now_naive(),
+                    updated_at=self._now_naive(),
+                )
+                count += 1
+        return count
+
+    async def count_active_for_tenant(self, tenant_id: str) -> int:
+        return sum(
+            1
+            for job in self._jobs.values()
+            if job.tenant_id == tenant_id and job.status in (STATUS_RUNNING, STATUS_PENDING)
+        )
+
+    @staticmethod
+    def _now_naive() -> datetime:
+        return datetime.now(UTC).replace(tzinfo=None)
+
     async def list(self, *, tenant_id: str | None = None, limit: int = 50) -> list[ReindexJob]:
         jobs = [job for job in self._jobs.values() if tenant_id is None or job.tenant_id == tenant_id]
         jobs.sort(key=lambda job: job.created_at, reverse=True)
@@ -382,6 +450,100 @@ class PgReindexJobStore:
                     await cursor.execute(sql, params)
         except Exception as exc:  # noqa: BLE001
             raise ReindexError("unable to persist reindex job") from exc
+
+    async def update_progress(self, job: ReindexJob) -> None:
+        """只更新进度字段，绝不覆盖 cancel_requested。
+
+        旧实现 update() 全列写回，运行中的任务在完成每个文档后会把本请求置位的
+        cancel_requested 覆盖回 False，取消信号被抹掉。这里只写进度/状态/时间戳。
+        """
+        sql = (
+            "UPDATE vector_reindex_job SET status = %s, total_documents = %s, "
+            "processed_documents = %s, failed_documents = %s, total_chunks = %s, "
+            "processed_chunks = %s, error_message = %s, started_at = %s, finished_at = %s, "
+            "updated_at = %s WHERE job_id = %s"
+        )
+        params = (
+            job.status,
+            job.total_documents,
+            job.processed_documents,
+            job.failed_documents,
+            job.total_chunks,
+            job.processed_chunks,
+            job.error_message,
+            job.started_at,
+            job.finished_at,
+            job.updated_at,
+            job.job_id,
+        )
+        try:
+            async with self._connections.connection() as connection:
+                async with connection.cursor() as cursor:
+                    await cursor.execute(sql, params)
+        except Exception as exc:  # noqa: BLE001
+            raise ReindexError("unable to persist reindex job progress") from exc
+
+    async def request_cancel(self, job_id: uuid.UUID, now: datetime) -> None:
+        """只置取消位，不覆盖进度字段。运行中的实例下一轮读到该位即收尾。"""
+        sql = "UPDATE vector_reindex_job SET cancel_requested = true, updated_at = %s WHERE job_id = %s"
+        try:
+            async with self._connections.connection() as connection:
+                async with connection.cursor() as cursor:
+                    await cursor.execute(sql, (now, job_id))
+        except Exception as exc:  # noqa: BLE001
+            raise ReindexError("unable to request reindex job cancel") from exc
+
+    async def retry_cas(self, job: ReindexJob, now: datetime) -> bool:
+        """CAS 重试：仅当状态仍是 FAILED/CANCELED 时原子地转回 PENDING。
+
+        两个实例并发 retry 同一任务时只有一个能成功；返回 False 表示已被抢先。
+        """
+        sql = (
+            "UPDATE vector_reindex_job SET status = 'PENDING', processed_documents = 0, "
+            "failed_documents = 0, processed_chunks = 0, attempt = %s, cancel_requested = false, "
+            "error_message = NULL, started_at = NULL, finished_at = NULL, updated_at = %s "
+            "WHERE job_id = %s AND status IN ('FAILED','CANCELED')"
+        )
+        try:
+            async with self._connections.connection() as connection:
+                async with connection.cursor() as cursor:
+                    await cursor.execute(sql, (job.attempt + 1, now, job.job_id))
+                    return cursor.rowcount == 1
+        except Exception as exc:  # noqa: BLE001
+            raise ReindexError("unable to retry reindex job") from exc
+
+    async def recover_stale(self, stale_before: datetime) -> int:
+        """把超过阈值的 RUNNING/PENDING 任务置为 FAILED。
+
+        进程被强停（kill/OOM/容器重启）后 DB 行停留在 RUNNING，且无任何恢复逻辑，
+        只能手工改库。启动时调用本方法把这些「僵尸」任务标为可重试的 FAILED。
+        """
+        sql = (
+            "UPDATE vector_reindex_job SET status = 'FAILED', "
+            "error_message = 'interrupted by restart', finished_at = NOW(), updated_at = NOW() "
+            "WHERE status IN ('RUNNING','PENDING') AND updated_at < %s"
+        )
+        try:
+            async with self._connections.connection() as connection:
+                async with connection.cursor() as cursor:
+                    await cursor.execute(sql, (stale_before,))
+                    return cursor.rowcount
+        except Exception as exc:  # noqa: BLE001
+            raise ReindexError("unable to recover stale reindex jobs") from exc
+
+    async def count_active_for_tenant(self, tenant_id: str) -> int:
+        sql = (
+            "SELECT COUNT(*) FROM vector_reindex_job "
+            "WHERE tenant_id = %s AND status IN ('RUNNING','PENDING')"
+        )
+        try:
+            async with self._connections.connection() as connection:
+                async with connection.cursor() as cursor:
+                    await cursor.execute(sql, (tenant_id,))
+                    row = await cursor.fetchone()
+        except Exception as exc:  # noqa: BLE001
+            raise ReindexError("unable to count active reindex jobs") from exc
+        return self._as_int(row[0]) if row is not None else 0
 
     async def get(self, job_id: uuid.UUID) -> ReindexJob | None:
         sql = f"SELECT {_COLUMNS} FROM vector_reindex_job WHERE job_id = %s"
@@ -464,6 +626,13 @@ class VectorReindexService:
     def _validate_table(self, table: str, field_name: str) -> str:
         if not _TABLE_NAME.fullmatch(table):
             raise ReindexValidationError(f"{field_name} must be a valid vector table name")
+        # 只允许向量表（chunk_embedding_ 前缀）。旧实现只做标识符正则，管理员
+        # 若误填 users/app_user 等带同名列的业务表，会按 tenant+document+index_version
+        # 误删数据。收紧到已知前缀，杜绝误伤业务表。
+        if not table.startswith("chunk_embedding_"):
+            raise ReindexValidationError(
+                f"{field_name} must be a vector table (chunk_embedding_*), got: {table}"
+            )
         return table
 
     async def create_job(
@@ -482,6 +651,10 @@ class VectorReindexService:
         target_table = self._validate_table(target_table, "targetTable")
         if embedding_model is not None and embedding_model != self._embedding_model:
             raise ReindexValidationError("embeddingModel must match the configured embedding model of this data plane")
+        # 每租户最多 1 个活动任务，避免并发重建造成 embedding 费用洪峰。
+        active = await self._jobs.count_active_for_tenant(tenant_id)
+        if active >= 1:
+            raise ReindexConflict("another reindex job is already active for this tenant")
         now = self._clock()
         job = ReindexJob(
             job_id=uuid.uuid4(),
@@ -514,7 +687,9 @@ class VectorReindexService:
             job = await self._jobs.get(job_id)
             if job is not None and job.status not in _TERMINAL_STATUSES:
                 now = self._clock()
-                await self._jobs.update(replace(job, status=STATUS_CANCELED, finished_at=now, updated_at=now))
+                await self._jobs.update_progress(
+                    replace(job, status=STATUS_CANCELED, finished_at=now, updated_at=now)
+                )
             raise
 
     async def get_job(self, job_id: uuid.UUID) -> ReindexJob:
@@ -533,9 +708,11 @@ class VectorReindexService:
         now = self._clock()
         if job.status == STATUS_PENDING:
             updated = replace(job, status=STATUS_CANCELED, cancel_requested=True, finished_at=now, updated_at=now)
+            await self._jobs.update(updated)
         else:
+            # 运行中只置取消位，不与进度写回互相覆盖
+            await self._jobs.request_cancel(job_id, now)
             updated = replace(job, cancel_requested=True, updated_at=now)
-        await self._jobs.update(updated)
         return updated
 
     async def retry_job(self, job_id: uuid.UUID, *, start: bool = True) -> ReindexJob:
@@ -543,6 +720,9 @@ class VectorReindexService:
         if job.status not in (STATUS_FAILED, STATUS_CANCELED):
             raise ReindexConflict("only failed or canceled reindex jobs can be retried")
         now = self._clock()
+        # CAS 重试——并发 retry 同一任务只有一个成功
+        if not await self._jobs.retry_cas(job, now):
+            raise ReindexConflict("reindex job was retried concurrently")
         updated = replace(
             job,
             status=STATUS_PENDING,
@@ -556,7 +736,6 @@ class VectorReindexService:
             finished_at=None,
             updated_at=now,
         )
-        await self._jobs.update(updated)
         if start:
             self._schedule(job_id)
         return updated
@@ -567,7 +746,7 @@ class VectorReindexService:
             return job
         now = self._clock()
         job = replace(job, status=STATUS_RUNNING, started_at=job.started_at or now, updated_at=now)
-        await self._jobs.update(job)
+        await self._jobs.update_progress(job)
         try:
             scopes = await self._source.list_scopes(job.source_table, job.tenant_id, job.document_ids)
         except ReindexValidationError:
@@ -581,7 +760,7 @@ class VectorReindexService:
             total_chunks=sum(scope.chunk_count for scope in scopes),
             updated_at=self._clock(),
         )
-        await self._jobs.update(job)
+        await self._jobs.update_progress(job)
         if not scopes:
             return await self._finish(job, STATUS_COMPLETED, None)
 
@@ -621,7 +800,7 @@ class VectorReindexService:
                     updated_at=self._clock(),
                 )
                 LOGGER.warning("reindex job %s failed for document %s", job_id, scope.document_id, exc_info=True)
-            await self._jobs.update(job)
+            await self._jobs.update_progress(job)
         if failed:
             return await self._finish(job, STATUS_FAILED, f"{failed} document(s) failed to reindex")
         return await self._finish(job, STATUS_COMPLETED, None)
@@ -629,7 +808,7 @@ class VectorReindexService:
     async def _finish(self, job: ReindexJob, status: str, error: str | None) -> ReindexJob:
         now = self._clock()
         updated = replace(job, status=status, error_message=error, finished_at=now, updated_at=now)
-        await self._jobs.update(updated)
+        await self._jobs.update_progress(updated)
         return updated
 
     async def _embed_scope(
@@ -668,6 +847,15 @@ class VectorReindexService:
                 )
             )
         return records
+
+    async def startup_recovery(self, stale_after: timedelta = timedelta(minutes=5)) -> int:
+        """启动时把僵尸 RUNNING/PENDING 任务标为可重试的 FAILED。
+
+        进程被强停（kill/OOM/容器重启）时 DB 行停留在 RUNNING，且此前无任何恢复逻辑，
+        只能手工改库。启动时把 updated_at 超过阈值的任务置为 FAILED。
+        """
+        stale_before = self._clock() - stale_after
+        return await self._jobs.recover_stale(stale_before)
 
     async def aclose(self) -> None:
         tasks = [task for task in self._tasks.values() if not task.done()]

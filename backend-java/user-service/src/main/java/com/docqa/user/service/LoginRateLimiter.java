@@ -40,12 +40,11 @@ public class LoginRateLimiter {
             if i == 1 then redis.call('PEXPIRE', KEYS[2], ARGV[1]) end
             return u
             """, Long.class);
-    private static final DefaultRedisScript<Long> CHECK_SCRIPT = new DefaultRedisScript<>("""
+    private static final DefaultRedisScript<List> CHECK_SCRIPT = new DefaultRedisScript<>("""
             local u = tonumber(redis.call('GET', KEYS[1]) or '0')
             local i = tonumber(redis.call('GET', KEYS[2]) or '0')
-            if u > i then return u end
-            return i
-            """, Long.class);
+            return {u, i}
+            """, List.class);
     private static final DefaultRedisScript<Long> RESET_SCRIPT = new DefaultRedisScript<>("""
             redis.call('DEL', KEYS[1], KEYS[2])
             return 1
@@ -53,6 +52,7 @@ public class LoginRateLimiter {
 
     private final StringRedisTemplate redisTemplate;
     private final int maxFailures;
+    private final int maxFailuresPerIp;
     private final long windowMillis;
     private final Clock clock;
     private final LocalWindowCounter localFallback = new LocalWindowCounter();
@@ -61,12 +61,16 @@ public class LoginRateLimiter {
         if (properties.getMaxLoginFailures() < 1) {
             throw new IllegalStateException("maxLoginFailures must be positive");
         }
+        if (properties.getMaxLoginFailuresPerIp() < 1) {
+            throw new IllegalStateException("maxLoginFailuresPerIp must be positive");
+        }
         if (properties.getLoginFailureWindow().isNegative()
                 || properties.getLoginFailureWindow().isZero()) {
             throw new IllegalStateException("loginFailureWindow must be positive");
         }
         this.redisTemplate = redisTemplate;
         this.maxFailures = properties.getMaxLoginFailures();
+        this.maxFailuresPerIp = properties.getMaxLoginFailuresPerIp();
         this.windowMillis = properties.getLoginFailureWindow().toMillis();
         this.clock = clock;
     }
@@ -75,26 +79,33 @@ public class LoginRateLimiter {
         long now = clock.millis();
         long windowStart = Math.floorDiv(now, windowMillis) * windowMillis;
         List<String> keys = keys(username, remoteAddress, windowStart);
+        long userFailures;
+        long ipFailures;
         try {
-            Long failures = redisTemplate.execute(CHECK_SCRIPT, keys);
-            if (failures == null || failures < maxFailures) {
+            List<?> counts = redisTemplate.execute(CHECK_SCRIPT, keys);
+            if (counts == null || counts.size() < 2) {
                 return RateLimitDecision.permit();
             }
-            long remainingMillis = windowStart + windowMillis - now;
-            return RateLimitDecision.reject(
-                    Math.max(1, TimeUnit.MILLISECONDS.toSeconds(remainingMillis + 999)));
+            userFailures = toLong(counts.get(0));
+            ipFailures = toLong(counts.get(1));
         } catch (DataAccessException ex) {
             LOGGER.warn("Redis unavailable on login rate limit check; using local fallback", ex);
-            long failures = Math.max(
-                    localFallback.get(keys.get(0), windowStart),
-                    localFallback.get(keys.get(1), windowStart));
-            if (failures < maxFailures) {
-                return RateLimitDecision.permit();
-            }
+            userFailures = localFallback.get(keys.get(0), windowStart);
+            ipFailures = localFallback.get(keys.get(1), windowStart);
+        }
+        // 账号与 IP 各用独立阈值——账号 5 次即锁该账号（防单账号爆破），
+        // IP 100 次才锁该来源（防分布式爆破）。IP 维度塌缩（网关未传真实 IP）时，
+        // 不同账号的失败不再通过 IP 桶误锁所有正常用户。
+        if (userFailures >= maxFailures || ipFailures >= maxFailuresPerIp) {
             long remainingMillis = windowStart + windowMillis - now;
             return RateLimitDecision.reject(
                     Math.max(1, TimeUnit.MILLISECONDS.toSeconds(remainingMillis + 999)));
         }
+        return RateLimitDecision.permit();
+    }
+
+    private static long toLong(Object value) {
+        return value instanceof Number number ? number.longValue() : 0L;
     }
 
     public void recordFailure(String username, String remoteAddress) {

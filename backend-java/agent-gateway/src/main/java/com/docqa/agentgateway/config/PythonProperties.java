@@ -55,6 +55,17 @@ public class PythonProperties {
     @NotBlank
     private String llmModel = "offline-extractive";
 
+    /**
+     * 数据面 embedding / rerank 模型（与 DOCQA_AI_EMBEDDING_MODEL / DOCQA_AI_RERANK_MODEL
+     * 同值）。纳入问答缓存键——切换 embedding/rerank 模型会改变向量空间，若缓存键
+     * 不含该维度，同一问题会命中旧向量空间的结果。
+     */
+    @NotBlank
+    private String embeddingModel = "text-embedding-v3";
+
+    @NotBlank
+    private String rerankModel = "bge-reranker-v2-m3";
+
     @NotEmpty
     private List<String> allowedTools = new ArrayList<>(List.of(
             "document_search",
@@ -131,6 +142,22 @@ public class PythonProperties {
 
     public void setMaxRounds(int maxRounds) {
         this.maxRounds = maxRounds;
+    }
+
+    public String getEmbeddingModel() {
+        return embeddingModel;
+    }
+
+    public void setEmbeddingModel(String embeddingModel) {
+        this.embeddingModel = embeddingModel;
+    }
+
+    public String getRerankModel() {
+        return rerankModel;
+    }
+
+    public void setRerankModel(String rerankModel) {
+        this.rerankModel = rerankModel;
     }
 
     public String getPromptVersion() {

@@ -104,7 +104,10 @@ public class PythonResponseValidator {
                 conversationId);
 
         String effectiveBudgetStatus = effectiveBudgetStatus(response, citations);
-        boolean refused = response.refused() || "LOW_CONFIDENCE".equals(effectiveBudgetStatus);
+        // refused 只在 Python 明确拒答（答案被替换为拒答文案）时为 true；低置信
+        // 但仍返回答案+引用时只通过 budgetStatus=LOW_CONFIDENCE 表达。旧逻辑把「低置信
+        // 软标记」也置 refused=true，调用方无法区分「拒答」与「低置信但已作答」。
+        boolean refused = response.refused();
         return new ValidatedAnswer(citations, auditEvents, effectiveBudgetStatus, refused, contentWarnings);
     }
 

@@ -2,6 +2,7 @@ package com.docqa.agentgateway.service;
 
 import com.docqa.agentgateway.repository.AgentExecutionRepository;
 import com.docqa.agentgateway.repository.ConversationRepository;
+import com.docqa.agentgateway.repository.ToolApprovalRepository;
 import com.docqa.common.trace.TraceIdContext;
 import java.util.List;
 import java.util.UUID;
@@ -23,6 +24,7 @@ public class AccountDeletionService {
     private final UserMemoryClient memoryClient;
     private final ConversationRepository conversationRepository;
     private final AgentExecutionRepository agentExecutionRepository;
+    private final ToolApprovalRepository toolApprovalRepository;
     private final TransactionRunner transactionRunner;
     private final QaCacheService qaCacheService;
 
@@ -31,12 +33,14 @@ public class AccountDeletionService {
             UserMemoryClient memoryClient,
             ConversationRepository conversationRepository,
             AgentExecutionRepository agentExecutionRepository,
+            ToolApprovalRepository toolApprovalRepository,
             TransactionRunner transactionRunner,
             QaCacheService qaCacheService) {
         this.javaServiceClient = javaServiceClient;
         this.memoryClient = memoryClient;
         this.conversationRepository = conversationRepository;
         this.agentExecutionRepository = agentExecutionRepository;
+        this.toolApprovalRepository = toolApprovalRepository;
         this.transactionRunner = transactionRunner;
         this.qaCacheService = qaCacheService;
     }
@@ -48,6 +52,8 @@ public class AccountDeletionService {
         transactionRunner.execute(() -> {
             conversationRepository.deleteAllByUser(tenantId, userId);
             agentExecutionRepository.deleteAllByUser(tenantId, userId);
+            // 工具审批记录含敏感问题原文与工具入参，注销时一并清理
+            toolApprovalRepository.deleteAllByUser(tenantId, userId);
             return null;
         });
         javaServiceClient.purgeUserDocuments(authorization);

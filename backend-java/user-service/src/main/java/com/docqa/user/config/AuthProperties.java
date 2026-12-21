@@ -16,6 +16,15 @@ public class AuthProperties {
     @Min(1)
     private int maxLoginFailures = 5;
 
+    /**
+     * 来源 IP 维度的登录失败阈值。此前账号与 IP 共用同一个阈值（5），当
+     * 网关未传真实客户端 IP、remoteAddr 塌缩为网关地址时，任意 5 次不同账号的失败
+     * 登录就会让全站所有用户（含密码正确的）被 429 锁死。IP 维度只作「分布式暴力
+     * 破解」的高水位防护，默认 100，远高于账号维度。
+     */
+    @Min(1)
+    private int maxLoginFailuresPerIp = 100;
+
     @NotNull
     private Duration loginFailureWindow = Duration.ofSeconds(60);
 
@@ -64,6 +73,14 @@ public class AuthProperties {
 
     public int getMaxLoginFailures() {
         return maxLoginFailures;
+    }
+
+    public int getMaxLoginFailuresPerIp() {
+        return maxLoginFailuresPerIp;
+    }
+
+    public void setMaxLoginFailuresPerIp(int maxLoginFailuresPerIp) {
+        this.maxLoginFailuresPerIp = maxLoginFailuresPerIp;
     }
 
     public void setMaxLoginFailures(int maxLoginFailures) {

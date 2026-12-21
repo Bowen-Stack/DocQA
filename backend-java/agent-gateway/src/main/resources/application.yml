@@ -89,7 +89,9 @@ docqa:
     kill-switch-cache-ttl: 30s
     prompt-version: p1
     max-citations: 20
-    low-confidence-threshold: 0.55
+    # 低置信拒答阈值改为可配置——gte-rerank-v2 的 relevance 分值（0.27~0.51）
+    # 远低于 bge-reranker-v2-m3，硬编码 0.55 会把真实回答全部判 LOW_CONFIDENCE。
+    low-confidence-threshold: ${DOCQA_AGENT_LOW_CONFIDENCE_THRESHOLD:0.55}
     # 未配置 ai_quota 覆盖行的用户默认配额；可用 DOCQA_AGENT_DEFAULT_DAILY_QUESTION_LIMIT /
     # DOCQA_AGENT_DEFAULT_DAILY_TOKEN_LIMIT / DOCQA_AGENT_AUXILIARY_TOKENS_COUNTED 覆盖。
     default-daily-question-limit: 100
@@ -114,6 +116,9 @@ docqa:
     # 无界面模型连接时的回退模型信息，仅用于 AskData.model / modelMode 展示，与数据面 env 一致。
     llm-provider: ${DOCQA_AI_LLM_PROVIDER:offline}
     llm-model: ${DOCQA_AI_LLM_MODEL:offline-extractive}
+    # 与数据面 DOCQA_AI_EMBEDDING_MODEL / DOCQA_AI_RERANK_MODEL 同值，纳入缓存键
+    embedding-model: ${DOCQA_AI_EMBEDDING_MODEL:text-embedding-v3}
+    rerank-model: ${DOCQA_AI_RERANK_MODEL:bge-reranker-v2-m3}
     # HMAC 共享密钥（与 ai-python DOCQA_AI_INTERNAL_HMAC_SECRET 同值）。非空时按
     # HmacSigner 规范签名（method/path/query/timestamp/nonce/body），Python 侧以签名为唯一凭据；空 = 静态 token 兼容期（dev/local）。
     internal-hmac-secret: ${DOCQA_AI_INTERNAL_HMAC_SECRET:}

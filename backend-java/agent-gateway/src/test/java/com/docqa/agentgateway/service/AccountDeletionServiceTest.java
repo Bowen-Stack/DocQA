@@ -13,6 +13,7 @@ import static org.mockito.Mockito.when;
 
 import com.docqa.agentgateway.repository.AgentExecutionRepository;
 import com.docqa.agentgateway.repository.ConversationRepository;
+import com.docqa.agentgateway.repository.ToolApprovalRepository;
 import com.docqa.common.error.BusinessException;
 import com.docqa.common.error.ErrorCode;
 import java.util.List;
@@ -41,6 +42,8 @@ class AccountDeletionServiceTest {
     @Mock
     private AgentExecutionRepository agentExecutionRepository;
     @Mock
+    private ToolApprovalRepository toolApprovalRepository;
+    @Mock
     private TransactionRunner transactionRunner;
     @Mock
     private QaCacheService qaCacheService;
@@ -51,7 +54,7 @@ class AccountDeletionServiceTest {
     void setUp() {
         service = new AccountDeletionService(
                 javaServiceClient, memoryClient, conversationRepository, agentExecutionRepository,
-                transactionRunner, qaCacheService);
+                toolApprovalRepository, transactionRunner, qaCacheService);
         org.mockito.Mockito.lenient().doAnswer(invocation -> ((Supplier<?>) invocation.getArgument(0)).get())
                 .when(transactionRunner).execute(any(java.util.function.Supplier.class));
     }
@@ -65,10 +68,11 @@ class AccountDeletionServiceTest {
 
         assertThat(cookies).containsExactly("docqa_refresh=; Max-Age=0");
         InOrder order = inOrder(javaServiceClient, conversationRepository, agentExecutionRepository,
-                memoryClient, qaCacheService);
+                toolApprovalRepository, memoryClient, qaCacheService);
         order.verify(javaServiceClient).verifyAccountDeletion(AUTH, "secret-pass");
         order.verify(conversationRepository).deleteAllByUser(TENANT_ID, USER_ID);
         order.verify(agentExecutionRepository).deleteAllByUser(TENANT_ID, USER_ID);
+        order.verify(toolApprovalRepository).deleteAllByUser(TENANT_ID, USER_ID);
         order.verify(javaServiceClient).purgeUserDocuments(AUTH);
         order.verify(memoryClient).deleteAll(eq(TENANT_ID), eq(USER_ID), anyString());
         order.verify(javaServiceClient).deleteAccount(AUTH, "secret-pass");

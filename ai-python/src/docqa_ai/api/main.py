@@ -344,6 +344,14 @@ def create_app(
                 )
             if app.state.reindex_service is None and pg_provider is not None:
                 app.state.reindex_service = _build_reindex_service(settings, pg_provider, redis_client)
+                # 启动时把被强停（kill/OOM/重启）留下的僵尸 RUNNING/PENDING
+                # 任务标为可重试的 FAILED，避免永久卡在「运行中」只能手工改库。
+                try:
+                    recovered = await app.state.reindex_service.startup_recovery()
+                    if recovered:
+                        LOGGER.warning("recovered %d stale reindex job(s) at startup", recovered)
+                except Exception as exc:  # noqa: BLE001
+                    LOGGER.warning("reindex startup recovery failed: %s", exc)
             # Redis 是运行期默认 nonce store；实例只建一次，故障降级也共享同一个
             # 进程内 fallback，避免每请求重建导致重放记忆丢失。
             app.state.nonce_store = RedisNonceStore(redis_client, fail_closed=settings.internal_nonce_fail_closed)

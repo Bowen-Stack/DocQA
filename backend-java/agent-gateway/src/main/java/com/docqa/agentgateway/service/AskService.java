@@ -286,14 +286,17 @@ public class AskService {
             }
             List<AuthorizedDocument> documents = documentScopeService.resolve(userId, documentIds);
             conversationService.ensureOwned(conversationId, userId, documentIds);
-            Boolean effectiveResumeApproved = toolApprovalService.resolveResumeApproved(
-                    tenantId, conversationId, userId, question, request.resumeApproved());
+            // 先做会失败的准入检查（kill switch、配额），最后才消费审批记录。
+            // 旧顺序先 resolveResumeApproved（内部 markConsumed）再 reserve，配额超限或
+            // kill switch 拒绝会白耗一次人工审批，用户无法用同一审批记录重试。
             if (killSwitch.isActive()) {
                 handleKillSwitch(tenantId, userId, conversationId, traceId, startedAt);
             }
             // 准入即计数：幂等重放已在上面返回；Kill Switch 拒绝的请求不消耗配额；缓存命中仍计 1 次问答。
             quotaGuard.reserve(userId);
             quotaCharge = QuotaCharge.reserved();
+            Boolean effectiveResumeApproved = toolApprovalService.resolveResumeApproved(
+                    tenantId, conversationId, userId, question, request.resumeApproved());
 
             PiiMaskingResult masked = piiMasker.mask(question);
             List<QaCacheService.PythonHistoryMessageMask> history = loadHistory(

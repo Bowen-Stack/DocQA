@@ -124,8 +124,8 @@ async def test_reindex_scoped_documents_writes_target_and_leaves_source_untouche
     job = await service.create_job(
         tenant_id=TENANT,
         document_ids=(DOC_A,),
-        source_table="old_table",
-        target_table="new_table",
+        source_table="chunk_embedding_old",
+        target_table="chunk_embedding_new",
         start=False,
     )
     assert job.status == STATUS_PENDING
@@ -151,8 +151,8 @@ async def test_reindex_tenant_scope_is_enforced_when_document_ids_empty() -> Non
     service, writer, _, _ = make_service()
     job = await service.create_job(
         tenant_id=TENANT,
-        source_table="old_table",
-        target_table="new_table",
+        source_table="chunk_embedding_old",
+        target_table="chunk_embedding_new",
         start=False,
     )
     result = await service.run_job(job.job_id)
@@ -175,8 +175,8 @@ async def test_reindex_masks_content_before_embedding_but_keeps_stored_content()
     job = await service.create_job(
         tenant_id=TENANT,
         document_ids=(DOC_A,),
-        source_table="old_table",
-        target_table="new_table",
+        source_table="chunk_embedding_old",
+        target_table="chunk_embedding_new",
         start=False,
     )
     await service.run_job(job.job_id)
@@ -192,8 +192,8 @@ async def test_failed_document_marks_job_failed_and_retry_runs_again() -> None:
     job = await service.create_job(
         tenant_id=TENANT,
         document_ids=(DOC_A,),
-        source_table="old_table",
-        target_table="new_table",
+        source_table="chunk_embedding_old",
+        target_table="chunk_embedding_new",
         start=False,
     )
     failed = await service.run_job(job.job_id)
@@ -209,8 +209,8 @@ async def test_failed_document_marks_job_failed_and_retry_runs_again() -> None:
             (
                 await service.create_job(
                     tenant_id=TENANT,
-                    source_table="old_table",
-                    target_table="new_table",
+                    source_table="chunk_embedding_old",
+                    target_table="chunk_embedding_new",
                     start=False,
                 )
             ).job_id,
@@ -248,8 +248,8 @@ async def test_cancel_running_job_stops_before_writing() -> None:
     holder["service"] = service
     job = await service.create_job(
         tenant_id=TENANT,
-        source_table="old_table",
-        target_table="new_table",
+        source_table="chunk_embedding_old",
+        target_table="chunk_embedding_new",
         start=False,
     )
     result = await service.run_job(job.job_id)
@@ -261,8 +261,8 @@ async def test_cancel_pending_job_is_terminal_and_retryable() -> None:
     service, _, _, _ = make_service()
     job = await service.create_job(
         tenant_id=TENANT,
-        source_table="old_table",
-        target_table="new_table",
+        source_table="chunk_embedding_old",
+        target_table="chunk_embedding_new",
         start=False,
     )
     canceled = await service.cancel_job(job.job_id)
@@ -276,16 +276,16 @@ async def test_cancel_pending_job_is_terminal_and_retryable() -> None:
 async def test_validation_rejects_invalid_tables_and_model_mismatch() -> None:
     service, _, _, _ = make_service()
     with pytest.raises(ReindexValidationError):
-        await service.create_job(tenant_id=TENANT, source_table="Bad-Table", target_table="ok_table", start=False)
+        await service.create_job(tenant_id=TENANT, source_table="Bad-Table", target_table="chunk_embedding_ok", start=False)
     with pytest.raises(ReindexValidationError):
-        await service.create_job(tenant_id=TENANT, source_table="old_table", target_table="new table", start=False)
+        await service.create_job(tenant_id=TENANT, source_table="chunk_embedding_old", target_table="new table", start=False)
     with pytest.raises(ReindexValidationError):
-        await service.create_job(tenant_id="", source_table="old_table", target_table="new_table", start=False)
+        await service.create_job(tenant_id="", source_table="chunk_embedding_old", target_table="chunk_embedding_new", start=False)
     with pytest.raises(ReindexValidationError):
         await service.create_job(
             tenant_id=TENANT,
-            source_table="old_table",
-            target_table="new_table",
+            source_table="chunk_embedding_old",
+            target_table="chunk_embedding_new",
             embedding_model="some-other-model",
             start=False,
         )
@@ -295,7 +295,7 @@ async def test_validation_rejects_invalid_tables_and_model_mismatch() -> None:
 
 async def test_empty_scope_completes_without_writing() -> None:
     service, writer, _, _ = make_service(source=InMemoryReindexSource([]))
-    job = await service.create_job(tenant_id=TENANT, source_table="old_table", target_table="new_table", start=False)
+    job = await service.create_job(tenant_id=TENANT, source_table="chunk_embedding_old", target_table="chunk_embedding_new", start=False)
     result = await service.run_job(job.job_id)
     assert result.status == STATUS_COMPLETED
     assert result.total_documents == 0
@@ -321,14 +321,14 @@ async def test_internal_reindex_endpoints_create_get_list_cancel_retry() -> None
             json={
                 "tenantId": TENANT,
                 "documentIds": [str(DOC_A)],
-                "sourceTable": "old_table",
-                "targetTable": "new_table",
+                "sourceTable": "chunk_embedding_old",
+                "targetTable": "chunk_embedding_new",
             },
         )
         assert created.status_code == 201
         payload = created.json()["data"]
         job_id = payload["jobId"]
-        assert payload["targetTable"] == "new_table"
+        assert payload["targetTable"] == "chunk_embedding_new"
         for _ in range(50):
             got = await client.get(f"/internal/reindex/jobs/{job_id}")
             assert got.status_code == 200
@@ -496,8 +496,8 @@ async def test_pg_source_and_job_store_use_parameterized_sql() -> None:
         uuid.uuid4(),
         TENANT,
         json.dumps([str(DOC_A)]),
-        "old_table",
-        "new_table",
+        "chunk_embedding_old",
+        "chunk_embedding_new",
         "offline-hashing-1024",
         "COMPLETED",
         1,
