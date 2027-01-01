@@ -67,8 +67,8 @@
           入 Boot 4 或 Spring Framework 7。
         -->
         <tomcat.version>10.1.63</tomcat.version>
-        <netty.version>4.1.142.Final</netty.version>
-        <jackson.version>2.21.10</jackson.version>
+        <netty.version>4.2.22.Final</netty.version>
+        <jackson.version>2.23.1</jackson.version>
         <bouncycastle.version>1.87</bouncycastle.version>
         <commons-lang3.version>3.22.0</commons-lang3.version>
         <grpc.version>1.86.0</grpc.version>
@@ -78,13 +78,13 @@
         <guava.version>33.8.0-jre</guava.version>
         <log4j.version>2.26.1</log4j.version>
         <snappy.version>1.1.10.12</snappy.version>
-        <lz4.version>1.16.0</lz4.version>
+        <lz4.version>1.17.1</lz4.version>
 
         <maven-compiler-plugin.version>3.16.0</maven-compiler-plugin.version>
-        <maven-surefire-plugin.version>3.6.1</maven-surefire-plugin.version>
+        <maven-surefire-plugin.version>3.7.0</maven-surefire-plugin.version>
         <maven-checkstyle-plugin.version>3.6.0</maven-checkstyle-plugin.version>
-        <maven-enforcer-plugin.version>3.7.0</maven-enforcer-plugin.version>
-        <jacoco.version>0.8.13</jacoco.version>
+        <maven-enforcer-plugin.version>3.8.0</maven-enforcer-plugin.version>
+        <jacoco.version>0.8.16</jacoco.version>
         <!-- 各模块 JaCoCo 行覆盖率下限；mq-support 仅 50 行适配代码，单独在子模块里下调 -->
         <jacoco.line.minimum>0.50</jacoco.line.minimum>
     </properties>
