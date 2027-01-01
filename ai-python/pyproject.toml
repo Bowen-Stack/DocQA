@@ -43,7 +43,7 @@ dependencies = [
     # cryptography 同时是传递依赖；显式声明并在安装集合变化时重新生成 requirements.lock.txt。
     "cryptography>=43.0",
     # 协议底座来自官方 SDK；治理层（白名单、掩码、预算、审计）仍在自有代码。
-    "mcp==2.3.0",
+    "mcp==2.4.1",
 ]
 
 [project.optional-dependencies]
