@@ -52,7 +52,7 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '22'
           cache: npm
@@ -88,7 +88,7 @@ jobs:
         # OSV-Scanner Action 对任何未忽略的公告都返回非零（严于「高危及以上失败」，
         # 属 fail-closed）；当前不可修复条目仅通过 --config 中逐条带原因的
         # IgnoredVulns 豁免，不按包整体忽略。
-        uses: google/osv-scanner-action/osv-scanner-action@a2b667c3c1f146327c5e3ec33cc24173895ae77e # v2.8.0
+        uses: google/osv-scanner-action/osv-scanner-action@b063649de1d90608953d3544d68935524358a428 # v2.8.1
         with:
           scan-args: |-
             --config=.github/osv-scanner-java.toml
@@ -106,7 +106,7 @@ jobs:
       - name: OSV-Scanner (locked Python requirements)
         # 按锁文件精确版本 + 哈希扫描；忽略项见 .github/osv-scanner-python.toml，
         # 仅豁免已评估且上游无修复发行版的 orjson 公告（逐条写明原因）。
-        uses: google/osv-scanner-action/osv-scanner-action@a2b667c3c1f146327c5e3ec33cc24173895ae77e # v2.8.0
+        uses: google/osv-scanner-action/osv-scanner-action@b063649de1d90608953d3544d68935524358a428 # v2.8.1
         with:
           scan-args: |-
             --config=.github/osv-scanner-python.toml
@@ -128,12 +128,12 @@ jobs:
         language: [java-kotlin, javascript-typescript, python]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+      - uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           languages: ${{ matrix.language }}
       # java-kotlin 由 autobuild 探测 backend-java/pom.xml 的多模块 Maven 构建；
       # javascript-typescript / python 为解释型，autobuild 为空操作。
-      - uses: github/codeql-action/autobuild@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
-      - uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+      - uses: github/codeql-action/autobuild@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+      - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           category: "/language:${{ matrix.language }}"
